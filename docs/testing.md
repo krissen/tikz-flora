@@ -2,6 +2,8 @@
 
 ## Running
 
+The whole suite runs in CI; locally run the test files a change touches, `just lint`, `just lint-hint` on the files edited and `just bodies-compare`.
+
 `tools/test.sh` is the one list of the engine's tests: `just test` runs it, the pre-push hook runs `tools/test.sh fast` (`.pre-commit-config.yaml`), and CI runs named groups of it (`.github/workflows/test.yml`).
 
 - `tools/test.sh` runs every `tests/test_*.lua` under texlua, then `tests/test_bake.py`, `tests/test_lint.py`, `tests/test_tools.py` and `tests/test_tools_matrix.py`. One at a time it stops at the first failure.
