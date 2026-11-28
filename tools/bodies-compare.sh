@@ -12,7 +12,7 @@
 # differ and fails when any do; the directory (build/bodies.XXXXXX, one for
 # each run, so that two runs at once do not share it) is kept when they do,
 # or when a side failed to paint, and removed otherwise. SUITE defaults to
-# bands slides progression protect.
+# bands slides progression protect (touches only when named: a REF before the touches has nothing to compare).
 #
 # It needs git, a git working tree (REF's tree comes from its history) and
 # texlua; without them, or when REF is not a commit, it says so and stops
@@ -51,8 +51,8 @@ git rev-parse --verify --quiet "$ref^{commit}" > /dev/null || refuse "$ref is no
 # the suites before it have run.
 for suite in "$@"; do
   case "$suite" in
-    bands|slides|progression|protect) ;;
-    *) refuse "no suite '$suite' (bands, slides, progression, protect)" ;;
+    bands|slides|progression|protect|touches) ;;
+    *) refuse "no suite '$suite' (bands, slides, progression, protect, touches)" ;;
   esac
 done
 root=$(pwd)
