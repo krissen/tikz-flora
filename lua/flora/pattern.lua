@@ -1256,43 +1256,42 @@ end
 -- table that holds numbers and is none of those stops with an error rather
 -- than being left where it was. A table two cells share moves once.
 function M.shift_cells(cells, ox, oy)
+  local type, pairs = type, pairs
   local seen = {}
-  local function move(v, field)
-    if seen[v] then return end
-    seen[v] = true
-    local op = v[1]
-    if type(op) == "string" then
-      if op == "m" or op == "l" or op == "c" then
-        for i = 2, #v, 2 do v[i], v[i + 1] = v[i] + ox, v[i + 1] + oy end
-      elseif op == "o" then
-        v[2], v[3] = v[2] + ox, v[3] + oy
-      elseif op ~= "z" then
-        error("shift_cells: unknown path command " .. op)
-      end
-      return
-    end
-    if field == "circle" or field == "sweep" then
-      v[1], v[2] = v[1] + ox, v[2] + oy
-      return
-    end
-    if field == "box" then
-      v[1], v[2], v[3], v[4] = v[1] + ox, v[2] + oy, v[3] + ox, v[4] + oy
-      return
-    end
-    if type(op) == "number" then
-      if #v ~= 2 then error("shift_cells: a table of " .. #v .. " numbers under " .. tostring(field)) end
-      v[1], v[2] = v[1] + ox, v[2] + oy
-      return
-    end
+  local move
+  -- Moves every table inside v, `field` being v's own field name. A leaf
+  -- (a path command, a pair of numbers, a box) is moved where it is found,
+  -- not by a call of its own: most of a cell's tables are leaves.
+  function move(v, field)
     for k, x in pairs(v) do
-      if type(x) == "table" then move(x, type(k) == "string" and k or field) end
+      if type(x) == "table" and not seen[x] then
+        seen[x] = true
+        local f = type(k) == "string" and k or field
+        local op = x[1]
+        if op == "l" or op == "m" or op == "c" then
+          for i = 2, #x, 2 do x[i], x[i + 1] = x[i] + ox, x[i + 1] + oy end
+        elseif op == "z" then
+          -- closes a path: no coordinate
+        elseif op == "o" then
+          x[2], x[3] = x[2] + ox, x[3] + oy
+        elseif type(op) == "string" then
+          error("shift_cells: unknown path command " .. op)
+        elseif f == "circle" or f == "sweep" then
+          x[1], x[2] = x[1] + ox, x[2] + oy
+        elseif f == "box" then
+          x[1], x[2], x[3], x[4] = x[1] + ox, x[2] + oy, x[3] + ox, x[4] + oy
+        elseif type(op) == "number" then
+          if #x ~= 2 then error("shift_cells: a table of " .. #x .. " numbers under " .. tostring(f)) end
+          x[1], x[2] = x[1] + ox, x[2] + oy
+        else
+          move(x, f)
+        end
+      end
     end
   end
   for _, c in ipairs(cells) do
     c.x, c.y = c.x + ox, c.y + oy
-    for k, x in pairs(c) do
-      if type(x) == "table" then move(x, k) end
-    end
+    move(c, nil)
   end
   return cells
 end
