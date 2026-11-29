@@ -639,15 +639,18 @@ function M.lacquer(filter)
   return cells, failures
 end
 
--- Whether (x, y) lies on path `cmds` (its subpaths, Bezier control
--- polygons and circles), within `slack`.
-local function on_path(cmds, x, y, slack)
-  local subs, cur = {}, nil
+-- The subpaths and circles of path `cmds`, each subpath with its bounding
+-- box, taken once per path: on_path is asked about thousands of points of
+-- the same few paths.
+local shapes_of = setmetatable({}, { __mode = "k" })
+local function shapes(cmds)
+  local sh = shapes_of[cmds]
+  if sh then return sh end
+  local subs, circles, cur = {}, {}, nil
   local function walk(cs)
     for _, c in ipairs(cs) do
       if type(c[1]) == "table" then walk(c)
-      elseif c[1] == "o" then
-        if math.sqrt((c[2] - x) ^ 2 + (c[3] - y) ^ 2) <= c[4] + slack then subs.hit = true end
+      elseif c[1] == "o" then circles[#circles + 1] = c
       elseif c[1] == "m" then cur = { { c[2], c[3] } }; subs[#subs + 1] = cur
       elseif c[1] ~= "z" then
         if not cur then cur = {}; subs[#subs + 1] = cur end
@@ -656,19 +659,41 @@ local function on_path(cmds, x, y, slack)
     end
   end
   walk(cmds)
-  if subs.hit then return true end
   for _, P in ipairs(subs) do
-    local inside, j = false, #P
-    for i = 1, #P do
-      local a, b = P[i], P[j]
-      if (a[2] > y) ~= (b[2] > y) and x < (b[1] - a[1]) * (y - a[2]) / (b[2] - a[2]) + a[1] then inside = not inside end
-      local dx, dy = a[1] - b[1], a[2] - b[2]
-      local L2 = dx * dx + dy * dy
-      local t = L2 > 0 and math.max(0, math.min(1, ((x - b[1]) * dx + (y - b[2]) * dy) / L2)) or 0
-      if math.sqrt((x - b[1] - t * dx) ^ 2 + (y - b[2] - t * dy) ^ 2) <= slack then return true end
-      j = i
+    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+    for _, v in ipairs(P) do
+      x0, y0, x1, y1 = math.min(x0, v[1]), math.min(y0, v[2]), math.max(x1, v[1]), math.max(y1, v[2])
     end
-    if inside then return true end
+    P.box = { x0, y0, x1, y1 }
+  end
+  sh = { subs = subs, circles = circles }
+  shapes_of[cmds] = sh
+  return sh
+end
+
+-- Whether (x, y) lies on path `cmds` (its subpaths, Bezier control
+-- polygons and circles), within `slack`. A point outside a subpath's box
+-- grown by `slack` is neither inside the subpath nor within `slack` of it.
+local function on_path(cmds, x, y, slack)
+  local sh = shapes(cmds)
+  for _, c in ipairs(sh.circles) do
+    if math.sqrt((c[2] - x) ^ 2 + (c[3] - y) ^ 2) <= c[4] + slack then return true end
+  end
+  for _, P in ipairs(sh.subs) do
+    local bx = P.box
+    if x >= bx[1] - slack and x <= bx[3] + slack and y >= bx[2] - slack and y <= bx[4] + slack then
+      local inside, j = false, #P
+      for i = 1, #P do
+        local a, b = P[i], P[j]
+        if (a[2] > y) ~= (b[2] > y) and x < (b[1] - a[1]) * (y - a[2]) / (b[2] - a[2]) + a[1] then inside = not inside end
+        local dx, dy = a[1] - b[1], a[2] - b[2]
+        local L2 = dx * dx + dy * dy
+        local t = L2 > 0 and math.max(0, math.min(1, ((x - b[1]) * dx + (y - b[2]) * dy) / L2)) or 0
+        if math.sqrt((x - b[1] - t * dx) ^ 2 + (y - b[2] - t * dy) ^ 2) <= slack then return true end
+        j = i
+      end
+      if inside then return true end
+    end
   end
   return false
 end
