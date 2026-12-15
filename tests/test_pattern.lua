@@ -973,6 +973,43 @@ do
       end
     end
   end
+  -- The narrow margin (ORDER #13 B): on a 360x270 surround page whose
+  -- text leaves only a thin field at scale 0.5, the field is almost
+  -- all edge, so the meeting drops take a far larger share than on
+  -- open pages -- measured 5.7-7.7% of the tiles the field kept (of
+  -- 464 at bandwidth 1, seeds 1-6; the worst at bandwidth 0.25) --
+  -- but still no meetings, no open ends, and no painted touch. The
+  -- share is measured on the closed drawing itself: tiles the field
+  -- kept (not blocked) against cells it returned.
+  do
+    local orig_cells = truchet.cells
+    local last
+    truchet.cells = function(env)
+      local cs = orig_cells(env)
+      if env.blocked then
+        local s, n = env.size, 0
+        for i = math.floor(env.x0 / s) - 1, math.ceil(env.x1 / s) do
+          for j = math.floor(env.y0 / s) - 1, math.ceil(env.y1 / s) do
+            if not env.blocked(i * s + s / 2, j * s + s / 2) then n = n + 1 end
+          end
+        end
+        last = { n, n - #cs }
+      end
+      return cs
+    end
+    for _, bw in ipairs({ 1, 0.25 }) do
+      for seed = 1, 6 do
+        truchet_check({ layout = "surround", pattern_edge = "dissolve", pattern_scale = 0.5,
+          pattern_bandwidth = bw, seed = seed, width = 360, height = 270,
+          text = { x0 = 45, y0 = 40, x1 = 315, y1 = 230 } }, true, true)
+        H.check(last ~= nil and last[1] > 0 and last[2] / last[1] <= 0.10,
+          "truchet narrow margin bw=" .. bw .. " seed " .. seed .. ": dropped share "
+            .. (last and string.format("%.1f%% (%d/%d)", 100 * last[2] / last[1], last[2], last[1]) or "unmeasured")
+            .. " over the 10% bound")
+      end
+    end
+    truchet.cells = orig_cells
+  end
   -- The hairpins stay round turns at every scale.
   for _, scale in ipairs({ 0.5, 1, 1.7 }) do
     local pt2 = truchet_check({ layout = "surround", pattern_edge = "dissolve", pattern_scale = scale, seed = 3 }, true, true)
