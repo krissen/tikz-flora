@@ -437,7 +437,7 @@
       {#if curLayout === "perimeter"}
         {#if on("perimeterwidth")}
         <label class="row" title="perimeterwidth — The width in mm of a perimeter band">
-          <span>Band width</span>
+          <span>Perimeter width</span>
           <input type="range" min="4" max="40" step="1" bind:value={band.width} oninput={changed}>
           <output>{band.width}</output>
         </label>
@@ -510,7 +510,7 @@
         {/each}
         {#if curLayout === "perimeter" && on("perimeterwidth")}
         <label class="row" title="perimeterwidth — The width in mm of a perimeter band">
-          <span>Band width</span>
+          <span>Perimeter width</span>
           <input type="range" min="4" max="40" step="1" bind:value={band.width} oninput={changed}>
           <output>{band.width}</output>
         </label>
