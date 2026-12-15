@@ -365,9 +365,9 @@ end
 -- subdivided like a Sierpinski gasket to `depth`, its smallest upward
 -- triangles coloured in turn. The holes keep the hexagon's dark ground
 -- at every level but the smallest, whose inverted triangles are the
--- paper, as in the mock. The ring is one dark annulus with 96 pointed
--- triangles on it -- base on the outer rim, point to the centre,
--- alternating rust and slate -- inside a thin inner circle; there is
+-- paper, as in the mock. The ring is one dark annulus with 48 pointed
+-- triangles on it -- base on its inner edge, point outward to the rim,
+-- alternating red and gold -- inside a thin inner circle; there is
 -- no outer circle beyond the rim.
 --
 -- The grounds (hexagon and ring) are the dark role, painted as-is on
@@ -413,17 +413,18 @@ local function cosmatesque(x, y, R, ink, opts)
   for k = 1, 6 do
     sub({ x, y }, hex[k], hex[k % 6 + 1], depth, 0)
   end
-  -- The ring: one dark annulus (0.86R to 0.97R) with a pointed triangle
-  -- on it every 3.75 degrees, base on the outer rim, point at the
-  -- annulus's inner edge, rust and slate alternating.
-  local r1, r2, NT = 0.86 * R, 0.97 * R, 96
+  -- The ring: one dark annulus with 48 pointed triangles on it (measured
+  -- on mock t-12: 24 red and 24 gold), their bases on its inner edge
+  -- covering 82% of the turn, their points outward to the rim,
+  -- alternating red and gold.
+  local r1, r2, NT = 0.88 * R, 0.98 * R, 48
   local tris = { {}, {} }
   for k = 0, NT - 1 do
     local a = 2 * pi * k / NT
-    local half = 0.34 * 2 * pi / NT
-    local apex = { x + r1 * cos(a), y + r1 * sin(a) }
-    local b0 = { x + r2 * cos(a - half), y + r2 * sin(a - half) }
-    local b1 = { x + r2 * cos(a + half), y + r2 * sin(a + half) }
+    local half = 0.82 * pi / NT
+    local apex = { x + r2 * cos(a), y + r2 * sin(a) }
+    local b0 = { x + r1 * cos(a - half), y + r1 * sin(a - half) }
+    local b1 = { x + r1 * cos(a + half), y + r1 * sin(a + half) }
     tris[k % 2 + 1][#tris[k % 2 + 1] + 1] = K.path({ b0, b1, apex })
   end
   local annulus = { { "o", x, y, r2 }, { "o", x, y, r1 } }
@@ -451,9 +452,9 @@ local function cosmatesque(x, y, R, ink, opts)
       paint = function(pt)
         K.fill(pt, annulus, ground, ink, { evenodd = true })
         K.fill(pt, tris[1], ink.accent, ink, { many = true })
-        K.fill(pt, tris[2], ink.fill[2], ink, { many = true })
+        K.fill(pt, tris[2], ink.fill[1], ink, { many = true })
         pt:stroke(circle(x, y, r2), ground, 1.8 * u, 1)
-        pt:stroke(circle(x, y, r1), ground, 0.7 * u, 1)
+        pt:stroke(circle(x, y, r1 - 0.02 * R), ink.band, 0.9 * u, 1)
       end },
   }
   if not ink.lines and not opts.cosmatesque_today_dark then

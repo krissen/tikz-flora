@@ -266,11 +266,11 @@ Each `pattern` setting replaces the one before it, and
   the points of a square grid and larger twelve-petalled ones in its
   squares, joined by a strap grid. Groups: `rosette`, `quincunx`,
   `lattice`, `square`.
-- `cosmatesque`: cosmatesque roundels in a square grid, touching edge to
-  edge: Sierpinski triangles in a hexagon (the recursion depth follows
-  the roundel's size, so the smallest triangles stay readable) in a ring
-  of pointed triangles on a dark ground. Groups: `cosmati`, `italian`,
-  `triangular`, `roundels`.
+- `cosmatesque`: cosmatesque hexagons edge to edge in a honeycomb,
+  without the hero's ring: Sierpinski triangles in a hexagon (the
+  recursion depth follows the hexagon's size, so the smallest triangles
+  stay readable) on a dark ground, the smallest holes the paper.
+  Groups: `cosmati`, `italian`, `triangular`, `roundels`.
 
 `density` sets how close to the text the field comes and how sharply it
 thins there; `edge` how it meets the text: `dissolve` (cells fall away,
