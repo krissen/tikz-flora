@@ -540,6 +540,73 @@ try {
     await m.close();
   }
 
+  // Every visible control carries a visible label, and no label or button
+  // text carries an underscore: across projects, expressions and layouts.
+  {
+    const problems = async (query) => {
+      const m = await browser.newPage({ viewport: { width: 1400, height: 1700 } });
+      await m.goto(MIXER + query);
+      await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+      if (query.includes("geometry")) await m.locator("details.pattern").evaluate((d) => { d.open = true; });
+      const bad = await m.evaluate(() => {
+        const out = [];
+        const vis = (el) => !!(el.offsetParent || el.getClientRects().length);
+        document.querySelectorAll('[role="group"], fieldset').forEach((g) => {
+          if (!vis(g)) return;
+          const lab = g.getAttribute("aria-labelledby") ? document.getElementById(g.getAttribute("aria-labelledby")) : null;
+          const legend = g.querySelector(":scope > legend")?.textContent.trim();
+          if (!(lab?.textContent.trim() || legend)) out.push(`group without a visible label: ${g.getAttribute("aria-label") ?? g.className}`);
+        });
+        document.querySelectorAll("button").forEach((b) => {
+          if (vis(b) && b.textContent.includes("_")) out.push(`button text with underscore: ${b.textContent.trim()}`);
+        });
+        document.querySelectorAll("input, select").forEach((i) => {
+          if (!vis(i)) return;
+          const t = i.closest(".row")?.querySelector("span")?.textContent.trim() ?? "";
+          if (!t || t.includes("_")) out.push(`input without a readable label: "${t}"`);
+        });
+        document.querySelectorAll(".grouplabel, legend").forEach((el) => {
+          if (vis(el) && el.textContent.includes("_")) out.push(`label with underscore: ${el.textContent.trim()}`);
+        });
+        return out;
+      });
+      await m.close();
+      return bad.map((b) => `${query}: ${b}`);
+    };
+    let bad = [];
+    for (const project of ["article", "beamer"])
+      for (const [expression, extra] of [["flora", ""], ["geometry", "&pattern=kikko"]])
+        for (const layout of ["left", "perimeter"])
+          bad = bad.concat(await problems(`?project=${project}&expression=${expression}${extra}&layout=${layout}`));
+    check(bad.length === 0, `controls without visible labels:\n${bad.join("\n")}`);
+  }
+
+  // The marked colourway is the one painted: at start, by ?way=, by click.
+  {
+    const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const go = async (query) => {
+      await m.goto(MIXER + query);
+      await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+      return {
+        marked: (await m.locator(".ways button[aria-pressed='true']").first().textContent()).trim(),
+        line: await m.locator(".controls pre code").textContent(),
+      };
+    };
+    let r = await go("");
+    check(r.marked.includes("Ember and moss") && /colourway=ember/.test(r.line), `at start: marked "${r.marked}", line ${r.line}`);
+    r = await go("?way=ember");
+    check(r.marked.includes("Ember and moss"), `?way=ember marks "${r.marked}"`);
+    r = await go("?way=summer");
+    check(r.marked.includes("Summer") && /colourway=summer/.test(r.line), `?way=summer: marked "${r.marked}"`);
+    await m.getByRole("button", { name: "Winter" }).click();
+    await m.waitForTimeout(800);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
+    const marked = (await m.locator(".ways button[aria-pressed='true']").first().textContent()).trim();
+    check(marked.includes("Winter") && /colourway=winter/.test(await m.locator(".controls pre code").textContent()),
+      `after clicking Winter: marked "${marked}"`);
+    await m.close();
+  }
+
   // The home page shows the four seasons; one opens in the mixer, which
   // names it in the setup line, and one changed ink follows it there.
   await page.goto(URL);
