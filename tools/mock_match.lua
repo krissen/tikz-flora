@@ -100,6 +100,14 @@ local MOCKS = {
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
   { "audit-truchet-band-whole", "truchet", 0, nil, "perimeterwidth=12, ends=whole",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
+  -- Truchet before and after the hairpin meeting fix (ORDER #7):
+  -- 640x360 surround and right, and 595x842 surround, all at seed 7.
+  { "audit-truchet-fix-surround", "truchet", 0, nil, nil,
+    { 640, 360, { 190, 110, 450, 250 }, "surround" } },
+  { "audit-truchet-fix-right", "truchet", 0, nil, nil,
+    { 640, 360, { 60, 60, 420, 300 }, "right" } },
+  { "audit-truchet-fix-a4", "truchet", 0, nil, nil,
+    { 595, 842, { 150, 200, 445, 650 }, "surround" } },
 }
 for _, m in ipairs(MOCKS) do
   if only and not only[m[1]] then goto skip end

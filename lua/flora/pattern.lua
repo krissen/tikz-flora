@@ -1698,6 +1698,10 @@ function M.paint(spec, pt)
   local joint = key(spec, "joint")
   if joint == "auto" then joint = p.joint end
   if opts.joint == nil then opts.joint = joint end
+  -- The bandwidth key, for a pattern that sizes its own turns by the
+  -- painted band's width (truchet's hairpins: their reach is set
+  -- against it).
+  if opts.bandwidth == nil then opts.bandwidth = key(spec, "bandwidth") end
   local panels = key(spec, "panels")
   if panels == "auto" then panels = p.panels or "off" end
   if opts.symmetric == nil then opts.symmetric = panels == "on" end
