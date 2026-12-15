@@ -301,6 +301,22 @@ def test_settings_effect(d):
     p, _ = run(good.replace("seed\t1", "seed\t0"))
     check(p.returncode == 1 and "no measurement" in p.stderr, f"a row with seed 0 is not refused: rc {p.returncode}, {p.stderr[-200:]}")
 
+    # A zero under three seeds is compared with the page at that seed, with
+    # the context's own settings kept: on a kikko page visitors and
+    # ornaments change nothing at any seed, and seed itself does. (Against
+    # a seed base painted without the context's settings every key read 1.)
+    out = os.path.join(d, "row.tsv")
+    p = toolproc.run(["texlua", tool, "--reference", "--row", "ref/geometry/A4/left",
+                      "--keys", "visitors,ornaments,seed", "--scale", "0.5", "--out", out],
+                     cwd=ROOT, capture_output=True, text=True, check=False)
+    rows = {}
+    if os.path.exists(out):
+        for line in read_text(out).splitlines():
+            k, cell, _sec = line.split("\t")
+            rows[k] = cell
+    check(p.returncode == 0 and rows.get("visitors") == "0" and rows.get("ornaments") == "0" and rows.get("seed") == "1",
+          f"settings_effect: three-seed zeros on a pattern page read {rows} (rc {p.returncode})")
+
 
 FAKE_TESTS = {
     "ok": 'print("ok: ok")\n',

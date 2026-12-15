@@ -630,7 +630,7 @@ for _, row in ipairs(Settings.about) do
       local function base_for(sv)
         if sv == 0 then return c.base end
         c.seedbases = c.seedbases or {}
-        if not c.seedbases[sv] then c.seedbases[sv] = paint(c.spec, "seed=" .. sv) end
+        if not c.seedbases[sv] then c.seedbases[sv] = paint(c.spec, (c.set ~= "" and (c.set .. ", ") or "") .. "seed=" .. sv) end
         return c.seedbases[sv]
       end
       -- A one needs one value; a zero needs them all. The value that changed
