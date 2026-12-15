@@ -478,6 +478,65 @@ try {
     await m.close();
   }
 
+  // The sheet keeps the page's proportion in every window shape, for both
+  // page kinds (it did not: the height stood while the width was capped).
+  {
+    const wins = [[1600, 900], [900, 900], [1200, 1700], [1400, 600], [390, 844]];
+    for (const [w, h] of wins) {
+      for (const [project, want] of [["article", 210 / 297], ["beamer", 16 / 9]]) {
+        const m = await browser.newPage({ viewport: { width: w, height: h } });
+        await m.goto(`${MIXER}?project=${project}`);
+        await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+        const box = await m.locator(".sheet").boundingBox();
+        const ratio = box.width / box.height;
+        check(Math.abs(ratio / want - 1) < 0.01, `the ${project} sheet at ${w}x${h} is ${ratio.toFixed(3)}, want ${want.toFixed(3)}`);
+        await m.close();
+      }
+    }
+  }
+
+  // Flora never carries a pattern and Geometry (with one chosen) always
+  // does: the same page grown both ways differs, in both projects.
+  {
+    const grown = async (query) => {
+      const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+      await m.goto(MIXER + query);
+      await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+      const s = await m.evaluate(() => {
+        const c = document.querySelector(".sheet canvas");
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+        let h = 0;
+        for (let i = 0; i < d.length; i += 4 * 5) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 3]) | 0;
+        return h;
+      });
+      const line = await m.locator(".controls pre code").textContent();
+      await m.close();
+      return { s, line };
+    };
+    for (const project of ["article", "beamer"]) for (const layout of ["left", "perimeter"]) {
+      const f = await grown(`?project=${project}&expression=flora&layout=${layout}`);
+      const g = await grown(`?project=${project}&expression=geometry&pattern=kikko&layout=${layout}`);
+      check(!/pattern=/.test(f.line), `flora ${project}/${layout} line carries a pattern: ${f.line}`);
+      check(/pattern=kikko/.test(g.line), `geometry ${project}/${layout} line lacks the pattern: ${g.line}`);
+      check(f.s !== g.s, `${project}/${layout}: flora and geometry grow the same page`);
+    }
+  }
+
+  // An untouched role's picker shows the ink the chosen colourway paints.
+  {
+    const catalog = JSON.parse(readFileSync(join(SITE, "public/bake/catalog.json"), "utf8"));
+    const m = await browser.newPage({ viewport: { width: 1400, height: 1700 } });
+    await m.goto(`${MIXER}?project=article&expression=geometry&pattern=kikko&way=summer`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    const summer = catalog.colourways.find((c) => c.name === "summer").pattern;
+    for (const role of catalog.pattern_roles) {
+      const row = m.locator(".controls .row", { has: m.locator(".cap", { hasText: new RegExp(`^${role.label}$`) }) });
+      const code = await row.locator("button.current code").textContent().catch(() => "");
+      check(code === summer[role.key], `role ${role.key} picker shows ${code}, the colourway paints ${summer[role.key]}`);
+    }
+    await m.close();
+  }
+
   // The home page shows the four seasons; one opens in the mixer, which
   // names it in the setup line, and one changed ink follows it there.
   await page.goto(URL);
