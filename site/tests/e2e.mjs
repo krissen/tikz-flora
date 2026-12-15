@@ -294,6 +294,8 @@ try {
     return h;
   });
   const floraSum = await sheetSum();
+  // The pattern lives in the Geometry expression now.
+  await page.getByRole("button", { name: "Geometry", exact: true }).click();
   const pat = page.locator("details.pattern");
   await pat.evaluate((d) => { d.open = true; });
   await pat.locator("select").selectOption("asanoha");
@@ -322,6 +324,8 @@ try {
   await pat.locator("select").selectOption("");
   await settled();
   check(!/pattern|edge=|outer=|scale=/.test(await code()), `flora still has pattern keys in the line: ${await code()}`);
+  // Back to Flora for the panel's remaining controls.
+  await page.getByRole("button", { name: "Flora", exact: true }).click();
 
   // A ?pattern= that names nothing is ignored: the mixer starts on flora.
   // (A page of its own, so the state above stays.)
