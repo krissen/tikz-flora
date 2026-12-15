@@ -54,23 +54,8 @@ local MOCKS = {
   { "t-09__new", "hero=turned_circles", 200 }, { "t-01__new", "hero=circle_disc", 200 },
   -- Asanoha on a ground, in thin gold lines.
   { "t-11__gold", "asanoha", 117, nil, "ground=panel, bands=line, bandwidth=0.5, patternpalette={band=gold}" },
-  -- The pattern audit (issue #59): phyllotaxis at 420, 620 and 840 seeds
-  -- on the mock's size curve and colour (gold centre to red rim), then
-  -- 840 without its contour line and with today's colour direction.
-  { "t-07__420c", "hero=phyllotaxis", 200, { phyllotaxis_n = 420, phyllotaxis_curve = true } },
-  { "t-07__620c", "hero=phyllotaxis", 200, { phyllotaxis_n = 620, phyllotaxis_curve = true } },
-  { "t-07__840c", "hero=phyllotaxis", 200, { phyllotaxis_n = 840, phyllotaxis_curve = true } },
-  { "t-07__840no", "hero=phyllotaxis", 200,
-    { phyllotaxis_n = 840, phyllotaxis_curve = true, phyllotaxis_outline = false } },
-  { "t-07__840today", "hero=phyllotaxis", 200,
-    { phyllotaxis_n = 840, phyllotaxis_curve = true, phyllotaxis_today_colour = true } },
-  { "t-07__840todayno", "hero=phyllotaxis", 200,
-    { phyllotaxis_n = 840, phyllotaxis_curve = true, phyllotaxis_today_colour = true, phyllotaxis_outline = false } },
-  -- The 4.6.12 stars at the mock's contact angle (44°, the default) and
-  -- at two larger ones (pattern_opts.stars4612_angle).
+  -- The 4.6.12 stars at the mock's contact angle (44 degrees, fixed).
   { "t-04", "stars_4_6_12", 190 },
-  { "t-04__60", "stars_4_6_12", 190, { stars4612_angle = 60 } },
-  { "t-04__75", "stars_4_6_12", 190, { stars4612_angle = 75 } },
   -- The cosmatesque (t-12): as a hero, as a grid of roundels, and in a
   -- 12 mm band at the size-led depth and forced one level deeper.
   { "t-12", "hero=cosmatesque", 200 },
@@ -85,19 +70,19 @@ local MOCKS = {
   { "audit-cosmatesque-band3", "cosmatesque", 0, { cosmatesque_depth = 3 }, "perimeterwidth=12",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
   -- Truchet against a text block on a 16:9 page, and in a 12 mm perimeter
-  -- band (edge=cell in both): today (cut), closed at the edge (reweave)
-  -- and whole bands falling away (units).
-  { "audit-truchet-field-cut", "truchet", 0, nil, nil,
+  -- band (edge=cell in both): cut, closed (the default) and whole bands
+  -- falling away, by the ends key.
+  { "audit-truchet-field-cut", "truchet", 0, nil, "ends=cut",
     { 640, 360, { 190, 110, 450, 250 }, "surround" } },
-  { "audit-truchet-field-closed", "truchet", 0, { reweave = true }, nil,
+  { "audit-truchet-field-closed", "truchet", 0, nil, nil,
     { 640, 360, { 190, 110, 450, 250 }, "surround" } },
-  { "audit-truchet-field-whole", "truchet", 0, { units = true }, nil,
+  { "audit-truchet-field-whole", "truchet", 0, nil, "ends=whole",
     { 640, 360, { 190, 110, 450, 250 }, "surround" } },
-  { "audit-truchet-band-cut", "truchet", 0, nil, "perimeterwidth=12",
+  { "audit-truchet-band-cut", "truchet", 0, nil, "perimeterwidth=12, ends=cut",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-truchet-band-closed", "truchet", 0, { reweave = true }, "perimeterwidth=12",
+  { "audit-truchet-band-closed", "truchet", 0, nil, "perimeterwidth=12",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-truchet-band-whole", "truchet", 0, { units = true }, "perimeterwidth=12",
+  { "audit-truchet-band-whole", "truchet", 0, nil, "perimeterwidth=12, ends=whole",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
 }
 for _, m in ipairs(MOCKS) do

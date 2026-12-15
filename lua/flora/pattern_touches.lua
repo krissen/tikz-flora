@@ -57,6 +57,7 @@ M.NO_CROSSINGS = {
   sikku_kolam = "its loops are drawn through dots, not along cells",
   truchet = "its arcs meet at the middle of a tile's edges, never cross",
   rosette_lattice = "its straps cross inside the rosette, not at the cell's corners",
+  cosmatesque = "its roundels touch at a point, they do not cross",
 }
 
 -- The share of the kept cells (or crossings) a few means, at least MIN of

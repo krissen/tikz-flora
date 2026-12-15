@@ -3,12 +3,11 @@
 -- one of two ways at random, so the arcs join into winding bands.
 --
 -- How the bands end where the field ends, by pattern.lua's ends handling
--- (prototype options for the pattern audit; the default under ends=auto
--- is still cut, today's tile by tile):
---   whole (pattern_opts.units, ends=whole) a band is a unit: its arcs are
---         the cells, grouped by the band they belong to, so a band that
---         cannot stand whole falls away whole.
---   closed (pattern_opts.reweave, ends=closed) the field is drawn again
+-- (auto takes this pattern's closed):
+--   whole (ends=whole) a band is a unit: its arcs are the cells, grouped
+--         by the band they belong to, so a band that cannot stand whole
+--         falls away whole.
+--   closed (ends=closed, the default) the field is drawn again
 --         with the dropped tiles as a wall (pattern.lua's reweave): the
 --         band ends along the wall are paired off (the first with the
 --         second, the third with the fourth, ... from a start drawn from
@@ -41,7 +40,9 @@ local function arc_of(cx, cy, r, a0, s)
   local a1 = a0 + pi / 2
   local p = { cx + r * math.cos(a0), cy + r * math.sin(a0) }
   local q = { cx + r * math.cos(a1), cy + r * math.sin(a1) }
-  local function key(v) return string.format("%.0f,%.0f", v[1] / (s / 2), v[2] / (s / 2)) end
+  -- Whole-number keys, never "-0": an end computed as a hair negative
+  -- (a cosine at a half turn) must key as the 0 of its neighbour arc.
+  local function key(v) return string.format("%d,%d", math.floor(v[1] / (s / 2) + 0.5), math.floor(v[2] / (s / 2) + 0.5)) end
   return { p = p, q = q, kp = key(p), kq = key(q),
     mid = { cx + r * math.cos(a0 + pi / 4), cy + r * math.sin(a0 + pi / 4) },
     path = quarter(cx, cy, r, a0) }
@@ -241,9 +242,11 @@ return {
   roles = { "band", "accent" },
   scale = 18,
   width = 3, core = 0.5, bands = "strap",
-  -- Drawn again with the field's edge as a wall under pattern_opts.reweave
-  -- (ends=closed); the default under ends=auto is still cut.
-  reweave = true,
+  -- Drawn again with the field's edge as a wall under ends=closed, its
+  -- own ends value (auto takes it): the bands turn back paired along the
+  -- wall, on its dropped side. Under ends=whole its bands fall whole;
+  -- under cut they end tile by tile, as before.
+  reweave = true, ends = "closed",
   cells = function(env)
     if env.blocked then return closed_cells(env) end
     local opts = env.opts or {}

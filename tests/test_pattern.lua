@@ -851,26 +851,167 @@ do
   H.check(on.pattern.inks.ground ~= nil and on.pattern.grounded > 0, "ground=on painted no ground")
 end
 
--- Truchet closed (ends=closed, pattern_opts.reweave): every band end in
--- the field's interior is shared by exactly two arcs and no arc crosses
--- another, in a field and in a perimeter band (tests/pattern_units.lua).
+-- Truchet's ends (auto, closed, bleed, whole, cut) over the edge modes,
+-- in a field and in a perimeter band, under both outer values, light and
+-- dark, at two seeds, with a reservation beside the text: under every
+-- ends but cut every band end in the field's interior is shared by
+-- exactly two arcs and no arc crosses another; under all of them the
+-- arcs keep the field's gap (pattern.lua's GAP plus half the band) from
+-- the text and the reservation (tests/pattern_units.lua). The crossing
+-- count (the expensive invariant) runs on the ends that draw hairpins.
 do
   local Units = dofile("tests/pattern_units.lua")
-  local cases = {
-    { layout = "surround", pattern_edge = "cell" },
-    { layout = "left", pattern_edge = "cell" },
-    { layout = "perimeter", pattern_edge = "cell", perimeter_width = 12,
-      text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } },
-  }
-  for _, case in ipairs(cases) do
-    case.pattern = { truchet = 1 }
-    case.pattern_opts = { reweave = true }
-    local p2, _, sp2 = page(case)
-    local open, crossings = Units.truchet(p2.pattern.kept, { 3, 3, sp2.width - 3, sp2.height - 3 })
-    H.check(#p2.pattern.kept > 0, "truchet closed (" .. case.layout .. "): no cell kept")
-    H.check(open == 0, "truchet closed (" .. case.layout .. "): " .. open .. " band ends inside the field are not shared by exactly two arcs")
-    H.check(crossings == 0, "truchet closed (" .. case.layout .. "): " .. crossings .. " arc crossings")
+  local truchet = Patterns.by_name.truchet
+  local function truchet_case(case)
+    local c = { pattern = { truchet = 1 }, seed = case.seed or 7,
+      reserve = { { 150, 238, 230, 262 } } }
+    for k, v in pairs(case) do c[k] = v end
+    return c
   end
+  local function truchet_check(case, deep)
+    local label = "truchet ends=" .. (case.pattern_ends or "auto") .. " edge=" .. case.pattern_edge
+      .. " " .. case.layout .. (case.pattern_outer and " outer=" .. case.pattern_outer or "")
+      .. (case.backdrop and " " .. case.backdrop or "") .. " seed " .. (case.seed or 7)
+    local pt2, _, sp2 = page(truchet_case(case))
+    H.check(#pt2.pattern.kept > 0, label .. ": no cell kept")
+    local box = { 3, 3, sp2.width - 3, sp2.height - 3 }
+    if case.pattern_ends ~= "cut" then
+      local open, crossings = Units.truchet(pt2.pattern.kept, box, deep)
+      H.check(open == 0, label .. ": " .. open .. " band ends inside the field are not shared by exactly two arcs")
+      if deep then H.check(crossings == 0, label .. ": " .. crossings .. " arc crossings") end
+    end
+    -- The gap check reads the cells' paths as painted: under a band's
+    -- border edge the clip at the inner edge (and round the reservation)
+    -- is what keeps the gap there, and the paths run past it to be cut.
+    if not (case.layout == "perimeter" and case.pattern_edge == "border") then
+      local ff = Pattern.field_factor(sp2, truchet)
+      local w = Pattern.band_ink({}, truchet, sp2, (sp2.pattern_scale or 1) * ff, ff).width
+      local rects = { { sp2.text.x0, sp2.text.y0, sp2.text.x1, sp2.text.y1 } }
+      for _, r in ipairs(sp2.reserve or {}) do rects[#rects + 1] = r end
+      local clear = Units.clearance(pt2.pattern.kept, rects)
+      H.check(clear >= 6 + w / 2 - 1e-6,
+        string.format("%s: arcs come within %.2f pt of the text or reservation (gap plus half band is %.2f)", label, clear, 6 + w / 2))
+    end
+    return pt2, sp2
+  end
+  local ENDS = { "auto", "closed", "bleed", "whole", "cut" }
+  local function deep_ends(ends) return ends == "auto" or ends == "closed" or ends == "bleed" end
+  for _, ends in ipairs(ENDS) do
+    for _, edge in ipairs({ "dissolve", "cell", "fade", "border", "guilloche" }) do
+      truchet_check({ layout = "surround", pattern_edge = edge, pattern_ends = ends }, deep_ends(ends))
+    end
+    for _, edge in ipairs({ "cell", "border", "fade", "dissolve", "rows" }) do
+      truchet_check({ layout = "perimeter", pattern_edge = edge, pattern_ends = ends, perimeter_width = 12,
+        text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } }, deep_ends(ends))
+    end
+  end
+  for _, ends in ipairs({ "closed", "whole" }) do
+    truchet_check({ layout = "surround", pattern_edge = "cell", pattern_ends = ends, pattern_outer = "margin" }, true)
+    truchet_check({ layout = "perimeter", pattern_edge = "cell", pattern_ends = ends, pattern_outer = "margin",
+      perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } }, true)
+    truchet_check({ layout = "surround", pattern_edge = "cell", pattern_ends = ends, backdrop = "dark" }, true)
+    truchet_check({ layout = "surround", pattern_edge = "cell", pattern_ends = ends, seed = 11 }, true)
+    truchet_check({ layout = "perimeter", pattern_edge = "cell", pattern_ends = ends, seed = 11,
+      perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } }, true)
+    truchet_check({ layout = "left", pattern_edge = "cell", pattern_ends = ends }, true)
+  end
+  -- Mutations: each invariant fails when its fault is put back.
+  do
+    local orig_cells = truchet.cells
+    truchet.cells = function(env)
+      local cs = orig_cells(env)
+      if env.blocked then
+        for _, c in ipairs(cs) do
+          local arcs = {}
+          for i = 1, math.min(2, #c.arcs) do arcs[i] = c.arcs[i] end
+          c.arcs = arcs
+        end
+      end
+      return cs
+    end
+    local mpt, _, msp = page(truchet_case({ layout = "surround", pattern_edge = "cell", pattern_ends = "closed" }))
+    truchet.cells = orig_cells
+    local mopen = Units.truchet(mpt.pattern.kept, { 3, 3, msp.width - 3, msp.height - 3 }, false)
+    H.check(mopen > 0, "mutation (truchet hairpins stripped): open ends not caught")
+    local kept2 = {}
+    for i, k in ipairs(mpt.pattern.kept) do kept2[i] = k end
+    kept2[#kept2 + 1] = { cell = { arcs = { { { "m", -5, 135 }, { "l", 365, 135 } } } } }
+    local _, mcross = Units.truchet(kept2, { 3, 3, msp.width - 3, msp.height - 3 }, true)
+    H.check(mcross > 0, "mutation (an arc drawn across the field): crossings not caught")
+    local ff = Pattern.field_factor(msp, truchet)
+    local w = Pattern.band_ink({}, truchet, msp, (msp.pattern_scale or 1) * ff, ff).width
+    local bad_clear = Units.clearance({ kept2[#kept2] },
+      { { msp.text.x0, msp.text.y0, msp.text.x1, msp.text.y1 } })
+    H.check(bad_clear < 6 + w / 2, "mutation (an arc across the text): the gap check not caught")
+  end
+  -- Growth: truchet's turns and the phyllotaxis hero (840 seeds, no
+  -- contour) grow frame by frame and end at the finished page.
+  local function growcheck(label, opts)
+    local sizes = {}
+    for _, g in ipairs({ 0, 0.3, 0.6, 0.9, 1 }) do
+      local o = { grow = g }
+      for k, v in pairs(opts) do o[k] = v end
+      sizes[#sizes + 1] = painted(page(o):body())
+    end
+    H.check(sizes[1] < sizes[2] and sizes[2] < sizes[3] and sizes[3] < sizes[4],
+      label .. ": spec.grow frames do not grow")
+    local grown = { grow = 1 }
+    for k, v in pairs(opts) do grown[k] = v end
+    H.check(page(grown):body() == page(opts):body(),
+      label .. ": spec.grow = 1 differs from the page")
+  end
+  growcheck("truchet closed", { pattern = { truchet = 1 }, pattern_ends = "closed",
+    layout = "surround", pattern_edge = "cell" })
+  growcheck("phyllotaxis hero", { pattern_hero = "phyllotaxis" })
+end
+
+-- The 4.6.12 stars: every star point lies inside its own tile, so no ray
+-- ends free (the tiling check above holds the tiles edge to edge).
+do
+  local cells = Patterns.by_name.stars_4_6_12.cells(
+    { x0 = 0, y0 = 0, x1 = 200, y1 = 200, size = 15, rng = Rng.new(1) })
+  local kinds, bad = {}, 0
+  local function inside(x, y, P)
+    local c, j = false, #P
+    for i = 1, #P do
+      local a, b = P[i], P[j]
+      if (a[2] > y) ~= (b[2] > y) and x < (b[1] - a[1]) * (y - a[2]) / (b[2] - a[2]) + a[1] then c = not c end
+      j = i
+    end
+    return c
+  end
+  for _, c in ipairs(cells) do
+    kinds[c.kind] = (kinds[c.kind] or 0) + 1
+    if c.x > 40 and c.x < 160 and c.y > 40 and c.y < 160 then
+      for i = 2, #c.verts, 2 do
+        if not inside(c.verts[i][1], c.verts[i][2], c.tile) then bad = bad + 1 end
+      end
+    end
+  end
+  H.check(kinds[12] and kinds[6] and kinds[4], "stars_4_6_12: a tile kind is missing")
+  H.check(bad == 0, "stars_4_6_12: " .. bad .. " star points lie outside their tile (a ray ends free)")
+end
+
+-- Phyllotaxis: 840 seeds, filled, with no stroke round them.
+do
+  local Hero = require("flora.pattern_hero")
+  local p8 = Patterns.by_name.stars_8_4
+  local spec = { width = 360, height = 270, seed = 7, layout = "left", pattern = { stars_8_4 = 1 } }
+  Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse("colourway=tsuki-mi")), spec)
+  local base = Pattern.role_inks(Rng.new(7):fork("pattern inks"), p8, spec)
+  local ink = Pattern.band_ink(Pattern.cell_inks(base, 1, true), p8, spec, 1, 1)
+  local circles, strokes = 0, 0
+  local fake = {
+    fill = function(_, path)
+      for _, sub in ipairs(path) do
+        for _, c in ipairs(sub) do if c[1] == "o" then circles = circles + 1 end end
+      end
+    end,
+    stroke = function() strokes = strokes + 1 end,
+  }
+  for _, ring in ipairs(Hero.motifs.phyllotaxis(0, 0, 90, ink)) do ring.paint(fake) end
+  H.check(circles == 840, "phyllotaxis: " .. circles .. " seeds painted, not 840")
+  H.check(strokes == 0, "phyllotaxis: " .. strokes .. " contour strokes painted")
 end
 
 H.done("pattern")

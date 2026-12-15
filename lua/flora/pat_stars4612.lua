@@ -11,10 +11,8 @@
 -- a tile's neighbours alternate between the other two kinds round it, so
 -- a neighbour's kind and turning follow from the edge it shares.
 --
--- Prototype (the pattern audit, issue #59): the contact angle is
--- pattern_opts.stars4612_angle (degrees, 44 as in mock t-04 by default);
--- its tags group it with stars_8_4 for now, which the audit's choice
--- may revise (it would join pattern={star=1} picks).
+-- The contact angle is fixed at 44 degrees, the mock t-04's; its tags
+-- group it with stars_8_4, so it joins pattern={star=1} picks.
 
 local sin, cos, pi, sqrt = math.sin, math.cos, math.pi, math.sqrt
 
@@ -142,8 +140,7 @@ return {
   width = 2.2, core = 0.45, bands = "strap", lines_bands = "line",
   cells = function(env)
     local s = env.size
-    local angle = (env.opts and env.opts.stars4612_angle) or 44
-    local th = angle * pi / 180
+    local th = 44 * pi / 180
     local out = {}
     for _, t in ipairs(tiling(env.x0, env.y0, env.x1, env.y1, s, 3 * s)) do
       local P = regular(t.x, t.y, t.n, s, t.a0)

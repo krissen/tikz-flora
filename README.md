@@ -96,7 +96,7 @@ compile with a message naming the key.
 | `perimeterwidth` | 4 to 40 (mm) | The width of the perimeter band (`layout=perimeter`), of flora or of a pattern, 12 by default |
 | `perimeterdensity` | `dense` (default), `open`, `sparse` | How densely the vine in the perimeter band grows: fewer, larger leaves and blooms at `open` and `sparse`, and a quicker page |
 | `perimeterflora` | `vine` (default), `pinwheel`, `corners` | The form of flora in the perimeter band: one vine round the page, two plants turning round it, or a plant in each corner with a sparser vine between |
-| `hero` | `rosette`, `phyllotaxis`, `rose`, `guilloche`, `turned_circles`, `circle_disc`, `none` (default) | One large radial motif at a top corner of a pattern page |
+| `hero` | `rosette`, `phyllotaxis`, `rose`, `guilloche`, `turned_circles`, `circle_disc`, `cosmatesque`, `none` (default) | One large radial motif at a top corner of a pattern page |
 | `outer` | `bleed` (default), `margin` | How a pattern meets the paper's edge |
 | `scale` | 0.25 to 4 | The size of a pattern's cells, as a factor of their size for the field |
 | `cache` | `true` (default), `false` | Keeps each page's flora in a folder `<jobname>-flora/` beside the PDF so a later compile reuses it (see Long documents) |
@@ -231,6 +231,10 @@ Each `pattern` setting replaces the one before it, and
 - `stars_8_4`: eight- and four-pointed stars, by Hankin's
   polygons-in-contact method on the 4.8.8 tiling. Groups: `girih`,
   `hankin`, `star`, `lattice`.
+- `stars_4_6_12`: twelve-, six- and four-pointed stars, by Hankin's
+  method at a fixed 44° contact angle on the 4.6.12 tiling (dodecagons,
+  hexagons and squares edge to edge). Groups: `girih`, `hankin`,
+  `star`, `lattice`.
 - `asanoha`: the hemp-leaf pattern of kumiko lattice, triangles split
   at their centres. Groups: `japanese`, `kumiko`, `lattice`,
   `triangular`.
@@ -252,13 +256,21 @@ Each `pattern` setting replaces the one before it, and
   six neighbours' centres, the lattice a Flower of Life is cut from.
   Groups: `circle_lattice`, `circles`, `triangular`, `lattice`.
 - `truchet`: Truchet tiles of quarter circles, turned at random into
-  winding bands. Groups: `truchet`, `tiles`, `square`.
+  winding bands. Its bands turn back paired along the field's edge under
+  `ends=closed` (its own value, the default under `auto`), fall away
+  whole bands at a time under `ends=whole`, and end tile by tile under
+  `ends=cut`. Groups: `truchet`, `tiles`, `square`.
 - `penrose_rhombs`: Penrose's thick and thin rhombs (P3), a tiling that
   never repeats. Groups: `aperiodic`, `rhombs`.
 - `rosette_lattice`: rosettes on a quincunx, small eight-petalled ones at
   the points of a square grid and larger twelve-petalled ones in its
   squares, joined by a strap grid. Groups: `rosette`, `quincunx`,
   `lattice`, `square`.
+- `cosmatesque`: cosmatesque roundels in a square grid, touching edge to
+  edge: Sierpinski triangles in a hexagon (the recursion depth follows
+  the roundel's size, so the smallest triangles stay readable) in a ring
+  of pointed triangles on a dark ground. Groups: `cosmati`, `italian`,
+  `triangular`, `roundels`.
 
 `density` sets how close to the text the field comes and how sharply it
 thins there; `edge` how it meets the text: `dissolve` (cells fall away,
@@ -311,7 +323,7 @@ For a package or theme the band has a cost: it paints the paper's top margin out
 
 A pattern is painted in roles of its own, named for the geometry: `band` (the strapwork and line work), `core` (the light line down a band's middle, the paper unless set), `fielda` and `fieldb` (the two fields of colour: stars, tiles, petals), `ground` (a surface under the cells, for the patterns that have one) and `accent` (centres, dots and jewels, gold unless set). `patternpalette={band=..., fielda=..., ...}` sets them: an iroshizuku ink by name, an ink group (one of its inks for the whole page), `paper` or `gold`, and for the ground also `none`; an ink may carry its lightness and the share of its colour it keeps, as `ink:L` or `ink:L:share` (`fielda=ina-ho:0.71:0.8`); without a lightness an ink takes the role's own, and for `core` and `accent`, which have none, its richest (most chromatic) shade. Every `colourway` sets them all, chosen for tiles and mosaics rather than taken from its flowers, whatever an earlier colourway or `patternpalette` set (a `patternpalette` after it changes the roles it names), and a role a palette leaves out takes the ink of the flora part it corresponds to (`band` and `ground` the leaves', `fielda` the blooms', `fieldb` the sprays'). `saturation` (0 to 1, default 0.5) says how much of their inks' colour the fields and the ground keep, so that a pattern reads as muted pigment rather than full ink; a share a palette gives a field or the ground is the one it keeps at the default saturation, and other saturations scale it (0 greys it). A lightness the palette gives the ground holds on every pattern, each pattern's own ground lightness being the fallback, and a dark ground lights the bands that lie on it: a line pattern's, not those of a surface pattern (tiles, stars, rosettes), whose bands lie on its fields and keep their own lightness.
 
-`finish=lines` draws a pattern as pure line work: its bands and outlines alone, nothing filled, no fields and no ground; a pattern made only of filled tiles (`penrose_rhombs`, `hexagram_lattice`, `greek_crosses`, `kikko`) becomes its tiles' outlines, and dots become rings. `bands` says how the bands are drawn: `strap`, a broad band with a fine contour round a light core, `line`, one thin line, or `auto` (the default), each pattern's own (under `finish=lines`, `stars_8_4`, `shippo`, `overlapping_circles` and `rosette_lattice` take `line`). `bandwidth` scales the bands and lines (0.25 to 4). A strap too narrow for its contour to show either side of its core becomes one solid line. `ground` says where the palette's ground lies under the patterns that have one (`asanoha`, `sikku_kolam`, `rosette_lattice`): `auto` (the default) leaves the paper on a light page and lays one straight panel on a dark one, `off` never lays it, `panel` always lays the panel, `motif` ends it along the motif, `round` gives it a rounded edge and `cells` lays a square per cell (`on` is read as `panel`). `ends` says how a pattern's lines end where the field ends (`sikku_kolam`, `celtic_knot`): `closed` turns every line back so none ends loose, and lays `celtic_knot` as one closed panel turning back just inside the paper's edges; `bleed` lets that panel run off the paper's edges instead (under `outer=margin` it closes at the margin, as `closed` does; for `sikku_kolam` it is `closed`); `whole` lets a line fall away whole with its dots; `cut` cuts the lines cell by cell; and `auto`, the default, takes each pattern's own (`closed` for both). `finish=lacquer`, for `sikku_kolam` and `asanoha`, draws them as thin gold line work on the ground laid as one panel: `ground=panel`, `bands=line`, `bandwidth=0.5` and a gold band in one value, with any colourway; `ground`, `bands` or `bandwidth` set on the page go before it, and on any other pattern it is the usual filled finish and the log says so. `panels=on` lays `sikku_kolam` out in symmetric panels (the default under `auto`), `panels=off` draws one free kolam. `lighten` (0 to 1, default 0) lightens the fields toward the paper. On a dark backdrop a pattern's inks are repainted light as flora's are and its paper follows the page; a dark ground stays dark under the bands it lights.
+`finish=lines` draws a pattern as pure line work: its bands and outlines alone, nothing filled, no fields and no ground; a pattern made only of filled tiles (`penrose_rhombs`, `hexagram_lattice`, `greek_crosses`, `kikko`) becomes its tiles' outlines, and dots become rings. `bands` says how the bands are drawn: `strap`, a broad band with a fine contour round a light core, `line`, one thin line, or `auto` (the default), each pattern's own (under `finish=lines`, `stars_8_4`, `shippo`, `overlapping_circles` and `rosette_lattice` take `line`). `bandwidth` scales the bands and lines (0.25 to 4). A strap too narrow for its contour to show either side of its core becomes one solid line. `ground` says where the palette's ground lies under the patterns that have one (`asanoha`, `sikku_kolam`, `rosette_lattice`): `auto` (the default) leaves the paper on a light page and lays one straight panel on a dark one, `off` never lays it, `panel` always lays the panel, `motif` ends it along the motif, `round` gives it a rounded edge and `cells` lays a square per cell (`on` is read as `panel`). `ends` says how a pattern's lines end where the field ends (`sikku_kolam`, `celtic_knot` and `truchet`): `closed` turns every line back so none ends loose -- `celtic_knot` as one closed panel turning back just inside the paper's edges, `truchet`'s bands paired off and turning back along the edge on its dropped side, half a tile past the wall and keeping the field's gap there; `bleed` lets that panel run off the paper's edges instead (under `outer=margin` it closes at the margin, as `closed` does; for the other two it is `closed`); `whole` lets a line fall away whole with its dots (`truchet`: a band that cannot stand whole falls away whole, which leaves a narrow band nearly empty); `cut` cuts the lines cell by cell; and `auto`, the default, takes each pattern's own (`closed` for all three). In a perimeter band `truchet`'s closed turns show under `edge=cell`; under the band's own `border` its arcs end at the rule. `finish=lacquer`, for `sikku_kolam` and `asanoha`, draws them as thin gold line work on the ground laid as one panel: `ground=panel`, `bands=line`, `bandwidth=0.5` and a gold band in one value, with any colourway; `ground`, `bands` or `bandwidth` set on the page go before it, and on any other pattern it is the usual filled finish and the log says so. `panels=on` lays `sikku_kolam` out in symmetric panels (the default under `auto`), `panels=off` draws one free kolam. `lighten` (0 to 1, default 0) lightens the fields toward the paper. On a dark backdrop a pattern's inks are repainted light as flora's are and its paper follows the page; a dark ground stays dark under the bands it lights.
 
 The star patterns have three keys of their own. `starfill=split` lays `khatam`'s star in its two squares, the square on its point in the first field and the other square's corners in the second, with the crosses the paper; `starfill=whole`, the default under `auto`, lays the whole star in one. `gapfill=paper` leaves the paper between the stars (`khatam`'s crosses, `hexagram_lattice`'s rhombs); `gapfill=field`, the default, lays them in the second field. `alternate` deals `hexagram_lattice`'s stars into the fields: `rows` the first and the second row by row, `three` the first, the second and the accent so that no two touching stars share one, both with the paper between; `off`, the default, lays every star in the first. Where a pattern ends, a cross or a rhomb is laid only between stars that are all there, so the field ends along the stars' own outline.
 
@@ -319,13 +331,18 @@ Two colourways are made for patterns: `tsuki-mi` (月見, moon viewing), ochre, 
 
 `hero` adds one large radial motif to a pattern page, as a flora page has
 its hero bloom: `rosette` (rings of petals round a gold centre),
-`phyllotaxis` (seeds set as a sunflower sets them, golden angle by golden
-angle), `rose` (a rose window of glass roundels and tracery), `guilloche`
+`phyllotaxis` (840 seeds set as a sunflower sets them, golden angle by
+golden angle, very small at the centre and almost touching at the rim,
+with no contour line, gold at the centre to red at the rim), `rose` (a
+rose window of glass roundels and tracery), `guilloche`
 (rings of fine hypotrochoids, as a rose engine cuts them),
-`turned_circles` (forty circles turned about the centre, filling a ring)
-or `circle_disc` (the overlapping circles cut to a disc in a rim of two
+`turned_circles` (forty circles turned about the centre, filling a ring),
+`circle_disc` (the overlapping circles cut to a disc in a rim of two
 rings, the seven middle ones picked out; a finite figure, where the
-pattern `overlapping_circles` is the lattice without end). It
+pattern `overlapping_circles` is the lattice without end) or
+`cosmatesque` (Sierpinski triangles in a hexagon in a ring of pointed
+triangles on a dark ground, the same figure as the pattern of that
+name, its recursion depth following the disc's size). It
 sits in the top corner of the pattern's side, the top right for `right`
 and the top left for `left` (`split` takes the outer one), and the top
 right for layouts with both sides or the whole page. With `outer=bleed`

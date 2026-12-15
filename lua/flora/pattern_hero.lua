@@ -83,46 +83,41 @@ local function rosette(x, y, R, ink)
 end
 
 -- Seeds set as a sunflower sets them: the k-th at radius c sqrt(k) and
--- k golden angles round, larger outward, in bands of colour from the gold
--- centre to the blooms' ink.
--- Prototype options (pattern_opts, for the pattern audit's sheets; no
--- option is a setting yet): phyllotaxis_n (the seed count, today's 420 by
--- default), phyllotaxis_curve (the mock t-07's size curve instead of
--- today's: a seed's radius as a share of R, 0.010 + 0.024 t^0.65 for the
--- k-th of N, t = k/N -- measured on the mock, very small at the centre,
--- large at the rim, almost touching), phyllotaxis_today_colour (with the
--- curve, today's colour direction, accent to fill, instead of the
--- mock's gold centre to red rim), and phyllotaxis_outline = false (no
--- contour line round the seeds).
-local function phyllotaxis(x, y, R, ink, opts)
-  opts = opts or {}
-  local N, BANDS = math.floor(opts.phyllotaxis_n or 420), 6
-  local curve = opts.phyllotaxis_curve
-  -- The outermost seed, its outline and its construction line within R.
-  local c = (R - 0.5) / (sqrt(N) + 0.6)
+-- k golden angles round, in bands of colour from the gold centre to the
+-- red rim. 840 seeds (mock t-07), each seed's radius a share of R that
+-- grows from 0.010 at the centre to 0.034 at the rim (0.010 + 0.024
+-- t^0.65 for the k-th of N, t = k/N; measured on the mock), so the seeds
+-- are very small at the centre and almost touching at the rim. No
+-- contour line round them.
+local function phyllotaxis(x, y, R, ink)
+  local N, BANDS = 840, 6
+  -- The outermost seed and its outline within R: the centres end at
+  -- 0.966R - 0.5, the largest seed's radius is 0.034R.
+  local c = (R * 0.966 - 0.5) / sqrt(N)
   local ga = pi * (3 - sqrt(5))
-  local bands = {}
-  for b = 1, BANDS do bands[b] = {} end
+  local bands, bandmax = {}, {}
+  for b = 1, BANDS do bands[b] = {}; bandmax[b] = 0 end
   for k = 1, N do
     local t = k / N
     local b = math.min(BANDS, math.floor(sqrt(t) * BANDS) + 1)
     local r, a = c * sqrt(k), k * ga
-    local rad = curve and R * (0.010 + 0.024 * t ^ 0.65) or c * (0.25 + 0.3 * t)
+    local rad = R * (0.010 + 0.024 * t ^ 0.65)
+    bandmax[b] = math.max(bandmax[b], rad)
     table.insert(bands[b], circle(x + r * cos(a), y + r * sin(a), rad))
   end
-  local outline = opts.phyllotaxis_outline ~= false
-  local goldred = curve and not opts.phyllotaxis_today_colour
   local rings = {}
   for b = 1, BANDS do
     local t = (b - 1) / (BANDS - 1)
-    local fill = goldred and Paint.mix(ink.fill[1], ink.accent, t)
-      or Paint.mix(ink.accent, ink.fill[1], t)
-    local rim = c * sqrt(N * (b / BANDS) ^ 2)
+    local fill = Paint.mix(ink.fill[1], ink.accent, t)
+    local rim = c * sqrt(N * (b / BANDS) ^ 2) + bandmax[b]
     rings[b] = { r = math.min(R, rim + 0.6 * c + 0.3),
       construct = function(pt) pt:stroke(bands[b], ink.line, 0.4, 1, { many = true }) end,
       paint = function(pt)
-        K.fill(pt, bands[b], fill, ink, { many = true, outline = outline })
-        if outline then pt:stroke(bands[b], ink.band, 0.06 * c, 1, { many = true }) end
+        if ink.lines then
+          pt:stroke(bands[b], ink.band, ink.linew or 0.6, 1, { many = true })
+        else
+          K.fill(pt, bands[b], fill, ink, { many = true })
+        end
       end }
   end
   return rings

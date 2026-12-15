@@ -71,12 +71,33 @@ end
 -- hairpin it turns into), and no arc crosses another. On kept cells and
 -- an inset box as M.count's:
 --
---   M.truchet(kept, box) -> open, crossings
+--   M.truchet(kept, box, deep) -> open, crossings
 --
 -- A branching hairpin (one per pair of neighbouring ends, as the first
 -- prototype drew) gives the ends it touches three arcs, and a hairpin on
--- the kept side crosses the tiles' own arcs: both fail here.
-function M.truchet(kept, box)
+-- the kept side crosses the tiles' own arcs: both fail here. `deep`
+-- false skips the crossing count (the expensive part).
+local function polyline(path)
+  local pts, cur = {}, nil
+  for _, c in ipairs(path) do
+    if c[1] == "m" then
+      cur = { c[2], c[3] }; pts[#pts + 1] = cur
+    elseif c[1] == "c" and cur then
+      local p0, p1, p2, p3 = cur, { c[2], c[3] }, { c[4], c[5] }, { c[6], c[7] }
+      for i = 1, 6 do
+        local t, u = i / 6, 1 - i / 6
+        pts[#pts + 1] = { u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1],
+          u * u * u * p0[2] + 3 * u * u * t * p1[2] + 3 * u * t * t * p2[2] + t * t * t * p3[2] }
+      end
+      cur = p3
+    elseif c[1] == "l" then
+      cur = { c[2], c[3] }; pts[#pts + 1] = cur
+    end
+  end
+  return pts
+end
+
+function M.truchet(kept, box, deep)
   local pieces = {}
   for _, k in ipairs(kept) do
     for _, p in ipairs(k.cell.arcs or {}) do pieces[#pieces + 1] = p end
@@ -99,27 +120,9 @@ function M.truchet(kept, box)
   -- segments the buckets bring together: a proper crossing, or an end
   -- landing on another segment's middle, counts; meeting at a shared
   -- end does not.
+  if deep == false then return open, 0 end
   local segs, buckets = {}, {}
   local BS = 24
-  local function polyline(path)
-    local pts, cur = {}, nil
-    for _, c in ipairs(path) do
-      if c[1] == "m" then
-        cur = { c[2], c[3] }; pts[#pts + 1] = cur
-      elseif c[1] == "c" and cur then
-        local p0, p1, p2, p3 = cur, { c[2], c[3] }, { c[4], c[5] }, { c[6], c[7] }
-        for i = 1, 6 do
-          local t, u = i / 6, 1 - i / 6
-          pts[#pts + 1] = { u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1],
-            u * u * u * p0[2] + 3 * u * u * t * p1[2] + 3 * u * t * t * p2[2] + t * t * t * p3[2] }
-        end
-        cur = p3
-      elseif c[1] == "l" then
-        cur = { c[2], c[3] }; pts[#pts + 1] = cur
-      end
-    end
-    return pts
-  end
   for _, p in ipairs(pieces) do
     local pts = polyline(p)
     for i = 1, #pts - 1 do
@@ -167,6 +170,60 @@ function M.truchet(kept, box)
     end
   end
   return open, crossings
+end
+
+-- The least distance from any point painted by the kept cells' arcs
+-- (sampled as M.truchet samples them) to any rectangle in `rects`
+-- (each {x0, y0, x1, y1}): the centreline clearance the field's gap
+-- is told against, before the band's half width is taken off it.
+function M.clearance(kept, rects)
+  local function point_d(q, r)
+    local dx = math.max(r[1] - q[1], 0, q[1] - r[3])
+    local dy = math.max(r[2] - q[2], 0, q[2] - r[4])
+    return math.sqrt(dx * dx + dy * dy)
+  end
+  local function seg_d(q, a, b)
+    local dx, dy = b[1] - a[1], b[2] - a[2]
+    local l2 = dx * dx + dy * dy
+    local t = l2 > 0 and ((q[1] - a[1]) * dx + (q[2] - a[2]) * dy) / l2 or 0
+    t = math.max(0, math.min(1, t))
+    return math.sqrt((q[1] - a[1] - t * dx) ^ 2 + (q[2] - a[2] - t * dy) ^ 2)
+  end
+  local function seg_rect(a, b, r)
+    local function inrect(q) return q[1] >= r[1] and q[1] <= r[3] and q[2] >= r[2] and q[2] <= r[4] end
+    if inrect(a) or inrect(b) then return 0 end
+    local function cross(o, p, q) return (p[1] - o[1]) * (q[2] - o[2]) - (p[2] - o[2]) * (q[1] - o[1]) end
+    local function hits(c, d)
+      local d1, d2, d3, d4 = cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d)
+      return ((d1 > 0 and d2 <= 0) or (d1 < 0 and d2 >= 0) or d1 == 0 or d2 == 0)
+        and ((d3 > 0 and d4 <= 0) or (d3 < 0 and d4 >= 0) or d3 == 0 or d4 == 0)
+        and math.min(a[1], b[1]) <= math.max(c[1], d[1]) and math.max(a[1], b[1]) >= math.min(c[1], d[1])
+        and math.min(a[2], b[2]) <= math.max(c[2], d[2]) and math.max(a[2], b[2]) >= math.min(c[2], d[2])
+    end
+    local corners = { { r[1], r[2] }, { r[3], r[2] }, { r[3], r[4] }, { r[1], r[4] } }
+    for i = 1, 4 do
+      if hits(corners[i], corners[i % 4 + 1]) then return 0 end
+    end
+    local best = math.min(point_d(a, r), point_d(b, r))
+    for _, c in ipairs(corners) do best = math.min(best, seg_d(c, a, b)) end
+    return best
+  end
+  local best = math.huge
+  for _, k in ipairs(kept) do
+    for _, p in ipairs(k.cell.arcs or {}) do
+      local pts = polyline(p)
+      for i = 1, #pts - 1 do
+        for _, r in ipairs(rects) do
+          local d = seg_rect(pts[i], pts[i + 1], r)
+          if d < best then best = d end
+        end
+      end
+      if #pts == 1 then
+        for _, r in ipairs(rects) do best = math.min(best, point_d(pts[1], r)) end
+      end
+    end
+  end
+  return best
 end
 
 return M

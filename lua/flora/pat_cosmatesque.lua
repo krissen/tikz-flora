@@ -29,7 +29,9 @@ return {
   roles = { "band", "a", "b", "accent", "paper" },
   surface = true,
   scale = 34,
-  width = 2, core = 0.4, bands = "strap", lines_bands = "line",
+  -- No core is drawn (the figure's strokes are set by its own radii);
+  -- width and core keep core_shows false, so glint=core says so.
+  width = 1.6, core = 0.45, bands = "strap", lines_bands = "line",
   cells = function(env)
     local s = env.size
     local out = {}
