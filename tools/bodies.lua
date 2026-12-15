@@ -14,21 +14,23 @@
 --                the theme's narrow margins; every pattern on a field
 --                page in three layouts x four edges; and flora in the
 --                band on the slide and A4: the vine at 8 and 18 mm, and
---                pinwheel and corners at 12 mm, edge none and border. 366
---                pages.
+--                pinwheel and corners at 12 mm, edge none and border.
 --   slides       four slide layouts measured by LuaLaTeX (DIR, default
 --                tests/fixtures/slides) x five layouts x eight pattern
 --                setups, flora (pattern=none) among them, painted one
---                after another as in one document. 160 pages.
+--                after another as in one document.
 --   progression  growth plans (flora.progression) of seven layouts (flora
 --                in the perimeter band in its three forms among them) x
---                three seeds, each plan's eight stages. 168 bodies.
+--                three seeds, each plan's eight stages.
 --   protect      tests/pattern_protect.lua's sweep of the small page at
 --                scale 1 and 4: each cell's record and the failures.
 --   touches      the pattern touches (glint in four forms, deviant in three,
 --                stray) on twelve patterns x a field and a perimeter band x
---                two seeds. 384 pages. A tree without the touches' settings
+--                two seeds. A tree without the touches' settings
 --                has nothing to compare.
+--
+-- Page counts are not stated here: a run reports each suite's count on
+-- stderr, counted from the pages it painted.
 --
 -- A suite is the same in two trees when every line is.
 
@@ -52,7 +54,9 @@ local Paint = require("flora.paint")
 local Settings = require("flora.settings")
 local Patterns = require("flora.patterns")
 
+local counts = {}
 local function out(suite, name, text)
+  counts[suite] = (counts[suite] or 0) + 1
   io.write(suite, "\t", name, "\t", md5.sumhexa(text), "\n")
 end
 
@@ -206,4 +210,7 @@ for _, s in ipairs(suites) do
   -- with as they were.
   Paint.reset_resources()
   run[s]()
+end
+for _, s in ipairs(suites) do
+  io.stderr:write(string.format("bodies: %s: %d pages\n", s, counts[s] or 0))
 end
