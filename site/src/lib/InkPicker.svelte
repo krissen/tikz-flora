@@ -5,7 +5,10 @@
   import { tick } from "svelte";
   import { face, strip, describe } from "./ink.js";
 
-  let { part, label = part, value = $bindable(), meta, onchange } = $props();
+  // `lookInk`, when given, is what an untouched ("look") part is painted
+  // with here: the picker's swatch and name then show that ink, not the
+  // package's own.
+  let { part, label = part, value = $bindable(), meta, onchange, lookInk = null } = $props();
   let open = $state(false);
   let root = $state(), trigger = $state(), panel = $state();
 
@@ -26,7 +29,8 @@
   });
   const isInk = (v) => Boolean(ramps[v]);
   const isGroup = (v) => Boolean(meta.groupInks[v]);
-  const title = (v) => v === "look" ? "Original" : v === "random" ? "Random ink" : isInk(v) ? describe(ramps[v]) : `${v} inks`;
+  const shownInk = (v) => v === "look" ? lookInk : v;
+  const title = (v) => v === "look" ? (isInk(lookInk) ? describe(ramps[lookInk]) : isGroup(lookInk) ? `${lookInk} inks` : "Original") : v === "random" ? "Random ink" : isInk(v) ? describe(ramps[v]) : `${v} inks`;
 
   async function toggle() {
     open = !open;
@@ -65,8 +69,12 @@
 
 <div class="picker" bind:this={root}>
   <button type="button" class="current" bind:this={trigger} aria-haspopup="listbox" aria-expanded={open}
-    aria-label={`${label}: ${title(value)}${isInk(value) ? ` (${value})` : ""}`} onclick={toggle}>
-    {#if isInk(value)}
+    aria-label={`${label}: ${title(value)}${isInk(shownInk(value)) ? ` (${shownInk(value)})` : ""}`} onclick={toggle}>
+    {#if value === "look" && isInk(lookInk)}
+      <span class="well"><span class="chip" style:background={strip(ramps[lookInk])}></span></span>
+    {:else if value === "look" && isGroup(lookInk)}
+      <span class="well"><span class="chip dots">{#each meta.groupInks[lookInk] as n}<i style:background={face(ramps[n])}></i>{/each}</span></span>
+    {:else if isInk(value)}
       <span class="well"><span class="chip" style:background={strip(ramps[value])}></span></span>
     {:else if isGroup(value)}
       <span class="well"><span class="chip dots">{#each meta.groupInks[value] as n}<i style:background={face(ramps[n])}></i>{/each}</span></span>
@@ -75,7 +83,7 @@
     {:else}
       <span class="well"><span class="chip original"></span></span>
     {/if}
-    <span class="text"><span>{title(value)}</span>{#if isInk(value)}<code>{value}</code>{/if}</span>
+    <span class="text"><span>{title(value)}</span>{#if isInk(shownInk(value))}<code>{shownInk(value)}</code>{/if}</span>
   </button>
 
   {#if open}

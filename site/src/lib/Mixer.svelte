@@ -116,6 +116,8 @@
     randomInk: anyRandom,
   });
   const on = (k) => shows(k, ctx, EFFECT);
+  // The chosen colourway's pattern roles: what an untouched role paints.
+  let wayRoles = $derived(meta ? (meta.catalog?.colourways?.find((c) => c.name === (way === "original" ? "original" : way))?.pattern ?? {}) : {});
 
   onMount(start);
 
@@ -330,9 +332,19 @@
         <button type="button" onclick={spinRandom} disabled={!anyRandom}>Spin random inks</button>
       </div>
       <p class="hint">The shapes stay put; only the inks change.</p>
+      {#if expression === "geometry" && pattern.name && on("patternpalette")}
+        <h4 title="What paints each part of the pattern">Pattern inks</h4>
+        {#each meta.catalog.pattern_roles as role}
+          <div class="row">
+            <span class="cap">{role.label}</span>
+            <InkPicker part={role.key} label={role.label} {meta} lookInk={wayRoles[role.key]} bind:value={pattern.roles[role.key]} onchange={changed} />
+          </div>
+        {/each}
+        <p class="hint">A role left alone takes the colourway's own.</p>
+      {/if}
       {/if}
 
-      {#if on("palette")}
+      {#if expression === "flora" && on("palette")}
       <h2 class="sc">Inks</h2>
       {#each meta.parts as [part]}
         <div class="row">
@@ -422,16 +434,6 @@
           <input type="range" min="0.2" max="2" step="0.1" bind:value={mix.density} oninput={changed}>
           <output>{mix.density}</output>
         </label>
-        {/if}
-        {#if pattern.name}
-          <h4 title="What paints each part of the pattern">Pattern inks</h4>
-          {#each meta.catalog.pattern_roles as role}
-            <div class="row">
-              <span class="cap">{role.label}</span>
-              <InkPicker part={role.key} label={role.label} {meta} bind:value={pattern.roles[role.key]} onchange={changed} />
-            </div>
-          {/each}
-          <p class="hint">A role left alone takes the colourway's own.</p>
         {/if}
         {#each pat.keys as k}
           {#if !on(k)}{:else if pat.choices[k]}
@@ -533,7 +535,7 @@
 
   <div class="viewer">
     <div class="sheet paper" bind:this={frame} class:busy class:dark={backdrop === "dark"}
-      style={`aspect-ratio:${project === "beamer" ? "16 / 9" : "210 / 297"};${backdrop === "dark" && meta ? `background:${meta.catalog.backdrop.dark}` : ""}`}>
+      style={`--ar:${project === "beamer" ? "16 / 9" : "210 / 297"};--arm:${project === "beamer" ? 1.7778 : 0.7071};${backdrop === "dark" && meta ? `background:${meta.catalog.backdrop.dark}` : ""}`}>
       <canvas bind:this={canvas} aria-label="The page's flora"></canvas>
       <div class="bar" class:on={loading || busy} class:loading role="progressbar" aria-label="Growing the page"
         aria-valuemin="0" aria-valuemax="100" aria-valuenow={loading ? undefined : Math.round(progress * 100)}>
@@ -591,7 +593,9 @@
   pre { white-space: pre-wrap; word-break: break-word; margin: .3rem 0 .6rem; font-size: .7rem; }
   .links { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
   .viewer { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.4rem; min-height: 0; overflow: hidden; }
-  .sheet { position: relative; height: min(100%, calc(100dvh - var(--bar) - 5rem)); max-width: 100%; box-shadow: 0 1px 2px oklch(30% 0.02 70 / .12), 0 14px 36px -20px oklch(30% 0.02 70 / .4); }
+  /* The sheet's width follows the height the viewer offers, its height the
+     width: both measures keep the page's proportion in every window. */
+  .sheet { position: relative; width: min(100%, calc((100dvh - var(--bar) - 5rem) * var(--arm, 0.7071))); aspect-ratio: var(--ar, 210 / 297); box-shadow: 0 1px 2px oklch(30% 0.02 70 / .12), 0 14px 36px -20px oklch(30% 0.02 70 / .4); }
   .sheet canvas, .sheet img { position: absolute; inset: 0; width: 100%; height: 100%; }
   .sheet img { mix-blend-mode: multiply; }
   /* The title lettering: a baked mask filled with its ink. */
@@ -619,7 +623,7 @@
   @media (max-width: 860px) {
     .mixer { display: flex; flex-direction: column; height: auto; }
     .viewer { order: -1; position: sticky; top: 0; z-index: 2; height: 36dvh; padding: .5rem; background: var(--paper); border-bottom: 1px solid var(--rule); }
-    .sheet { height: calc(36dvh - 2.6rem); }
+    .sheet { width: min(100%, calc((36dvh - 2.6rem) * var(--arm, 0.7071))); }
     .controls { overflow: visible; border-right: 0; padding-inline: 16px; }
     .row { grid-template-columns: 7rem minmax(0, 1fr) 2.4rem; min-height: 44px; }
     button, .layouts label { min-height: 44px; }
