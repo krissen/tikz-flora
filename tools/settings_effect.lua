@@ -340,17 +340,18 @@ end
 local function paint(spec, set)
   local s = copy(spec)
   Paint.reset_resources()
-  local ok, err = pcall(function()
+  local ok, combined, body = pcall(function()
     local st = set ~= "" and Settings.parse(set) or {}
     Settings.to_spec(st, s)
     for k, f in pairs({ layout = "layout", seed = "seed", header = "header", spin = "spin" }) do
       if st[k] ~= nil then s[f] = st[k] end
     end
     local pt = Compose.page(s)
-    return pt:body() .. "\n--resources " .. text_of(Paint.resources(), 0)
+    local text = pt:body()
+    return text .. "\n--resources " .. text_of(Paint.resources(), 0), text
   end)
-  if ok then return err end
-  return nil, err
+  if ok then return combined, body end
+  return nil, combined
 end
 
 -- Whether herogilding shows on a hero in the image, not just in the bytes:
@@ -602,8 +603,12 @@ if opts.out then
 end
 
 for _, c in ipairs(ctxs) do
-  c.base = paint(c.spec, c.set)
+  local body
+  c.base, body = paint(c.spec, c.set)
   if not c.base then usage_error("the base page of " .. c.name .. " does not paint") end
+  -- A page that paints nothing (a perimeter band that does not fit the
+  -- scaled page, say) measures every key at 0 and says nothing: refuse it.
+  if #body == 0 then usage_error("the base page of " .. c.name .. " paints nothing") end
 end
 
 local hit = {}

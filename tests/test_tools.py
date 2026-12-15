@@ -336,6 +336,15 @@ def test_settings_effect(d):
     check(rows.get("edge", ("", "0.00"))[1] != "0.00" and rows.get("perimeterwidth", ("", "0.00"))[1] != "0.00",
           f"settings_effect: edge or perimeterwidth was not measured on a flora row: {rows}")
 
+    # A context whose base page paints nothing is refused, not measured:
+    # at half size the perimeter band does not fit the page, so the flora
+    # perimeter row's base is empty there.
+    p = toolproc.run(["texlua", tool, "--reference", "--row", "ref/flora/A4/perimeter",
+                      "--keys", "edge", "--scale", "0.5", "--out", os.path.join(d, "empty.tsv")],
+                     cwd=ROOT, capture_output=True, text=True, check=False)
+    check(p.returncode != 0 and "paints nothing" in p.stderr,
+          f"settings_effect: an empty base page is not refused: rc {p.returncode}, {p.stderr[-300:]}")
+
 
 FAKE_TESTS = {
     "ok": 'print("ok: ok")\n',
