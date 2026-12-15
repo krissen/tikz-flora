@@ -24,6 +24,13 @@
 --                     (default: build/settings-effect)
 --   --scale F        the article page F times as large (default 1), to make
 --                     a heavy row affordable; the proportions stay
+--   --sample N       instead: N states drawn at random (--seed, default 1)
+--                     over project, expression, layout, pattern, hero and
+--                     backdrop, each painted for every key; writes to --out
+--                     one line a key: the state and 1 changed or 0 not.
+--                     It is the withheld proof of the site's rule, and is
+--                     not used to build the data file
+--   --seed S         the sample's seed (default 1)
 --   --keys LIST      only these setting keys (default: all)
 --   --patterns LIST  only these patterns (default: all)
 --   --contexts LIST  only these contexts, by name (default: all)
@@ -71,6 +78,12 @@ while arg[i] do
     i = i + 2
   elseif a == "--row" and v then
     opts.row = v
+    i = i + 2
+  elseif a == "--sample" and v then
+    opts.sample = v
+    i = i + 2
+  elseif a == "--seed" and v then
+    opts.seed = v
     i = i + 2
   elseif a == "--scale" and v then
     opts.scale = tonumber(v) or usage_error("--scale takes a number")
@@ -141,21 +154,41 @@ if opts.reference and (opts.jobs or 1) > 1 and not opts.row then
   local parts = opts.out .. ".parts"
   os.execute("mkdir -p " .. parts)
   local function part_of(name) return string.format("%s/%s.tsv", parts, name:gsub("/", "_")) end
+  local fresh = {}
   local function assemble()
     local cells, secs, order, seen = {}, {}, {}, {}
+    -- A row is whole or it is not there: a file cut short (a stopped run)
+    -- is never read as a measurement, and a missing cell is "?", not 0.
+    local n_keys = 0
     for _, c in ipairs(CONTEXTS) do
       local f = io.open(part_of(c.name))
       if f then
-        for line in f:lines() do
-          local k, cell, sec = line:match("^(.-)\t(.)\t(.*)$")
-          if k then
-            cells[c.name] = cells[c.name] or {}
-            if not seen[k] then seen[k] = true; order[#order + 1] = k end
-            cells[c.name][k] = cell
-            secs[k] = (secs[k] or 0) + (tonumber(sec) or 0)
-          end
-        end
+        local text = f:read("a")
         f:close()
+        local rows = {}
+        for line in text:gmatch("[^\n]+") do rows[#rows + 1] = line end
+        if #rows >= n_keys then
+          n_keys = #rows
+          for _, line in ipairs(rows) do
+            local k, cell, sec = line:match("^(.-)\t(.)\t(.*)$")
+            if k then
+              cells[c.name] = cells[c.name] or {}
+              if not seen[k] then seen[k] = true; order[#order + 1] = k end
+              cells[c.name][k] = cell
+              secs[k] = (secs[k] or 0) + (tonumber(sec) or 0)
+            end
+          end
+        else
+          io.stderr:write("the row ", c.name, " is cut short (", #rows, " of ", n_keys, " keys): not read\n")
+        end
+      end
+    end
+    -- A row whose seed or layout did not change the page is not a
+    -- measurement of anything: it is refused, not written.
+    for name, row in pairs(cells) do
+      if fresh[name] and (row.seed ~= "1" or row.layout ~= "1") then
+        io.stderr:write("the row ", name, " is no measurement (seed ", tostring(row.seed), ", layout ", tostring(row.layout), ")\n")
+        os.exit(1)
       end
     end
     local out = assert(io.open(opts.out, "w"))
@@ -180,10 +213,14 @@ if opts.reference and (opts.jobs or 1) > 1 and not opts.row then
   while at <= #todo do
     local batch = {}
     for k = at, math.min(at + opts.jobs - 1, #todo) do
-      batch[#batch + 1] = string.format("texlua %s --reference --row %s --out %s%s", arg[0], todo[k], part_of(todo[k]),
+      batch[#batch + 1] = string.format("texlua %s --reference --row %s --out %s.tmp%s", arg[0], todo[k], part_of(todo[k]),
         opts.scale and (" --scale " .. opts.scale) or "")
     end
     os.execute(table.concat(batch, " & ") .. " & wait")
+    for k = at, math.min(at + opts.jobs - 1, #todo) do
+      local tmp = part_of(todo[k]) .. ".tmp"
+      if io.open(tmp) then os.rename(tmp, part_of(todo[k])); fresh[todo[k]] = true end
+    end
     assemble()
     at = at + opts.jobs
   end
@@ -345,7 +382,10 @@ local function write_data(path, cells, work, order)
       local f = fields_of(name)
       local kv = {}
       for _, k in ipairs(KEYS) do
-        kv[#kv + 1] = string.format('"%s": %s', k, cell[k] == "1" and "1" or (cell[k] == "E" and '"E"' or "0"))
+        -- "?" (a row cut short) is left out: a missing entry shows the control.
+        if cell[k] == "1" then kv[#kv + 1] = string.format('"%s": 1', k)
+        elseif cell[k] == "0" then kv[#kv + 1] = string.format('"%s": 0', k)
+        elseif cell[k] == "E" then kv[#kv + 1] = string.format('"%s": "E"', k) end
       end
       rows[#rows + 1] = string.format('    { "name": "%s", "project": "%s", "expression": "%s", "layout": "%s", "backdrop": "%s", "pattern": "%s", "hero": "%s", "randomInk": %d, "keys": { %s } }',
         name, f.project, f.expression, f.layout, f.backdrop, f.pattern, f.hero, f.randomInk, table.concat(kv, ", "))
@@ -425,6 +465,47 @@ if opts.from then
   local work = opts.work or "build/settings-effect"
   os.execute("mkdir -p " .. work)
   write_data(opts.data, cells, work, order)
+  return
+end
+
+-- The withheld selection: states not used to build the data file, painted for
+-- every key, so the site's rule can be checked where it was not fitted.
+if opts.sample then
+  local n = tonumber(opts.sample) or usage_error("--sample takes a number")
+  if not opts.out then usage_error("--sample needs --out: the fixture it writes") end
+  math.randomseed(tonumber(opts.seed or 1) or 1)
+  local layouts, heroes, projects, expressions = {}, { "none" }, { "article", "book", "beamer" }, { "flora", "geometry" }
+  for _, l in ipairs(Catalog.layouts) do layouts[#layouts + 1] = l.name end
+  for _, h in ipairs(require("flora.pattern_hero").names()) do if h ~= "none" then heroes[#heroes + 1] = h end end
+  local f = assert(io.open(opts.out, "w"))
+  f:write("project\texpression\tlayout\tpattern\thero\tbackdrop\tkey\tchanged\n")
+  for state = 1, n do
+    local project, expression = projects[math.random(#projects)], expressions[math.random(#expressions)]
+    local layout = layouts[math.random(#layouts)]
+    local pattern = expression == "geometry" and Catalog.patterns[math.random(#Catalog.patterns)].name or "-"
+    local hero = expression == "geometry" and heroes[math.random(#heroes)] or "none"
+    local backdrop = math.random(2) == 1 and "light" or "dark"
+    local spec = project == "beamer" and copy(Slides) or copy(ARTICLE)
+    local set = { "layout=" .. layout }
+    if pattern ~= "-" then set[#set + 1] = "pattern=" .. pattern end
+    if hero ~= "none" then set[#set + 1] = "hero=" .. hero end
+    if backdrop == "dark" then set[#set + 1] = "backdrop=dark" end
+    local base_set = table.concat(set, ", ")
+    local base = paint(spec, base_set)
+    if base then
+      for _, key in ipairs(KEYS) do
+        local changed = false
+        for _, v in ipairs(values_of(key) or {}) do
+          local body = paint(spec, base_set .. ", " .. v)
+          if body and body ~= base then changed = true; break end
+        end
+        f:write(string.format("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\n", project, expression, layout, pattern, hero, backdrop, key, changed and 1 or 0))
+      end
+      f:flush()
+    end
+    io.stderr:write("state ", state, " of ", n, "\n")
+  end
+  f:close()
   return
 end
 
