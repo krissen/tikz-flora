@@ -475,7 +475,7 @@
             </optgroup>
           </select>
         </label>
-        <p class="hint">Flora grows the page; a pattern fills it instead. A group picks one of its patterns per page.</p>
+        <p class="hint">Pick a pattern, or a group to draw one of its patterns per page. Its keys follow below.</p>
         {#if on("seed")}
         <label class="row">
           <span>New pattern</span>
