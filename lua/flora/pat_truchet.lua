@@ -23,6 +23,7 @@
 --         the bands keep their round form throughout.
 
 local K = require("flora.pat_kit")
+local Meetings = require("flora.pat_truchet_meetings")
 local pi = math.pi
 local SCALE, WIDTH = 18, 3
 -- How far past a cell's edge a band is painted flat: enough that the
@@ -176,9 +177,25 @@ local function arc_of(cx, cy, r, a0, s)
     path = quarter(cx, cy, r, a0) }
 end
 
--- The tiles over env's box, as today: one draw a tile, i then j.
+-- The tiles over env's box, as today: one draw a tile, i then j. The
+-- field's first drawing and its closed redraw (same box, same forked
+-- stream) would build the identical list twice, so the last list is
+-- kept and reused when box, size and stream state all match; the
+-- stream is still advanced by the same draws. Only a room-less env
+-- (pattern.lua's band strips, which shift the cells' paths in place
+-- afterwards) always rebuilds: a shifted path must never be reused.
+local tiles_cache = {}
 local function tiles(env)
   local s, r = env.size, env.size / 2
+  local rng = env.rng
+  local cacheable = env.room ~= nil and rng ~= nil and rng.s ~= nil
+  if cacheable and tiles_cache.x0 == env.x0 and tiles_cache.y0 == env.y0
+    and tiles_cache.x1 == env.x1 and tiles_cache.y1 == env.y1
+    and tiles_cache.size == s and tiles_cache.state == rng.s then
+    for _ = 1, #tiles_cache.list do rng:next() end
+    return tiles_cache.list, s
+  end
+  local state = cacheable and rng.s or nil
   local list = {}
   for i = math.floor(env.x0 / s) - 1, math.ceil(env.x1 / s) do
     for j = math.floor(env.y0 / s) - 1, math.ceil(env.y1 / s) do
@@ -191,6 +208,9 @@ local function tiles(env)
       end
       list[#list + 1] = { i = i, j = j, x = x, y = y, arcs = arcs }
     end
+  end
+  if cacheable then
+    tiles_cache = { x0 = env.x0, y0 = env.y0, x1 = env.x1, y1 = env.y1, size = s, state = state, list = list }
   end
   return list, s
 end
@@ -259,117 +279,172 @@ local function closed_cells(env)
   -- phase holds): no page pairs its corners the same way as another,
   -- and no corner is always the odd one.
   local offset = env.rng:next() < 0.5 and 0 or 1
-  local function vkey(x, y) return string.format("%.0f,%.0f", x / r, y / r) end
-  local function sample(path)
-    local pts, cur = {}, nil
-    for _, c in ipairs(path) do
-      if c[1] == "m" then
-        cur = { c[2], c[3] }; pts[#pts + 1] = cur
-      elseif c[1] == "c" and cur then
-        local a, p1, p2, p3 = cur, { c[2], c[3] }, { c[4], c[5] }, { c[6], c[7] }
-        for i = 1, 12 do
-          local t, u = i / 12, 1 - i / 12
-          pts[#pts + 1] = { u^3 * a[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t^3 * p3[1],
-            u^3 * a[2] + 3 * u * u * t * p1[2] + 3 * u * t * t * p2[2] + t^3 * p3[2] }
-        end
-        cur = p3
-      end
-    end
-    return pts
+  if #list == 0 then return {} end
+  -- Grid index by list position (the tiles are a rectangle, i then j),
+  -- each tile's four sides as records shared by every layout below.
+  -- tiles() lays a full rectangle, i then j: the ends are its bounds.
+  local imin, jmin = list[1].i, list[1].j
+  local imax, jmax = list[#list].i, list[#list].j
+  local nj = jmax - jmin + 1
+  local function tile_at(i, j)
+    if i < imin or i > imax or j < jmin or j > jmax then return nil end
+    return list[(i - imin) * nj + (j - jmin) + 1]
   end
-  local sample_cache = {}
-  local function sampled(path)
-    local pts = sample_cache[path]
-    if not pts then
-      pts = sample(path)
-      sample_cache[path] = pts
-    end
-    return pts
+  local function kept_at(i, j, arr)
+    local t = tile_at(i, j)
+    return t ~= nil and arr[t.idx] or false
   end
+  local next_side_id = 0
+  local function side_record(t, ni, nj2, ax, ay, bx, by, ux, uy, vax, vay, vbx, vby)
+    next_side_id = next_side_id + 1
+    local nidx = 0
+    if ni >= imin and ni <= imax and nj2 >= jmin and nj2 <= jmax then
+      nidx = (ni - imin) * nj + (nj2 - jmin) + 1
+    end
+    return { id = next_side_id, tile = t, nidx = nidx,
+      ax = ax, ay = ay, bx = bx, by = by, mx = (ax + bx) / 2, my = (ay + by) / 2,
+      ux = ux, uy = uy, vax = vax, vay = vay, vbx = vbx, vby = vby }
+  end
+  -- Sides in the order the wall walk has always read them.
+  for idx, t in ipairs(list) do
+    t.idx = idx
+    local x, y = t.x, t.y
+    t.sides = {
+      side_record(t, t.i, t.j - 1, x, y, x + s, y, 1, 0, 2 * t.i, 2 * t.j, 2 * t.i + 2, 2 * t.j),
+      side_record(t, t.i + 1, t.j, x + s, y, x + s, y + s, 0, 1, 2 * t.i + 2, 2 * t.j, 2 * t.i + 2, 2 * t.j + 2),
+      side_record(t, t.i, t.j + 1, x + s, y + s, x, y + s, -1, 0, 2 * t.i + 2, 2 * t.j + 2, 2 * t.i, 2 * t.j + 2),
+      side_record(t, t.i - 1, t.j, x, y + s, x, y, 0, -1, 2 * t.i, 2 * t.j + 2, 2 * t.i, 2 * t.j),
+    }
+  end
+  -- Meeting threshold: a band width, capped at 0.4 of a tile, the
+  -- pattern's own closest unjoined spacing (its two quarter circles in
+  -- a tile pass 0.41 of a tile apart), so at bandwidths of 2.5 and up
+  -- a hairpin is held to the pattern's spacing, not a full band width.
+  local meet = Meetings.new({ T = math.min(bw, 0.4 * s), tile_at = tile_at })
   -- The wall and its hairpins for a kept set: boundary edges, loops by
   -- the right-first successor, pairs along each loop joined by a round
   -- hairpin (a circle about the corner the two ends share, radius r)
-  -- on the dropped side of the wall.
-  local function lay_out(kept)
-    local function iskept(i, j) return kept[i .. "," .. j] ~= nil end
+  -- on the dropped side of the wall. A hairpin depends only on its two
+  -- edges and, at a corner, on which sweep lies dropped, so paths are
+  -- cached by that across layouts: an unchanged pairing is the same
+  -- table, which the dropping loop reads as unchanged.
+  local hairpin_cache = {}
+  local id_space = next_side_id + 1
+  -- The boundary edges for a kept set, in side-id order (the order the
+  -- loops below always read). A trial drop changes only the dropped
+  -- tile's own edges and its kept neighbours' sides toward it, so the
+  -- next edge list is the current one with those swapped, merged back
+  -- into the same order.
+  local function boundary_edges(arr)
+    local edges = {}
+    for _, t in ipairs(list) do
+      if arr[t.idx] then
+        for si = 1, 4 do
+          local e = t.sides[si]
+          if e.nidx == 0 or not arr[e.nidx] then edges[#edges + 1] = e end
+        end
+      end
+    end
+    return edges
+  end
+  local function edges_after_drop(cur_edges, candidate, arr)
+    local added = {}
+    for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+      local nt = tile_at(candidate.i + d[1], candidate.j + d[2])
+      if nt and arr[nt.idx] then
+        for si = 1, 4 do
+          if nt.sides[si].nidx == candidate.idx then added[#added + 1] = nt.sides[si]; break end
+        end
+      end
+    end
+    table.sort(added, function(a, b) return a.id < b.id end)
+    local out, ai = {}, 1
+    for _, e in ipairs(cur_edges) do
+      if e.tile ~= candidate then
+        while added[ai] and added[ai].id < e.id do
+          out[#out + 1] = added[ai]; ai = ai + 1
+        end
+        out[#out + 1] = e
+      end
+    end
+    while added[ai] do out[#out + 1] = added[ai]; ai = ai + 1 end
+    return out
+  end
+  local function lay_out(arr, edges)
+    Meetings.counters.layouts = Meetings.counters.layouts + 1
     local function hairpin(e1, e2)
-      local A, B = { e1.mx, e1.my }, { e2.mx, e2.my }
-      local cx, cy, a0, a1
+      local ax1, ay1, ax2, ay2 = e1.mx, e1.my, e2.mx, e2.my
+      local cx, cy, a0, a1, bit
       if e1.ux == e2.ux and e1.uy == e2.uy then
-        cx, cy = (A[1] + B[1]) / 2, (A[2] + B[2]) / 2
-        a0 = math.atan(A[2] - cy, A[1] - cx)
+        cx, cy = (ax1 + ax2) / 2, (ay1 + ay2) / 2
+        a0 = math.atan(ay1 - cy, ax1 - cx)
         a1 = a0 + pi
+        bit = 0
       else
         cx, cy = e2.ax, e2.ay
-        a0 = math.atan(A[2] - cy, A[1] - cx)
-        local ccw = (math.atan(B[2] - cy, B[1] - cx) - a0) % (2 * pi)
+        a0 = math.atan(ay1 - cy, ax1 - cx)
+        local ccw = (math.atan(ay2 - cy, ax2 - cx) - a0) % (2 * pi)
         local function dropped(sw)
           local m = a0 + sw / 2
-          return not iskept(math.floor((cx + r * math.cos(m)) / s), math.floor((cy + r * math.sin(m)) / s))
+          return not kept_at(math.floor((cx + r * math.cos(m)) / s),
+            math.floor((cy + r * math.sin(m)) / s), arr)
         end
-        local sweep = dropped(ccw) and ccw or ccw - 2 * pi
-        if not dropped(ccw) and not dropped(ccw - 2 * pi) then
+        local dc = dropped(ccw)
+        if not dc and not dropped(ccw - 2 * pi) then
           error(string.format("truchet hairpin at %.0f,%.0f: neither sweep lies on the dropped side", cx, cy))
         end
-        a1 = a0 + sweep
+        a1 = a0 + (dc and ccw or ccw - 2 * pi)
+        bit = dc and 0 or 1
       end
-      local path = { { "m", A[1], A[2] } }
-      for _, seg in ipairs(K.arc(cx, cy, r, a0, a1)) do path[#path + 1] = seg end
+      local key = (e1.id * id_space + e2.id) * 2 + bit
+      local path = hairpin_cache[key]
+      if not path then
+        path = { { "m", ax1, ay1 } }
+        for _, seg in ipairs(K.arc(cx, cy, r, a0, a1)) do path[#path + 1] = seg end
+        hairpin_cache[key] = path
+      end
       return path
     end
-    local edges, outgoing = {}, {}
-    for _, t in ipairs(list) do
-      if iskept(t.i, t.j) then
-        local x, y = t.x, t.y
-        -- Each side the kept tile has to a tile that is not kept: a
-        -- directed boundary edge, the tile on its left. Its direction
-        -- is whole numbers, not a quotient of coordinates: the walk
-        -- compares directions for equality, and (x + s - x) / s is not
-        -- always 1.
-        local sides = {
-          { 0, -1, x, y, x + s, y, 1, 0 }, { 1, 0, x + s, y, x + s, y + s, 0, 1 },
-          { 0, 1, x + s, y + s, x, y + s, -1, 0 }, { -1, 0, x, y + s, x, y, 0, -1 },
-        }
-        for _, sd in ipairs(sides) do
-          if not iskept(t.i + sd[1], t.j + sd[2]) then
-            local e = { tile = t, ax = sd[3], ay = sd[4], bx = sd[5], by = sd[6],
-              mx = (sd[3] + sd[5]) / 2, my = (sd[4] + sd[6]) / 2,
-              ux = sd[7], uy = sd[8] }
-            edges[#edges + 1] = e
-            local k = vkey(e.ax, e.ay)
-            outgoing[k] = outgoing[k] or {}
-            outgoing[k][#outgoing[k] + 1] = e
-          end
-        end
-      end
+    local outgoing = {}
+    for _, e in ipairs(edges) do
+      local byx = outgoing[e.vax]
+      if not byx then byx = {}; outgoing[e.vax] = byx end
+      local lst = byx[e.vay]
+      if not lst then lst = {}; byx[e.vay] = lst end
+      lst[#lst + 1] = e
     end
     local extra, used = {}, {}
     for _, e0 in ipairs(edges) do
       if not used[e0] then
         local loop, e = {}, e0
         -- The next edge along the wall: right turn first, then left,
-        -- then straight round the corner. Chosen among all edges at
-        -- the vertex, not only unused ones, this successor is a
-        -- permutation of the boundary edges (at a pinch point it pairs
-        -- each incoming edge with one outgoing), so the loops
-        -- partition the edges and every loop closes where it started.
-        -- Right first is what keeps a hairpin off a kept tile at a
-        -- pinch point (two kept tiles meeting at a corner): the
-        -- successor then joins the two lobes' edges across a dropped
-        -- diagonal tile, where the short hairpin lies on the dropped
-        -- side; the left turn would pair one lobe's own two edges and
-        -- send its hairpin through that lobe.
+        -- then straight. Among all edges at the vertex this successor
+        -- is a permutation (at a pinch point it pairs each incoming
+        -- edge with one outgoing), so the loops partition the edges.
+        -- Right first keeps a hairpin off a kept tile at a pinch
+        -- point: the successor then joins the two lobes' edges across
+        -- a dropped diagonal tile, where the short hairpin lies on
+        -- the dropped side; the left turn would send its hairpin
+        -- through one lobe.
         while e do
           used[e] = true
           loop[#loop + 1] = e
           if #loop > #edges then break end
-          local prefs = { { e.uy, -e.ux }, { -e.uy, e.ux }, { e.ux, e.uy }, { -e.ux, -e.uy } }
+          local byx = outgoing[e.vbx]
+          local outs = byx and byx[e.vby]
           local nxt
-          for _, p in ipairs(prefs) do
-            for _, o in ipairs(outgoing[vkey(e.bx, e.by)] or {}) do
-              if o.ux == p[1] and o.uy == p[2] then nxt = o; break end
+          if outs then
+            for pi2 = 1, 4 do
+              local px, py
+              if pi2 == 1 then px, py = e.uy, -e.ux
+              elseif pi2 == 2 then px, py = -e.uy, e.ux
+              elseif pi2 == 3 then px, py = e.ux, e.uy
+              else px, py = -e.ux, -e.uy end
+              for _, o in ipairs(outs) do
+                if o.ux == px and o.uy == py then nxt = o; break end
+              end
+              if nxt then break end
             end
-            if nxt then break end
           end
           e = nxt
           if e == e0 then break end
@@ -385,192 +460,137 @@ local function closed_cells(env)
     end
     return extra
   end
-  -- Meetings: a hairpin whose centreline comes within the threshold
-  -- of another band's without joining at a shared end. The threshold
-  -- is a band width, but no more than half a tile: at bandwidths where
-  -- the pattern's own arcs already lie closer than a band width
-  -- (bandwidth 2.5 and up), a hairpin is held to the pattern's own
-  -- spacing, not asked to keep a full band width from bands the
-  -- pattern itself packs tighter: the closest two unjoined arcs of
-  -- the pattern itself come is a tile's two quarter circles, whose
-  -- centrelines pass 0.41 of a tile apart, so the threshold is capped
-  -- at 0.4 of a tile. Only hairpins are checked: a tile's own arcs lie
-  -- in their tile and meet only at their joins.
-  -- A hairpin reaches at most a tile past its own (into the corner
-  -- tile), so only the kept tiles within two tiles of its owner can
-  -- meet it; those are the pairs checked, the rest by bounding box.
-  -- Two arcs that join at an end are exempt at that end, but a meeting
-  -- in their middles (a sampled point in common) still counts.
-  -- Sorted deterministically by place, then by tile.
-  local function meetings(extra, kept)
-    local T = math.min(bw, 0.4 * s)
-    local by_tile, hairpins = {}, {}
-    for _, t in ipairs(list) do
-      if kept[t.i .. "," .. t.j] then
-        local ps = {}
-        local function piece(path, hairpin)
-          local pts = sampled(path)
-          local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
-          for _, q in ipairs(pts) do
-            if q[1] < x0 then x0 = q[1] end
-            if q[2] < y0 then y0 = q[2] end
-            if q[1] > x1 then x1 = q[1] end
-            if q[2] > y1 then y1 = q[2] end
-          end
-          local p = { pts = pts, tile = t, hairpin = hairpin, bb = { x0, y0, x1, y1 } }
-          ps[#ps + 1] = p
-          if hairpin then hairpins[#hairpins + 1] = p end
-          return p
+  local kept = {}
+  for _, t in ipairs(list) do kept[t.idx] = not env.blocked(t.x + r, t.y + r) end
+  local cur_edges = boundary_edges(kept)
+  local extra = lay_out(kept, cur_edges)
+  local ms = Meetings.all(meet, list, kept, extra)
+  -- The meetings by tile pair: the dropping loop keeps this map, not
+  -- just the sorted list, so a trial drop can be scored by the pairs it
+  -- touches alone.
+  local N = #list
+  local function pkey(ta, tb)
+    local lo, hi = ta.idx, tb.idx
+    if lo > hi then lo, hi = hi, lo end
+    return lo * (N + 1) + hi
+  end
+  local pair_best, pair_count = {}, #ms
+  for _, m in ipairs(ms) do pair_best[pkey(m.ta, m.tb)] = m end
+  local function rebuild_pairs()
+    pair_best, pair_count = {}, #ms
+    for _, m in ipairs(ms) do pair_best[pkey(m.ta, m.tb)] = m end
+  end
+  -- A trial drop, scored without a whole-field search: laying the wall
+  -- out again says which tiles' hairpins changed (the candidate's arcs
+  -- go with it); a meeting pair can change only if a changed tile is
+  -- one of its two tiles, so the trial's count is the current count
+  -- less the touched pairs that met, plus the touched pairs that meet
+  -- under the trial. Untouched pairs keep their pieces, hence their
+  -- entries, exactly. The winner's touched entries then become the new
+  -- map, by the same argument.
+  local function trial_info(candidate, trial_kept)
+    local trial_edges = edges_after_drop(cur_edges, candidate, kept)
+    local trial_extra = lay_out(trial_kept, trial_edges)
+    local changed, changedset = { candidate }, { [candidate.idx] = candidate }
+    local function mark(t)
+      if not changedset[t.idx] then changedset[t.idx] = t; changed[#changed + 1] = t end
+    end
+    local compared = {}
+    local function compare_tile(t)
+      if compared[t.idx] then return end
+      compared[t.idx] = true
+      local A, B = extra[t], trial_extra[t]
+      if A == B then return end
+      if A and B and #A == #B then
+        local same = true
+        for i = 1, #A do
+          if A[i] ~= B[i] then same = false; break end
         end
-        for _, a in ipairs(t.arcs) do piece(a.path, false) end
-        for _, hp in ipairs(extra[t] or {}) do piece(hp, true) end
-        by_tile[t.i .. "," .. t.j] = ps
+        if same then return end
       end
+      mark(t)
     end
-    local function near(p, q) return math.abs(p[1] - q[1]) < 1e-6 and math.abs(p[2] - q[2]) < 1e-6 end
-    local function joined(A, B)
-      for _, p in ipairs({ A.pts[1], A.pts[#A.pts] }) do
-        for _, q in ipairs({ B.pts[1], B.pts[#B.pts] }) do if near(p, q) then return true end end
-      end
-      return false
-    end
-    local function pt_seg2(q, a, b)
-      local dx, dy = b[1] - a[1], b[2] - a[2]
-      local l2 = dx * dx + dy * dy
-      local t = l2 > 0 and math.max(0, math.min(1, ((q[1] - a[1]) * dx + (q[2] - a[2]) * dy) / l2)) or 0
-      local px, py = a[1] + t * dx, a[2] + t * dy
-      return (q[1] - px) ^ 2 + (q[2] - py) ^ 2, px, py
-    end
-    -- Whether segments a-b and c-d come within T, and a point between
-    -- their closest points. Squared distances throughout, and a
-    -- bounding-box rejection first: most segment pairs are far apart.
-    local function seg_close(a, b, c, d)
-      if math.max(math.min(a[1], b[1]) - math.max(c[1], d[1]), math.min(c[1], d[1]) - math.max(a[1], b[1])) > T
-        or math.max(math.min(a[2], b[2]) - math.max(c[2], d[2]), math.min(c[2], d[2]) - math.max(a[2], b[2])) > T then
-        return false
-      end
-      local T2 = T * T
-      local function orient(o, p, q) return (p[1] - o[1]) * (q[2] - o[2]) - (p[2] - o[2]) * (q[1] - o[1]) end
-      local o1, o2, o3, o4 = orient(c, d, a), orient(c, d, b), orient(a, b, c), orient(a, b, d)
-      if ((o1 > 0 and o2 < 0) or (o1 < 0 and o2 > 0)) and ((o3 > 0 and o4 < 0) or (o3 < 0 and o4 > 0)) then
-        return true, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2
-      end
-      local best, bx, by = math.huge, 0, 0
-      local function consider(dd, px, py, qx, qy)
-        if dd < best then best, bx, by = dd, (px + qx) / 2, (py + qy) / 2 end
-      end
-      local dd, px, py = pt_seg2(a, c, d); consider(dd, px, py, a[1], a[2])
-      if best <= T2 then return true, bx, by end
-      dd, px, py = pt_seg2(b, c, d); consider(dd, px, py, b[1], b[2])
-      if best <= T2 then return true, bx, by end
-      dd, px, py = pt_seg2(c, a, b); consider(dd, px, py, c[1], c[2])
-      if best <= T2 then return true, bx, by end
-      dd, px, py = pt_seg2(d, a, b); consider(dd, px, py, d[1], d[2])
-      return best <= T2, bx, by
-    end
-    local function overlaps(A, B)
-      return A.bb[1] - T <= B.bb[3] and B.bb[1] - T <= A.bb[3] and A.bb[2] - T <= B.bb[4] and B.bb[2] - T <= A.bb[4]
-    end
-    local out, seen = {}, {}
-    for _, H in ipairs(hairpins) do
-      local t = H.tile
+    for t in pairs(extra) do compare_tile(t) end
+    for t in pairs(trial_extra) do compare_tile(t) end
+    local affected = {}
+    for _, X in ipairs(changed) do
       for di = -2, 2 do
         for dj = -2, 2 do
-          for _, P in ipairs(by_tile[(t.i + di) .. "," .. (t.j + dj)] or {}) do
-            if P ~= H and overlaps(H, P) then
-              local A, B = H, P
-              if A.tile.i > B.tile.i or (A.tile.i == B.tile.i and A.tile.j > B.tile.j) then A, B = B, A end
-              local key = tostring(A) .. "|" .. tostring(B)
-              if not seen[key] then
-                seen[key] = true
-                if joined(H, P) then
-                  local inP = {}
-                  for j = 2, #P.pts - 1 do inP[string.format("%.1f,%.1f", P.pts[j][1], P.pts[j][2])] = true end
-                  for j = 2, #H.pts - 1 do
-                    local k = string.format("%.1f,%.1f", H.pts[j][1], H.pts[j][2])
-                    if inP[k] then
-                      out[#out + 1] = { ta = H.tile, tb = P.tile, x = H.pts[j][1], y = H.pts[j][2] }
-                      break
-                    end
-                  end
-                else
-                  local hit = false
-                  for i = 1, #H.pts - 1 do
-                    for j = 1, #P.pts - 1 do
-                      local close, mx, my = seg_close(H.pts[i], H.pts[i + 1], P.pts[j], P.pts[j + 1])
-                      if close then
-                        out[#out + 1] = { ta = H.tile, tb = P.tile, x = mx, y = my }
-                        hit = true
-                        break
-                      end
-                    end
-                    if hit then break end
-                  end
-                end
-              end
-            end
+          local Y = tile_at(X.i + di, X.j + dj)
+          if Y and ((kept[X.idx] and kept[Y.idx]) or (trial_kept[X.idx] and trial_kept[Y.idx])) then
+            local lo, hi = X, Y
+            if lo.idx > hi.idx then lo, hi = hi, lo end
+            local k = lo.idx * (N + 1) + hi.idx
+            if not affected[k] then affected[k] = { a = lo, b = hi } end
           end
         end
       end
     end
-    table.sort(out, function(a, b)
-      local ax, ay = math.floor(a.x * 10), math.floor(a.y * 10)
-      local bx2, by2 = math.floor(b.x * 10), math.floor(b.y * 10)
-      if ax ~= bx2 then return ax < bx2 end
-      if ay ~= by2 then return ay < by2 end
-      if a.ta.i ~= b.ta.i then return a.ta.i < b.ta.i end
-      if a.ta.j ~= b.ta.j then return a.ta.j < b.ta.j end
-      if a.tb.i ~= b.tb.i then return a.tb.i < b.tb.i end
-      return a.tb.j < b.tb.j
-    end)
-    -- One meeting per tile pair: the lowest by place stands for both.
-    local dedup, seenpair = {}, {}
-    for _, m in ipairs(out) do
-      local k = m.ta.i .. "," .. m.ta.j .. "|" .. m.tb.i .. "," .. m.tb.j
-      local k2 = m.tb.i .. "," .. m.tb.j .. "|" .. m.ta.i .. "," .. m.ta.j
-      if not seenpair[k] and not seenpair[k2] then
-        seenpair[k] = true
-        dedup[#dedup + 1] = m
-      end
+    local pieces_cache = {}
+    local function pieces_of(t)
+      local ps = pieces_cache[t]
+      if not ps then ps = Meetings.pieces(meet, trial_extra, t); pieces_cache[t] = ps end
+      return ps
     end
-    return dedup
-  end
-  local kept = {}
-  for _, t in ipairs(list) do
-    if not env.blocked(t.x + r, t.y + r) then kept[t.i .. "," .. t.j] = t end
+    local cur_n, trial_n = 0, 0
+    for k, aff in pairs(affected) do
+      if pair_best[k] then cur_n = cur_n + 1 end
+      local best = nil
+      if trial_kept[aff.a.idx] and trial_kept[aff.b.idx] then
+        local entries = Meetings.pair_entries(meet, trial_extra, aff.a, aff.b, pieces_of)
+        if #entries > 0 then trial_n = trial_n + 1; best = Meetings.best(entries) end
+      end
+      aff.best = best
+    end
+    return { kept = trial_kept, extra = trial_extra, edges = trial_edges,
+      count = pair_count - cur_n + trial_n, affected = affected }
   end
   -- Meetings are taken away by dropping a tile, never by bending a
   -- band: the first meeting (by place) gives its two tiles as
   -- candidates, each is tried dropped and the one leaving fewer
-  -- meetings stands (the earlier tile by place wins a tie), then the
-  -- walls are laid again. Every pass drops one tile, so the kept set
-  -- only ever shrinks and the passes end; a tile dropped here was
-  -- already a gap the hairpins reached into, and what replaces its
-  -- arcs reaches no closer to the text or the paper's edge than that
-  -- gap already allowed (pattern.lua walls tiles in against its gaps
-  -- on every redraw in any case).
-  local extra = lay_out(kept)
-  for _ = 1, #list do
-    local ms = meetings(extra, kept)
+  -- meetings stands (the earlier tile by place wins a tie). Every pass
+  -- drops one tile, so the passes end; a tile dropped here was already
+  -- a gap the hairpins reached into, and what replaces its arcs reaches
+  -- no closer to the text or the paper's edge than that gap allowed.
+  for _ = 1, N do
     if #ms == 0 then break end
     local m = ms[1]
     local cands = { m.ta }
     if m.tb ~= m.ta then cands[#cands + 1] = m.tb end
     table.sort(cands, function(a, b) return a.i < b.i or (a.i == b.i and a.j < b.j) end)
-    local best, bestn = cands[1], math.huge
+    local bestn, bestinfo = math.huge, nil
     for _, c in ipairs(cands) do
-      local trial = {}
-      for k, t in pairs(kept) do if t ~= c then trial[k] = t end end
-      local ok, tms = pcall(function() return meetings(lay_out(trial), trial) end)
-      local n = ok and #tms or math.huge
-      if n < bestn then best, bestn = c, n end
+      local trial_kept = {}
+      for i = 1, N do trial_kept[i] = kept[i] end
+      trial_kept[c.idx] = false
+      local ok, info = pcall(function() return trial_info(c, trial_kept) end)
+      local n = ok and info.count or math.huge
+      if n < bestn then bestn, bestinfo = n, ok and info or nil end
     end
-    kept[best.i .. "," .. best.j] = nil
-    extra = lay_out(kept)
+    if not bestinfo then
+      -- Every trial failed laying its wall out: drop the first
+      -- candidate and let the layout raise its error here, as before.
+      cur_edges = edges_after_drop(cur_edges, cands[1], kept)
+      kept[cands[1].idx] = false
+      extra = lay_out(kept, cur_edges)
+      ms = Meetings.all(meet, list, kept, extra)
+      rebuild_pairs()
+    else
+      kept = bestinfo.kept
+      extra = bestinfo.extra
+      cur_edges = bestinfo.edges
+      for k, aff in pairs(bestinfo.affected) do
+        if aff.best then pair_best[k] = aff.best else pair_best[k] = nil end
+      end
+      pair_count = bestinfo.count
+      ms = {}
+      for _, e in pairs(pair_best) do ms[#ms + 1] = e end
+      Meetings.sorted(ms)
+    end
   end
   local out = {}
   for _, t in ipairs(list) do
-    if kept[t.i .. "," .. t.j] then
+    if kept[t.idx] then
       local arcs = { t.arcs[1].path, t.arcs[2].path }
       for _, hp in ipairs(extra[t] or {}) do arcs[#arcs + 1] = hp end
       -- A tile with a hairpin on it reaches half a tile past the wall,
@@ -586,7 +606,6 @@ local function closed_cells(env)
   end
   return out
 end
-
 
 return {
   name = "truchet",

@@ -990,6 +990,46 @@ do
     H.check(pgfpt:body():find("\\pgfsetbuttcap", 1, true) ~= nil,
       "truchet pgf: no butt-capped band stroke (the core streak is back in pgf)")
   end
+  -- The closed field's cost stays in the meeting search's segment
+  -- tests (ORDER #12): one whole-field search, then each trial drop
+  -- rescores only the tile pairs its changed tiles touch, instead of
+  -- searching the whole field per candidate. Counted, not timed, so
+  -- the bound holds on any machine; before the optimisation the same
+  -- page examined 2,985,936 segment pairs in 13 whole searches (4
+  -- dropped tiles), this page's shape being the slowest measured.
+  do
+    local Meetings = require("flora.pat_truchet_meetings")
+    Meetings.counters.segment_tests = 0
+    Meetings.counters.full_searches = 0
+    Meetings.counters.layouts = 0
+    page({ width = 595, height = 842, layout = "surround", pattern = { truchet = 1 },
+      pattern_scale = 0.5, seed = 7, text = { x0 = 595 * .3, y0 = 842 * .25, x1 = 595 * .75, y1 = 842 * .75 } })
+    local c = Meetings.counters
+    H.check(c.full_searches == 1,
+      "truchet perf: " .. c.full_searches .. " whole-field meeting searches on one closed drawing, not 1")
+    H.check(c.layouts <= 12,
+      "truchet perf: " .. c.layouts .. " wall layouts on one closed drawing (more than one per trial drop plus the first)")
+    H.check(c.segment_tests <= 500000,
+      "truchet perf: " .. c.segment_tests .. " segment-pair tests on the slowest page shape, not at most 500000 (was 2985936)")
+  end
+  -- The tiles list reused between a field's first and closed drawings
+  -- keyed by box, size and stream state (band strips never reuse,
+  -- their paths are shifted in place): a page repainted after other
+  -- scales, sizes, seeds and a band is still the same page, and the
+  -- other scale is still itself.
+  do
+    local function tbody(opts) return page(opts):body() end
+    local first = tbody({ layout = "surround", pattern = { truchet = 1 }, seed = 7 })
+    local other = tbody({ layout = "surround", pattern = { truchet = 1 }, seed = 7, pattern_scale = 0.5 })
+    H.check(other ~= first, "truchet tiles cache: scale 0.5 paints the scale 1 page")
+    tbody({ layout = "perimeter", pattern = { truchet = 1 }, seed = 7, pattern_scale = 0.5,
+      pattern_edge = "cell", perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } })
+    tbody({ width = 595, height = 842, layout = "surround", pattern = { truchet = 1 }, seed = 8 })
+    H.check(tbody({ layout = "surround", pattern = { truchet = 1 }, seed = 7 }) == first,
+      "truchet tiles cache: the first page repainted after other scales, sizes, seeds and a band differs")
+    H.check(tbody({ layout = "surround", pattern = { truchet = 1 }, seed = 7, pattern_scale = 0.5 }) == other,
+      "truchet tiles cache: the scale 0.5 page repainted differs")
+  end
   -- Mutations: each invariant fails when its fault is put back.
   do
     local orig_cells = truchet.cells
