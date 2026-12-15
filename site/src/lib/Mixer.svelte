@@ -116,8 +116,19 @@
     randomInk: anyRandom,
   });
   const on = (k) => shows(k, ctx, EFFECT);
-  // The chosen colourway's pattern roles: what an untouched role paints.
+  // What an untouched pattern role paints: the chosen colourway's role
+  // (its :L:share stripped to the ink), or, with no colourway, the ink of
+  // the palette part the role derives from (pattern.lua's ROLE_KEYS);
+  // band core is the paper and accent gold unless a colourway sets them.
   let wayRoles = $derived(meta ? (meta.catalog?.colourways?.find((c) => c.name === (way === "original" ? "original" : way))?.pattern ?? {}) : {});
+  const baseInk = (v) => (typeof v === "string" ? v.split(":")[0] : v);
+  const roleInk = (k) => {
+    const role = meta?.catalog.pattern_roles.find((r) => r.key === k);
+    const fallback = k === "accent" ? "gold" : k === "core" ? "paper" : undefined;
+    if (way !== "original") return baseInk(wayRoles[k]) ?? fallback;
+    if (role?.part) return baseInk(palette[role.part]);
+    return baseInk(wayRoles[k]) ?? fallback;
+  };
 
   onMount(start);
 
@@ -337,7 +348,7 @@
         {#each meta.catalog.pattern_roles as role}
           <div class="row">
             <span class="cap">{role.label}</span>
-            <InkPicker part={role.key} label={role.label} {meta} lookInk={wayRoles[role.key]} bind:value={pattern.roles[role.key]} onchange={changed} />
+            <InkPicker part={role.key} label={role.label} {meta} lookInk={roleInk(role.key)} bind:value={pattern.roles[role.key]} onchange={changed} />
           </div>
         {/each}
         <p class="hint">A role left alone takes the colourway's own.</p>

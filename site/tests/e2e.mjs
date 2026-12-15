@@ -531,8 +531,11 @@ try {
     const summer = catalog.colourways.find((c) => c.name === "summer").pattern;
     for (const role of catalog.pattern_roles) {
       const row = m.locator(".controls .row", { has: m.locator(".cap", { hasText: new RegExp(`^${role.label}$`) }) });
-      const code = await row.locator("button.current code").textContent().catch(() => "");
-      check(code === summer[role.key], `role ${role.key} picker shows ${code}, the colourway paints ${summer[role.key]}`);
+      const text = await row.locator("button.current").textContent();
+      // The colourway's role ink (its :L:share stripped), or the engine's
+      // default where the colourway sets none: core the paper, accent gold.
+      const want = summer[role.key] ? summer[role.key].split(":")[0] : role.key === "core" ? "Paper" : "Gold";
+      check(text.includes(want), `role ${role.key} picker shows "${text.trim()}", the colourway paints ${want}`);
     }
     await m.close();
   }

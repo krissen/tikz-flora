@@ -30,7 +30,7 @@
   const isInk = (v) => Boolean(ramps[v]);
   const isGroup = (v) => Boolean(meta.groupInks[v]);
   const shownInk = (v) => v === "look" ? lookInk : v;
-  const title = (v) => v === "look" ? (isInk(lookInk) ? describe(ramps[lookInk]) : isGroup(lookInk) ? `${lookInk} inks` : "Original") : v === "random" ? "Random ink" : isInk(v) ? describe(ramps[v]) : `${v} inks`;
+  const title = (v) => v === "look" ? (lookInk === "paper" ? "Paper" : lookInk === "gold" ? "Gold" : lookInk === "random" ? "Random ink" : isInk(lookInk) ? describe(ramps[lookInk]) : isGroup(lookInk) ? `${lookInk} inks` : "Original") : v === "random" ? "Random ink" : isInk(v) ? describe(ramps[v]) : `${v} inks`;
 
   async function toggle() {
     open = !open;
@@ -70,7 +70,9 @@
 <div class="picker" bind:this={root}>
   <button type="button" class="current" bind:this={trigger} aria-haspopup="listbox" aria-expanded={open}
     aria-label={`${label}: ${title(value)}${isInk(shownInk(value)) ? ` (${shownInk(value)})` : ""}`} onclick={toggle}>
-    {#if value === "look" && isInk(lookInk)}
+    {#if value === "look" && lookInk === "paper"}
+      <span class="well"><span class="chip" style:background="#fffdf4"></span></span>
+    {:else if value === "look" && isInk(lookInk)}
       <span class="well"><span class="chip" style:background={strip(ramps[lookInk])}></span></span>
     {:else if value === "look" && isGroup(lookInk)}
       <span class="well"><span class="chip dots">{#each meta.groupInks[lookInk] as n}<i style:background={face(ramps[n])}></i>{/each}</span></span>
