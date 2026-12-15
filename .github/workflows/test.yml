@@ -41,6 +41,11 @@ jobs:
         # (docs/testing.md). The heavy pattern and flora band tests are
         # split in parts (tests/split.lua) so that none is more than a
         # group's share. tools_matrix has the job below.
+        # Exception measured 2026-12-15 (order #13 H, /usr/bin/time -p
+        # user+sys, each test alone): pattern takes 403 s by itself
+        # (86 s on f046076), over a group's share as one file, so it has
+        # its own line; perimeter_flora_2 (116 s) and
+        # progression_frame_resources (2 s) keep a line together.
         tests:
           - pattern_matrix_1 pattern_reach_3
           - compose pattern_matrix_4
@@ -50,7 +55,8 @@ jobs:
           - pattern_perimeter_2 raster support
           - backdrop clock garden pattern_perimeter_3
           - frame_matrix pattern_perimeter_1 titles visitor
-          - pattern perimeter_flora_2 progression_frame_resources
+          - pattern
+          - perimeter_flora_2 progression_frame_resources
           - gilt_look grow inline pattern_ground perimeter_flora_4
           - headpiece lint mix pattern_reach_2
           - bake core floret_passes page_cache perimeter_flora_1 preview progression relief settings stem_taper tools
