@@ -71,7 +71,7 @@
   let pat = $derived(patternDefaults(meta));
   // What each pattern key sets, for its control; hero is named the corner
   // motif, since the palette's "hero" part is the main flower.
-  const PATTERN_LABELS = { edge: "How the pattern meets the text", hero: "Corner motif", outer: "How the pattern meets the paper's edge", scale: "Scale" };
+  const PATTERN_LABELS = { edge: "How the pattern meets the text", hero: "Corner motif", outer: "How the pattern meets the paper's edge", scale: "Cell size" };
   const aboutOf = (k) => meta.catalog.settings.find((x) => x.key === k)?.about;
   let patterns = $derived(meta?.catalog.patterns ?? []);
   // The groups (tags shared by two or more patterns), with their members.
