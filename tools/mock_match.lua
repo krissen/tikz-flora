@@ -54,10 +54,18 @@ local MOCKS = {
   { "t-09__new", "hero=turned_circles", 200 }, { "t-01__new", "hero=circle_disc", 200 },
   -- Asanoha on a ground, in thin gold lines.
   { "t-11__gold", "asanoha", 117, nil, "ground=panel, bands=line, bandwidth=0.5, patternpalette={band=gold}" },
-  -- The pattern audit (issue #59): phyllotaxis at the mock's density and
-  -- between today's and the mock's (pattern_opts.phyllotaxis).
-  { "t-07__mid", "hero=phyllotaxis", 200, { phyllotaxis = "mid" } },
-  { "t-07__mock", "hero=phyllotaxis", 200, { phyllotaxis = "mock" } },
+  -- The pattern audit (issue #59): phyllotaxis at 420, 620 and 840 seeds
+  -- on the mock's size curve and colour (gold centre to red rim), then
+  -- 840 without its contour line and with today's colour direction.
+  { "t-07__420c", "hero=phyllotaxis", 200, { phyllotaxis_n = 420, phyllotaxis_curve = true } },
+  { "t-07__620c", "hero=phyllotaxis", 200, { phyllotaxis_n = 620, phyllotaxis_curve = true } },
+  { "t-07__840c", "hero=phyllotaxis", 200, { phyllotaxis_n = 840, phyllotaxis_curve = true } },
+  { "t-07__840no", "hero=phyllotaxis", 200,
+    { phyllotaxis_n = 840, phyllotaxis_curve = true, phyllotaxis_outline = false } },
+  { "t-07__840today", "hero=phyllotaxis", 200,
+    { phyllotaxis_n = 840, phyllotaxis_curve = true, phyllotaxis_today_colour = true } },
+  { "t-07__840todayno", "hero=phyllotaxis", 200,
+    { phyllotaxis_n = 840, phyllotaxis_curve = true, phyllotaxis_today_colour = true, phyllotaxis_outline = false } },
   -- Truchet against a text block on a 16:9 page, and in a 12 mm perimeter
   -- band (edge=cell in both): today (cut), closed at the edge (reweave)
   -- and whole bands falling away (units).

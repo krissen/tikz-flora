@@ -85,14 +85,19 @@ end
 -- Seeds set as a sunflower sets them: the k-th at radius c sqrt(k) and
 -- k golden angles round, larger outward, in bands of colour from the gold
 -- centre to the blooms' ink.
--- Prototype options (pattern_opts, for the pattern audit's sheets): opts.
--- phyllotaxis = "mid" (620 seeds) or "mock" (840 seeds, about twice
--- today's density, as in mock t-07: very small at the centre, large at
--- the rim, almost touching); unset is today's 420 seeds. No option is a
--- setting yet.
+-- Prototype options (pattern_opts, for the pattern audit's sheets; no
+-- option is a setting yet): phyllotaxis_n (the seed count, today's 420 by
+-- default), phyllotaxis_curve (the mock t-07's size curve instead of
+-- today's: a seed's radius as a share of R, 0.010 + 0.024 t^0.65 for the
+-- k-th of N, t = k/N -- measured on the mock, very small at the centre,
+-- large at the rim, almost touching), phyllotaxis_today_colour (with the
+-- curve, today's colour direction, accent to fill, instead of the
+-- mock's gold centre to red rim), and phyllotaxis_outline = false (no
+-- contour line round the seeds).
 local function phyllotaxis(x, y, R, ink, opts)
-  local proto = opts and opts.phyllotaxis
-  local N, BANDS = proto == "mock" and 840 or proto == "mid" and 620 or 420, 6
+  opts = opts or {}
+  local N, BANDS = math.floor(opts.phyllotaxis_n or 420), 6
+  local curve = opts.phyllotaxis_curve
   -- The outermost seed, its outline and its construction line within R.
   local c = (R - 0.5) / (sqrt(N) + 0.6)
   local ga = pi * (3 - sqrt(5))
@@ -102,24 +107,22 @@ local function phyllotaxis(x, y, R, ink, opts)
     local t = k / N
     local b = math.min(BANDS, math.floor(sqrt(t) * BANDS) + 1)
     local r, a = c * sqrt(k), k * ga
-    local rad = c * (0.25 + 0.3 * t)
-    if proto == "mock" then rad = c * (0.35 + 0.60 * sqrt(t))
-    elseif proto == "mid" then rad = c * (0.30 + 0.45 * sqrt(t)) end
+    local rad = curve and R * (0.010 + 0.024 * t ^ 0.65) or c * (0.25 + 0.3 * t)
     table.insert(bands[b], circle(x + r * cos(a), y + r * sin(a), rad))
   end
+  local outline = opts.phyllotaxis_outline ~= false
+  local goldred = curve and not opts.phyllotaxis_today_colour
   local rings = {}
   for b = 1, BANDS do
     local t = (b - 1) / (BANDS - 1)
-    -- The mock's colour runs gold at the centre to red at the rim, the
-    -- reverse of today's mix; only the mock variant takes it.
-    local fill = proto == "mock" and Paint.mix(ink.fill[1], ink.accent, t)
+    local fill = goldred and Paint.mix(ink.fill[1], ink.accent, t)
       or Paint.mix(ink.accent, ink.fill[1], t)
     local rim = c * sqrt(N * (b / BANDS) ^ 2)
     rings[b] = { r = math.min(R, rim + 0.6 * c + 0.3),
       construct = function(pt) pt:stroke(bands[b], ink.line, 0.4, 1, { many = true }) end,
       paint = function(pt)
-        K.fill(pt, bands[b], fill, ink, { many = true, outline = true })
-        pt:stroke(bands[b], ink.band, 0.06 * c, 1, { many = true })
+        K.fill(pt, bands[b], fill, ink, { many = true, outline = outline })
+        if outline then pt:stroke(bands[b], ink.band, 0.06 * c, 1, { many = true }) end
       end }
   end
   return rings
