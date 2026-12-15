@@ -33,6 +33,52 @@ end
 -- A segment from a to b.
 function K.seg(a, b) return { { "m", a[1], a[2] }, { "l", b[1], b[2] } } end
 
+-- Points matched by nearness, for telling whether two computations named
+-- the same point. A printed decimal key cannot: "-0.00" and "0.00" are
+-- two names for a point on an axis, and two values a rounding error
+-- apart can fall either side of an x.xx5 boundary. Here points are
+-- bucketed on a grid one tolerance wide, a lookup checks every bucket a
+-- tolerance disc reaches, and the distance itself decides. tol must stay
+-- well under the separation of distinct points (a thousandth of a cell
+-- size, say); an optional tag (a tile kind, a colour) keeps points of
+-- different tags apart even at one place. find returns the stored value
+-- (or nil); add stores a value and returns its entry, whose dead field
+-- set true takes it out of later finds; put stores over any entry
+-- already at the place; entries lists them in add order.
+function K.nearset(tol)
+  local buckets, entries = {}, {}
+  local s = { entries = entries }
+  local function key(ix, iy, tag) return ix .. "," .. iy .. (tag and "|" .. tag or "") end
+  function s:find(x, y, tag)
+    local x0, x1 = math.floor((x - tol) / tol), math.floor((x + tol) / tol)
+    local y0, y1 = math.floor((y - tol) / tol), math.floor((y + tol) / tol)
+    for ix = x0, x1 do
+      for iy = y0, y1 do
+        for _, e in ipairs(buckets[key(ix, iy, tag)] or {}) do
+          if not e.dead and (e.x - x) ^ 2 + (e.y - y) ^ 2 <= tol * tol then return e.v, e end
+        end
+      end
+    end
+    return nil
+  end
+  function s:add(x, y, v, tag)
+    local e = { x = x, y = y, v = v, tag = tag }
+    entries[#entries + 1] = e
+    local k = key(math.floor(x / tol), math.floor(y / tol), tag)
+    buckets[k] = buckets[k] or {}
+    buckets[k][#buckets[k] + 1] = e
+    return e
+  end
+  -- Store v at (x, y) whether the place is empty or not, taking the
+  -- place from any entry already there (as assigning a table key did).
+  function s:put(x, y, v, tag)
+    local _, e = self:find(x, y, tag)
+    if e then e.dead = true end
+    return self:add(x, y, v, tag)
+  end
+  return s
+end
+
 -- The circle's outline as n points, for the field's distance and edge tests.
 function K.ring(x, y, r, n)
   local out = {}

@@ -76,12 +76,31 @@ local function mid_dir(a0, n, m) return a0 + (m + 0.5) * 360 / n end
 -- kind: its neighbours alternate in kind round it, its parent's kind on
 -- the edges of m0's parity, the third kind on the others.
 local function tiling(x0, y0, x1, y1, s, margin)
-  local list, seen, queue = {}, {}, {}
+  local list, queue = {}, {}
+  -- One name per centre: the same bucket-and-distance match as
+  -- K.nearset (kept local so tiling stands alone), because a "%.2f" key
+  -- gave a centre on an axis two names ("-0.00" and "0.00" for the same
+  -- tile reached by two paths a rounding error apart) and laid it
+  -- twice; distinct centres stand at least a6+a4 apart, far past tol.
+  local tol, buckets = s * 1e-6, {}
+  local function seen(cx, cy, n)
+    local bx0, bx1 = math.floor((cx - tol) / tol), math.floor((cx + tol) / tol)
+    local by0, by1 = math.floor((cy - tol) / tol), math.floor((cy + tol) / tol)
+    for ix = bx0, bx1 do
+      for iy = by0, by1 do
+        for _, t in ipairs(buckets[ix .. "," .. iy .. "#" .. n] or {}) do
+          if (t.x - cx) ^ 2 + (t.y - cy) ^ 2 <= tol * tol then return true end
+        end
+      end
+    end
+    return false
+  end
   local function add(cx, cy, n, a0, m0, ptype)
-    local k = string.format("%.2f,%.2f#%d", cx, cy, n)
-    if seen[k] then return nil end
+    if seen(cx, cy, n) then return nil end
     local t = { x = cx, y = cy, n = n, a0 = a0, m0 = m0, ptype = ptype }
-    seen[k] = t
+    local bk = math.floor(cx / tol) .. "," .. math.floor(cy / tol) .. "#" .. n
+    buckets[bk] = buckets[bk] or {}
+    buckets[bk][#buckets[bk] + 1] = t
     list[#list + 1] = t
     queue[#queue + 1] = t
     return t

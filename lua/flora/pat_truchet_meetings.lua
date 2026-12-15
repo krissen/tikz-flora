@@ -15,6 +15,8 @@
 -- pair of tiles, for the trial drops: a drop changes only the changed
 -- tiles' pieces, so only pairs involving them can change their answer.
 
+local K = require("flora.pat_kit")
+
 local M = {}
 
 -- Counts a test can hold the search to without a wall clock: segment
@@ -157,15 +159,20 @@ end
 local function entry(H, P, T)
   local ta, tb = H.tile, P.tile
   if joined(H, P) then
+    -- A sampled point in common, matched by nearness at joined()'s own
+    -- tolerance (K.nearset): the two samplings of one arc agree to
+    -- rounding noise, where a printed "%.1f" key could still split them
+    -- at a boundary (or at "-0.0"); distinct sampled points stand far
+    -- past 1e-6 pt apart.
     local mid = P.mid
     if not mid then
-      mid = {}
-      for j = 2, #P.pts - 1 do mid[string.format("%.1f,%.1f", P.pts[j][1], P.pts[j][2])] = true end
+      mid = K.nearset(1e-6)
+      for j = 2, #P.pts - 1 do mid:add(P.pts[j][1], P.pts[j][2], true) end
       P.mid = mid
     end
     for j = 2, #H.pts - 1 do
       local q = H.pts[j]
-      if mid[string.format("%.1f,%.1f", q[1], q[2])] then
+      if mid:find(q[1], q[2]) then
         return { ta = ta, tb = tb, x = q[1], y = q[2] }
       end
     end

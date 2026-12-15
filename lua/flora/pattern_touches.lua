@@ -242,20 +242,22 @@ local function spread(rng, items, n, apart, make)
   return out
 end
 
-local function key2(x, y) return string.format("%d,%d", math.floor(x * 10 + .5), math.floor(y * 10 + .5)) end
-
 -- The nodes of the lattice, from the kept cells: the corners of polygons
 -- (a cell's tile, else its outline) that two cells share, and where two
 -- circles meet. Each is
--- owned by the first cell that has it: { x, y, owner }.
+-- owned by the first cell that has it: { x, y, owner }. A node is found
+-- again by nearness (K.nearset at 1e-4 pt, past the rounding noise two
+-- cells' computations of one corner differ by and far under the
+-- separation of distinct corners), not by a rounded printed key, which
+-- can split one corner at a boundary.
 local function crossings(kept, make)
-  local seen, out = {}, {}
+  local seen, out = K.nearset(1e-4), {}
   local function add(x, y, k)
-    local key = key2(x, y)
-    if seen[key] then
-      if not seen[key].shared then seen[key].shared = true; out[#out + 1] = seen[key] end
+    local node = seen:find(x, y)
+    if node then
+      if not node.shared then node.shared = true; out[#out + 1] = node end
     else
-      seen[key] = { x = x, y = y, owner = k }
+      seen:add(x, y, { x = x, y = y, owner = k })
     end
   end
   local circles = {}
@@ -293,25 +295,22 @@ local function crossings(kept, make)
           local ox, oy = -(b[2] - a[2]) / d * h, (b[1] - a[1]) / d * h
           for _, s in ipairs({ 1, -1 }) do
             local x, y = mx + s * ox, my + s * oy
-            local key = key2(x, y)
-            if seen[key] then
-              if not seen[key].shared then seen[key].shared = true; out[#out + 1] = seen[key] end
+            local node = seen:find(x, y)
+            if node then
+              if not node.shared then node.shared = true; out[#out + 1] = node end
             else
-              seen[key] = { x = x, y = y, owner = circles[i], shared = true }
-              out[#out + 1] = seen[key]
+              node = { x = x, y = y, owner = circles[i], shared = true }
+              seen:add(x, y, node)
+              out[#out + 1] = node
             end
           end
         end
       end
     end
   end
-  -- Circle meetings are found for pairs only once.
-  local uniq, list = {}, {}
-  for _, c in ipairs(out) do
-    local key = key2(c.x, c.y)
-    if not uniq[key] then uniq[key] = true; list[#list + 1] = c end
-  end
-  return list
+  -- Every node in out was appended once (when first shared), so the
+  -- list is already each node once.
+  return out
 end
 
 -- The typical distance between the centres of neighbouring cells, taken
