@@ -1,0 +1,289 @@
+"""Painted-pixel checks for pattern bands: texlua, pdftoppm and Pillow required.
+
+Run python3 tests/test_pattern_raster.py from the repository root.
+
+Truchet's joints: a band continues from cell to cell, and at every
+joint the painted band must run through -- along its centreline the
+core colour, along the contour's middle the band colour, in both
+directions across the joint, at 100 and 400 dpi, on light and dark
+backdrops. The Lua below renders the pages and prints the joints
+(shared arc ends between cells, with the band's direction there) and
+the colours as painted; this file samples the rasters along them.
+
+Herogilding: every hero's page rendered with herogilding on differs
+in pixels from the same page with it off.
+"""
+
+import sys
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
+import toolproc
+
+LUA = r"""
+package.path = './lua/?.lua;' .. package.path
+require('flora.tune').gilt_dpi = 100
+local Compose = require('flora.compose')
+local Paint = require('flora.paint')
+local Pdf = require('flora.pdfout')
+local Settings = require('flora.settings')
+local Pattern = require('flora.pattern')
+local Patterns = require('flora.patterns')
+local Color = require('flora.color')
+local prefix = arg[1]
+
+local function render(name, spec, line)
+  Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse(line)), spec)
+  Paint.reset_resources()
+  local pt = Compose.page(spec)
+  Pdf.write(prefix .. '-' .. name .. '.pdf', pt, spec.width, spec.height)
+  return pt, spec
+end
+
+local function sample_pts(p)
+  local o, cur = {}, nil
+  for _, c in ipairs(p) do
+    if c[1] == 'm' then
+      cur = { c[2], c[3] }
+      o[#o + 1] = cur
+    elseif c[1] == 'c' and cur then
+      local a, p1, p2, p3 = cur, { c[2], c[3] }, { c[4], c[5] }, { c[6], c[7] }
+      for i = 1, 12 do
+        local t, u = i / 12, 1 - i / 12
+        o[#o + 1] = { u^3 * a[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t^3 * p3[1],
+          u^3 * a[2] + 3 * u * u * t * p1[2] + 3 * u * t * t * p2[2] + t^3 * p3[2] }
+      end
+      cur = p3
+    elseif c[1] == 'l' then
+      cur = { c[2], c[3] }
+      o[#o + 1] = cur
+    end
+  end
+  return o
+end
+
+-- Points at the given arc-length distances from one end of a sampled
+-- polyline (from the end when `backwards`), each with the polyline's
+-- direction of travel there.
+local function at_distances(pts, backwards, dists)
+  local seq = {}
+  for i = 1, #pts do seq[i] = backwards and pts[#pts - i + 1] or pts[i] end
+  local out, acc, j = {}, 0, 1
+  for _, want in ipairs(dists) do
+    while j < #seq and acc + math.sqrt((seq[j + 1][1] - seq[j][1]) ^ 2 + (seq[j + 1][2] - seq[j][2]) ^ 2) < want do
+      acc = acc + math.sqrt((seq[j + 1][1] - seq[j][1]) ^ 2 + (seq[j + 1][2] - seq[j][2]) ^ 2)
+      j = j + 1
+    end
+    local a, b = seq[j], seq[j + 1] or seq[j]
+    local seg = math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
+    local t = seg > 0 and math.min(1, (want - acc) / seg) or 0
+    local dirx, diry = seg > 0 and (b[1] - a[1]) / seg or 1, seg > 0 and (b[2] - a[2]) / seg or 0
+    if backwards then dirx, diry = -dirx, -diry end
+    out[#out + 1] = { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, dirx, diry }
+  end
+  return out
+end
+
+local function joints_of(pt)
+  local ends = {}
+  for ci, k in ipairs(pt.pattern.kept) do
+    for _, p in ipairs(k.cell.arcs or {}) do
+      local f, l = p[1], p[#p]
+      ends[#ends + 1] = { { f[2], f[3] }, ci, p, true }
+      ends[#ends + 1] = { { l[#l - 1], l[#l] }, ci, p, false }
+    end
+  end
+  local parent = {}
+  local function root(i)
+    while parent[i] ~= i do parent[i] = parent[parent[i]]; i = parent[i] end
+    return i
+  end
+  local grid = {}
+  for i, e in ipairs(ends) do
+    parent[i] = i
+    local gx, gy = math.floor(e[1][1]), math.floor(e[1][2])
+    for ix = gx - 1, gx + 1 do
+      for iy = gy - 1, gy + 1 do
+        for _, j in ipairs(grid[ix .. ',' .. iy] or {}) do
+          local o = ends[j][1]
+          if math.abs(o[1] - e[1][1]) < 0.2 and math.abs(o[2] - e[1][2]) < 0.2 then
+            local ri, rj = root(i), root(j)
+            if ri ~= rj then parent[rj] = ri end
+          end
+        end
+      end
+    end
+    grid[gx .. ',' .. gy] = grid[gx .. ',' .. gy] or {}
+    grid[gx .. ',' .. gy][#grid[gx .. ',' .. gy] + 1] = i
+  end
+  local clusters = {}
+  for i, e in ipairs(ends) do
+    local r = root(i)
+    clusters[r] = clusters[r] or {}
+    clusters[r][#clusters[r] + 1] = e
+  end
+  local out = {}
+  local dists = { 0, 0.25, 0.5, 1, 1.5, 2 }
+  for _, cl in pairs(clusters) do
+    local cells, incoming, outgoing = {}, nil, nil
+    for _, e in ipairs(cl) do
+      cells[e[2]] = true
+      if e[4] and not outgoing then outgoing = e end
+      if not e[4] and not incoming then incoming = e end
+    end
+    local n = 0
+    for _ in pairs(cells) do n = n + 1 end
+    if n >= 2 and incoming and outgoing and incoming[2] ~= outgoing[2] then
+      local pts = {}
+      for _, q in ipairs(at_distances(sample_pts(incoming[3]), true, dists)) do pts[#pts + 1] = q end
+      for _, q in ipairs(at_distances(sample_pts(outgoing[3]), false, dists)) do pts[#pts + 1] = q end
+      out[#out + 1] = { cl[1][1][1], cl[1][1][2], pts }
+    end
+  end
+  table.sort(out, function(a, b) return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2]) end)
+  return out
+end
+
+local truchet = Patterns.by_name.truchet
+for _, bd in ipairs({ 'light', 'dark' }) do
+  local spec = { width = 640, height = 360, seed = 7, layout = 'surround',
+    text = { x0 = 190, y0 = 110, x1 = 450, y1 = 250 } }
+  local line = 'pattern=truchet, colourway=tsuki-mi, edge=dissolve' .. (bd == 'dark' and ', backdrop=dark' or '')
+  local pt, sp = render('truchet-' .. bd, spec, line)
+  local painter = Paint.new({ backend = 'pdf', backdrop = Color.backdrop(sp.backdrop) })
+  local band = painter:ink(pt.pattern.inks.band)
+  local core = painter:ink(pt.pattern.inks.accent)
+  local ff = Pattern.field_factor(sp, truchet)
+  local w = Pattern.band_ink({}, truchet, sp, ff, ff).width
+  io.write(string.format('COLOUR %s %.4f %.4f %.4f %.4f %.4f %.4f %.3f\n', bd,
+    band[1], band[2], band[3], core[1], core[2], core[3], w))
+  local js = joints_of(pt)
+  for i = 1, #js do
+    for _, q in ipairs(js[i][3]) do
+      io.write(string.format('CPT %s %.2f %.2f %.4f %.4f\n', bd, q[1], q[2], q[3], q[4]))
+    end
+  end
+  io.write(string.format('JOINTS %s %d\n', bd, #js))
+end
+
+for _, hero in ipairs({ 'rosette', 'phyllotaxis', 'rose', 'guilloche', 'turned_circles', 'circle_disc', 'cosmatesque' }) do
+  for _, hg in ipairs({ 'off', 'on' }) do
+    local spec = { width = 360, height = 270, seed = 7, layout = 'left',
+      text = { x0 = 120, y0 = 40, x1 = 330, y1 = 230 } }
+    render('hero-' .. hero .. '-' .. hg, spec,
+      'pattern=stars_8_4, colourway=tsuki-mi, hero=' .. hero .. ', herogilding=' .. hg)
+  end
+end
+print('rendered')
+"""
+
+
+def raster(path, dpi):
+    png = str(path.with_suffix('')) + f'-{dpi}'
+    toolproc.run(['pdftoppm', '-r', str(dpi), '-singlefile', '-png', str(path), png], check=True, capture_output=True)
+    with Image.open(png + '.png') as image:
+        return image.convert('RGB')
+
+
+def dist(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+
+def pixel(image, px: int, py: int) -> tuple[float, float, float]:
+    raw = image.getpixel((px, py))
+    assert isinstance(raw, tuple)
+    return (raw[0] / 255, raw[1] / 255, raw[2] / 255)
+
+
+def main():
+    toolproc.install()
+    failures = []
+    with tempfile.TemporaryDirectory(prefix='flora-pattern-raster-') as directory:
+        root = Path(directory)
+        script = root / 'render.lua'
+        script.write_text(LUA)
+        out = toolproc.run(['texlua', str(script), str(root / 'page')], check=True, capture_output=True, text=True)
+        colours: dict[str, tuple[tuple[float, float, float], tuple[float, float, float], float]] = {}
+        joints: dict[str, list[tuple[float, float, float, float]]] = {}
+        for line in out.stdout.splitlines():
+            parts = line.split()
+            if not parts:
+                continue
+            if parts[0] == 'COLOUR':
+                colours[parts[1]] = (
+                    (float(parts[2]), float(parts[3]), float(parts[4])),
+                    (float(parts[5]), float(parts[6]), float(parts[7])),
+                    float(parts[8]),
+                )
+            elif parts[0] == 'CPT':
+                joints.setdefault(parts[1], []).append((float(parts[2]), float(parts[3]), float(parts[4]), float(parts[5])))
+        for bd in ('light', 'dark'):
+            band_col, core_col, band_w = colours[bd]
+            # A point near the paper's edge is on a band bleeding off
+            # the page or turning at the field's edge, not on a joint
+            # between two painted cells in the field: only interior
+            # centreline points, a tile clear of the edges, evenly
+            # spread over the page.
+            interior = [j for j in joints.get(bd, []) if 20 <= j[0] <= 620 and 20 <= j[1] <= 340]
+            stride = max(1, len(interior) // 800)
+            js = interior[::stride][:800]
+            if not js:
+                failures.append(f'truchet {bd}: no joints reported')
+                continue
+            for dpi in (100, 400):
+                image = raster(root / f'page-truchet-{bd}.pdf', dpi)
+                # The PDFs are in TeX points (72.27 per inch), as in
+                # tests/test_progression_raster.py.
+                scale = dpi / 72.27
+                bad = []
+                for (x, y, tx, ty) in js:
+                    px = round(x * scale)
+                    py = round((360 - y) * scale)
+                    if 0 <= px < image.width and 0 <= py < image.height:
+                        got = pixel(image, px, py)
+                        # At 100 dpi a centreline pixel straddling the
+                        # core's edge mixes toward the contour (some
+                        # 0.3 away); a streak across the core is the
+                        # contour colour itself (0.42 away), a gap the
+                        # paper's (further still).
+                        if dist(got, core_col) > (0.36 if dpi == 100 else 0.30):
+                            bad.append((round(x, 1), round(y, 1), 'core', [round(v, 2) for v in got]))
+                    for side in (-1, 1):
+                        off = side * 0.375 * band_w
+                        px = round((x - ty * off) * scale)
+                        py = round((360 - (y + tx * off)) * scale)
+                        if 0 <= px < image.width and 0 <= py < image.height:
+                            if dpi == 100:
+                                # The contour band is about a pixel wide
+                                # here: the closest pixel in the 3x3 block
+                                # around the point must be the band's.
+                                got = min(
+                                    (pixel(image, qx, qy) for qx in range(max(0, px - 1), min(image.width, px + 2))
+                                     for qy in range(max(0, py - 1), min(image.height, py + 2))),
+                                    key=lambda c: dist(c, band_col))
+                            else:
+                                got = pixel(image, px, py)
+                            if dist(got, band_col) > 0.30:
+                                bad.append((round(x, 1), round(y, 1), ('contour', side), [round(v, 2) for v in got]))
+                if bad:
+                    failures.append(f'truchet {bd} {dpi} dpi: {len(bad)} samples off the band, first {bad[:4]}')
+        for hero in ('rosette', 'phyllotaxis', 'rose', 'guilloche', 'turned_circles', 'circle_disc', 'cosmatesque'):
+            off = raster(root / f'page-hero-{hero}-off.pdf', 100)
+            on = raster(root / f'page-hero-{hero}-on.pdf', 100)
+            po, pn = off.tobytes(), on.tobytes()
+            changed = sum(1 for i in range(0, len(po), 3) if max(abs(po[i] - pn[i]), abs(po[i + 1] - pn[i + 1]), abs(po[i + 2] - pn[i + 2])) > 8)
+            if changed < 50:
+                failures.append(f'herogilding {hero}: only {changed} pixels changed at 100 dpi')
+    if failures:
+        for f in failures:
+            print('FAIL:', f, file=sys.stderr)
+        return 1
+    print('pattern raster: ok')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

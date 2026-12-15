@@ -94,3 +94,5 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends texlive-binaries poppler-utils python3-pil >/dev/null
       - name: Progression raster integration
         run: /usr/bin/python3 tests/test_progression_raster.py
+      - name: Pattern raster integration
+        run: /usr/bin/python3 tests/test_pattern_raster.py
