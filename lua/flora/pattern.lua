@@ -2271,8 +2271,20 @@ function M.paint(spec, pt)
     -- A cell that paints differently at a joint than at a free end
     -- (truchet's core, pattern_touches aside) learns here, from the
     -- cells this drawing keeps, which of its ends continue into a
-    -- neighbour's band.
-    if c.annotate then c.annotate(c, kept, grow) end
+    -- neighbour's band -- and, through the fourth argument, which of
+    -- those cells are painted in place: a cell the touches turn or
+    -- move (deviant, stray) no longer has its ends at the joints the
+    -- drawing laid out, so its ends and its neighbours' are free ends
+    -- there however the marks were calculated. A cell left out by
+    -- the fits check below cannot be one judge kept, so it needs no
+    -- place in the predicate.
+    if c.annotate then
+      local inplace = function(kk)
+        local q = plan and plan.at[kk]
+        return not (q and (q.deviant or q.stray))
+      end
+      c.annotate(c, kept, grow, inplace)
+    end
     local draw_lines, draw_cell = function() c.construct(pt, c, ink) end, function() c.paint(pt, c, ink) end
     local h
     if pl then

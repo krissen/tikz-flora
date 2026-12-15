@@ -317,6 +317,76 @@ do
   truchet_colours('truchet-prog', plan.final, spec)
 end
 
+-- Turned and stray cells (the touches): probes 0.6 pt past each joint
+-- of a turned or moved cell, along both tangent directions there. The
+-- turned cell's own paint is foiled, so pure accent colour at a probe
+-- can only be a neighbour's (or its own unfoiled) core reaching past
+-- its contour into where the turned cell's band no longer lies.
+local function devprobes(pt)
+  local rep = pt.touches_report or pt.pattern.touches or {}
+  local size = pt.pattern.size
+  local out = {}
+  -- Into the turned/moved cell from each of its four joints, along the
+  -- joint's tangent (horizontal at east/west joints, vertical at
+  -- north/south): a neighbour's core reaching past its contour end
+  -- (0.4 pt past the joint) to 0.8 pt shows pure accent at 0.6 pt.
+  local function into_cell(cx, cy)
+    out[#out + 1] = { cx + size / 2 - 0.6, cy }
+    out[#out + 1] = { cx - size / 2 + 0.6, cy }
+    out[#out + 1] = { cx, cy + size / 2 - 0.6 }
+    out[#out + 1] = { cx, cy - size / 2 + 0.6 }
+  end
+  for _, d in ipairs(rep.deviants or {}) do
+    into_cell(d.x, d.y)
+    -- The turned cell's own arc ends, rotated a quarter turn of its
+    -- tile (pi/4 for a four-vertex cell) about its centre: 0.6 pt past
+    -- each rotated end along its rotated tangent.
+    for _, k in ipairs(pt.pattern.kept or {}) do
+      if math.abs(k.cell.x - d.x) < 0.01 and math.abs(k.cell.y - d.y) < 0.01 then
+        local co, si = math.cos(math.pi / 4), math.sin(math.pi / 4)
+        local function rot(x, y) return (x - d.x) * co - (y - d.y) * si + d.x, (x - d.x) * si + (y - d.y) * co + d.y end
+        for _, p in ipairs(k.cell.arcs or {}) do
+          local pts = sample_pts(p)
+          local ends = {
+            { pts[1], -(pts[2][1] - pts[1][1]), -(pts[2][2] - pts[1][2]) },
+            { pts[#pts], pts[#pts][1] - pts[#pts - 1][1], pts[#pts][2] - pts[#pts - 1][2] },
+          }
+          for _, e in ipairs(ends) do
+            local l = math.sqrt(e[2] * e[2] + e[3] * e[3])
+            if l > 0 then
+              local ex, ey = rot(e[1][1], e[1][2])
+              local dx, dy = rot(e[2] / l + d.x, e[3] / l + d.y)
+              out[#out + 1] = { ex + (dx - d.x) * 0.6, ey + (dy - d.y) * 0.6 }
+            end
+          end
+        end
+      end
+    end
+  end
+  if rep.stray then into_cell(rep.stray.x, rep.stray.y) end
+  return out
+end
+local function truchet_dev(name, line, spec)
+  Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse(line)), spec)
+  Paint.reset_resources()
+  local pt = Paint.new({ backend = 'pdf', backdrop = Color.backdrop(spec.backdrop) })
+  Pattern.paint(spec, pt)
+  Pdf.write(prefix .. '-' .. name .. '.pdf', pt, spec.width, spec.height)
+  truchet_colours(name, pt, spec)
+  for _, q in ipairs(devprobes(pt)) do
+    io.write(string.format('PROBEDEV %s %.2f %.2f\n', name, q[1], q[2]))
+  end
+end
+truchet_dev('truchet-devon', 'pattern=truchet, colourway=tsuki-mi, edge=dissolve, deviant=on',
+  { width = 640, height = 360, seed = 7, layout = 'surround', text = { x0 = 190, y0 = 110, x1 = 450, y1 = 250 } })
+truchet_dev('truchet-dev4', 'pattern=truchet, colourway=tsuki-mi, edge=dissolve, deviant=4',
+  { width = 640, height = 360, seed = 7, layout = 'surround', text = { x0 = 190, y0 = 110, x1 = 450, y1 = 250 } })
+truchet_dev('truchet-stray', 'pattern=truchet, colourway=tsuki-mi, edge=dissolve, stray=on',
+  { width = 640, height = 360, seed = 7, layout = 'surround', text = { x0 = 190, y0 = 110, x1 = 450, y1 = 250 } })
+truchet_dev('truchet-devperim', 'pattern=truchet, colourway=tsuki-mi, edge=rows, deviant=on',
+  { width = 640, height = 360, seed = 7, layout = 'perimeter', perimeter_width = 12,
+    text = { x0 = 170, y0 = 90, x1 = 470, y1 = 270 } })
+
 for _, hero in ipairs({ 'rosette', 'phyllotaxis', 'rose', 'guilloche', 'turned_circles', 'circle_disc', 'cosmatesque' }) do
   for _, hg in ipairs({ 'off', 'on' }) do
     local spec = { width = 360, height = 270, seed = 7, layout = 'left',
@@ -378,6 +448,7 @@ def main():
         hero_info: dict[str, tuple[float, float, float, tuple[float, float, float], tuple[float, float, float]]] = {}
         probes: dict[str, list[tuple[float, float, float, float, float, float]]] = {}
         probe_u: dict[str, float] = {}
+        devprobes: dict[str, list[tuple[float, float]]] = {}
         for line in out.stdout.splitlines():
             parts = line.split()
             if not parts:
@@ -400,6 +471,8 @@ def main():
                      float(parts[5]), float(parts[6]), float(parts[7])))
             elif parts[0] == 'PROBEU':
                 probe_u[parts[1]] = float(parts[2])
+            elif parts[0] == 'PROBEDEV':
+                devprobes.setdefault(parts[1], []).append((float(parts[2]), float(parts[3])))
         # (variant name, page shift in pt): the light page at three
         # subpixel shifts, the dark page unshifted.
         variants = [('light0', 0.0, 0.0), ('light1', 0.045, 0.09), ('light2', 0.09, 0.045), ('dark', 0.0, 0.0)]
@@ -541,6 +614,26 @@ def main():
             print(f'core probes truchet-prog-{i} (u={u:.3f}): {tried} joints with only the earlier cell painted, {len(bad)} cores past the contour')
             if bad:
                 failures.append(f'truchet progression frame {i} (u={u:.3f}): {len(bad)} cores past the contour (first {bad[:4]})')
+
+        # Free ends at a turned or moved cell: pure accent colour 0.6 pt
+        # past any of its joints, along either tangent, is a core
+        # reaching past its contour into where that cell's band no
+        # longer lies (its own paint there is foiled another colour).
+        for name in ('truchet-devon', 'truchet-dev4', 'truchet-stray', 'truchet-devperim'):
+            _band, core_col, _w = colours[name]
+            image = raster(root / f'page-{name}.pdf', 400)
+            scale = 400 / 72.27
+            pts = devprobes.get(name, [])
+            bad = []
+            for (sx, sy) in pts:
+                px, py = round(sx * scale), round((360 - sy) * scale)
+                if 0 <= px < image.width and 0 <= py < image.height and dist(pixel(image, px, py), core_col) < 0.06:
+                    bad.append((round(sx, 1), round(sy, 1)))
+            print(f'deviant probes {name}: {len(pts)} probes, {len(bad)} cores past the contour at turned/moved joints')
+            if not pts:
+                failures.append(f'truchet {name}: no turned or stray cell was placed (probe would be vacuous)')
+            if bad:
+                failures.append(f'truchet {name}: {len(bad)} cores past the contour at turned/moved joints (first {bad[:4]})')
     if failures:
         for f in failures:
             print('FAIL:', f, file=sys.stderr)

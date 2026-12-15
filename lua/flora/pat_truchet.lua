@@ -43,7 +43,11 @@ local EXT = 0.4
 -- meet, the end pixel is half contour, half of what is left, and a
 -- quarter of it stays contour colour unless the core covers the
 -- contour's end pixel outright. At a free end the core ends with the
--- contour, so nothing sticks out past it. Only the cell painted last
+-- contour, so nothing sticks out past it. A joint carries the core
+-- past at all only when every cell at it is painted in place: a cell
+-- the touches turn or move (deviant, stray; pattern.lua hands
+-- annotate which cells those are) has its ends elsewhere, so both
+-- sides end at the contour there. Only the cell painted last
 -- at a joint carries the core past it, in the paint loop's order
 -- (the order the cells' paint reaches the page): that cell's core
 -- covers both contour ends at the joint when it paints. In a grow
@@ -69,14 +73,15 @@ local CORE_EXT = 0.8
 -- enough to cover its end pixel outright, no more.
 local CORE_EXT_LATE = 0.5
 local annotate_cache = {}
-local function annotate(c, kept, grow)
+local function annotate(c, kept, grow, inplace)
   if annotate_cache.kept ~= kept or annotate_cache.grow ~= grow then
     local pts = {}
     for ki, k in ipairs(kept) do
+      local ip = not inplace or inplace(k)
       for ai, p in ipairs(k.cell.arcs or {}) do
         local f, l = p[1], p[#p]
-        pts[#pts + 1] = { { f[2], f[3] }, k.cell, ai, 1, k.painted or k.birth or 0, ki }
-        pts[#pts + 1] = { { l[#l - 1], l[#l] }, k.cell, ai, 2, k.painted or k.birth or 0, ki }
+        pts[#pts + 1] = { { f[2], f[3] }, k.cell, ai, 1, k.painted or k.birth or 0, ki, ip }
+        pts[#pts + 1] = { { l[#l - 1], l[#l] }, k.cell, ai, 2, k.painted or k.birth or 0, ki, ip }
       end
     end
     local parent = {}
@@ -107,20 +112,21 @@ local function annotate(c, kept, grow)
     -- the paint loop's order among them, and the latest painted time
     -- among them (the moment the last of them is painted in a grow
     -- frame, with the painting's own +0.04).
-    local counts, last, lastpainted, by_cell = {}, {}, {}, {}
+    local counts, last, lastpainted, allin, by_cell = {}, {}, {}, {}, {}
     for i, e in ipairs(pts) do
       local r = root(i)
       counts[r] = (counts[r] or 0) + 1
-      e[7] = r
+      e[8] = r
       if not last[r] or e[6] > last[r] then last[r] = e[6] end
       if not lastpainted[r] or e[5] > lastpainted[r] then lastpainted[r] = e[5] end
+      if allin[r] == nil then allin[r] = e[7] else allin[r] = allin[r] and e[7] end
     end
     for _, e in ipairs(pts) do
       local m = by_cell[e[2]]
       if not m then m = {}; by_cell[e[2]] = m end
-      local present = not grow or lastpainted[e[7]] + 0.04 <= grow
-      if counts[e[7]] >= 2 and e[6] == last[e[7]] and present then
-        m[e[3] .. ":" .. e[4]] = e[5] >= lastpainted[e[7]] and CORE_EXT or CORE_EXT_LATE
+      local present = not grow or lastpainted[e[8]] + 0.04 <= grow
+      if counts[e[8]] >= 2 and e[6] == last[e[8]] and present and allin[e[8]] then
+        m[e[3] .. ":" .. e[4]] = e[5] >= lastpainted[e[8]] and CORE_EXT or CORE_EXT_LATE
       end
     end
     annotate_cache = { kept = kept, grow = grow, by_cell = by_cell }
@@ -169,9 +175,14 @@ local function paint(pt, c, ink)
     return
   end
   local contour, core = {}, {}
+  -- Painted through a projection (turned or moved by the touches):
+  -- the cell's ends are not at the joints annotate marked, so its
+  -- core ends with its contour however the marks fell. (Annotate
+  -- already frees the neighbours' ends at such a joint.)
+  local projected = pt.projection ~= nil
   for i, p in ipairs(c.arcs) do
     contour[i] = extend_one(p, EXT, EXT)
-    local ce = c.core_ext and c.core_ext[i]
+    local ce = not projected and c.core_ext and c.core_ext[i]
     core[i] = extend_one(p, ce and ce[1] or EXT, ce and ce[2] or EXT)
   end
   local W = ink.width
