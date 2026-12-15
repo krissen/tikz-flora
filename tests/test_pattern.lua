@@ -1267,9 +1267,14 @@ do
       "mutation baseline (cosmatesque gap): the unmutated page does not pass its own measure")
     cosma.cells = function(env)
       local cs = orig_cells(env)
-      if #cs > 10 then
-        cs[5].x = cs[5].x + 3
-        for _, v in ipairs(cs[5].verts) do v[1] = v[1] + 3 end
+      local mid, bd = nil, math.huge
+      for _, c in ipairs(cs) do
+        local d = (c.x - 60) ^ 2 + (c.y - 135) ^ 2
+        if d < bd then mid, bd = c, d end
+      end
+      if mid then
+        mid.x = mid.x + 3
+        for _, v in ipairs(mid.verts) do v[1] = v[1] + 3 end
       end
       return cs
     end
@@ -1454,7 +1459,7 @@ do
         "cosmatesque frame pad at bandwidth " .. bwk .. ": pad " .. tostring(c.pad) .. ", frame half " .. fw / 2 .. ", band half " .. bw / 2)
       local widths = {}
       local fake = { metal = 0, fill = function() end,
-        stroke = function(_, _, w) widths[#widths + 1] = w end }
+        stroke = function(_, _, _, w) widths[#widths + 1] = w end }
       c.paint(fake, c, ink)
       H.check(widths[#widths] == fw, "cosmatesque frame stroke at bandwidth " .. bwk .. ": painted width " .. tostring(widths[#widths]) .. ", not " .. fw)
       H.check(fw / 2 <= bw / 2 + (c.pad or 0) + 1e-9,
