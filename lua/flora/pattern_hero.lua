@@ -376,7 +376,7 @@ end
 -- turn inside out on a dark page. Depth follows the size: the smallest
 -- triangle's side kept at least about 2.8 pt (1 mm), between 1 level
 -- and `cap` (4 for the hero disc, 2 for pat_cosmatesque.lua's cell).
--- `shift` (pat_cosmatesque.lua's trial neighbour colouring) turns the
+-- `shift` (pat_cosmatesque.lua's neighbour colouring) turns the
 -- leaf palette by that many places, at depth 1 only: there every leaf
 -- takes the one colour the shift names, where deeper cells already
 -- show all three within the cell.
