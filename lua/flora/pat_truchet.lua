@@ -18,7 +18,8 @@
 --         the hairpin keeps the field's gap like everything it paints.
 --         Round hairpins from opposite sides of a one-tile gap meet in
 --         its middle, so a tile that gives rise to a meeting (its own
---         arcs or hairpins within a band width of another band) is
+--         arcs or hairpins within the meeting threshold -- a band
+--         width, at most 0.4 of a tile -- of another band) is
 --         dropped and the wall laid again, until no two bands meet;
 --         the bands keep their round form throughout.
 
