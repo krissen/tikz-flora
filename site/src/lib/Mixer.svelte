@@ -47,7 +47,12 @@
   // keys besides the name are the catalog's pattern_keys, set once it loads.
   let pattern = $state({ name: query.get("pattern") ?? "", roles: {} });
   // The colourway chosen, as state: the inks are not guessed back into one.
-  let way = $state("original");
+  // It starts at the first colourway, whose inks and seed the panel opens
+  // on, so the marked button is the page being painted.
+  let way = $state(COLOURWAYS[0].key);
+  // The perimeter band's keys (layout=perimeter): width in both
+  // expressions, flora form and density in Flora (measured there only).
+  let band = $state({ width: 12, flora: "vine", density: "dense" });
   // The title lettering of the four title-page layouts (\floraletters).
   let letters = $state({ style: "engraved", arch: 20, ink: "black" });
   let status = $state("Loading the generator…");
@@ -290,12 +295,14 @@
     <p class="note">The package's own Lua, running in your browser on a page
       of the example.</p>
     {#if meta}
-      <fieldset class="choices" role="group" aria-label="Project">
+      <fieldset class="choices">
+        <legend class="sc">Project</legend>
         {#each [["article", "Article"], ["book", "Book"], ["beamer", "Beamer"]] as [k, name]}
           <button type="button" aria-pressed={project === k} onclick={() => setProject(k)}>{name}</button>
         {/each}
       </fieldset>
-      <fieldset class="choices" role="group" aria-label="Expression">
+      <fieldset class="choices">
+        <legend class="sc">Expression</legend>
         {#each [["flora", "Flora"], ["geometry", "Geometry"]] as [k, name]}
           <button type="button" aria-pressed={expression === k} onclick={() => { expression = k; changed(); }}>{name}</button>
         {/each}
@@ -311,10 +318,10 @@
       </fieldset>
 
       {#if lettered}
-        <h2 class="sc">Title lettering</h2>
+        <h2 class="sc" id="lettering-h">Title lettering</h2>
         <p class="hint">The title is drawn from the font's outlines with
           <code>\floraletters</code>.</p>
-        <div class="choices" role="group" aria-label="Lettering style">
+        <div class="choices" role="group" aria-labelledby="lettering-h">
           {#each meta.catalog.letters.styles as st}
             <button type="button" title={st.about} aria-pressed={letters.style === st.name}
               onclick={() => { letters.style = st.name; changed(); }}>{st.name}</button>
@@ -337,8 +344,8 @@
       {/if}
 
       {#if on("colourway")}
-      <h2 class="sc">Colourway</h2>
-      <div class="ways" role="group" aria-label="Colourways">
+      <h2 class="sc" id="colourway-h">Colourway</h2>
+      <div class="ways" role="group" aria-labelledby="colourway-h">
         {#each COLOURWAYS as c, i}
           <button type="button" aria-pressed={way === c.key} onclick={() => useColourway(i)}>
             <span class="dots">{#each swatches(c) as ink}<i style:background={swatch(ink)}></i>{/each}</span>
@@ -486,26 +493,34 @@
         {#each pat.keys as k}
           {#if !on(k)}{:else if pat.choices[k]}
             {#if k === "hero"}<p class="hint">Corner motif: one large radial motif at a top corner, which the cells give way to.</p>{/if}
-            <div class="choices" role="group" aria-label={PATTERN_LABELS[k] ?? k} data-pattern-key={k}>
+            <span class="grouplabel" id={`pl-${k}`} title={keyTitle(k)}>{patternLabel(k)}</span>
+            <div class="choices" role="group" aria-labelledby={`pl-${k}`} data-pattern-key={k}>
               {#each offered[k] as v}
                 <button type="button" aria-pressed={pattern[k] === v} disabled={!pattern.name}
-                  title={aboutOf(k)} onclick={() => { pattern[k] = v; changed(); }}>{v}</button>
+                  title={keyTitle(k)} onclick={() => { pattern[k] = v; changed(); }}>{v.replaceAll("_", " ")}</button>
               {/each}
             </div>
           {:else if pat.range[k]}
-            <label class="row" title={aboutOf(k)} data-pattern-key={k}>
-              <span>{PATTERN_LABELS[k] ?? k}</span>
+            <label class="row" title={keyTitle(k)} data-pattern-key={k}>
+              <span>{patternLabel(k)}</span>
               <input type="range" min={pat.range[k][0]} max={pat.range[k][1]} step="0.05" disabled={!pattern.name} bind:value={pattern[k]} oninput={changed}>
               <output>{pattern[k]}</output>
             </label>
           {/if}
         {/each}
+        {#if curLayout === "perimeter" && on("perimeterwidth")}
+        <label class="row" title="perimeterwidth — The width in mm of a perimeter band">
+          <span>Band width</span>
+          <input type="range" min="4" max="40" step="1" bind:value={band.width} oninput={changed}>
+          <output>{band.width}</output>
+        </label>
+        {/if}
       </details>
       {/if}
       {#if project === "beamer"}
       <details class="growth">
-        <summary>Growth</summary>
-        <div class="choices" role="group" aria-label="Growth">
+        <summary id="growth-h">Growth</summary>
+        <div class="choices" role="group" aria-labelledby="growth-h">
           {#each [["off", "Off"], ["overlays", "Overlays"], ["timed", "Timed"]] as [k, name]}
             <button type="button" aria-pressed={growth.mode === k} onclick={() => { growth.mode = k; changed(); }}>{name}</button>
           {/each}
@@ -526,8 +541,8 @@
       {/if}
       {#if on("backdrop")}
       <details class="backdrop">
-        <summary>Backdrop</summary>
-        <div class="choices" role="group" aria-label="What the page is painted over">
+        <summary id="backdrop-h">Backdrop</summary>
+        <div class="choices" role="group" aria-labelledby="backdrop-h">
           {#each [["light", "Light paper"], ["dark", "Dark page"]] as [b, name]}
             <button type="button" aria-pressed={backdrop === b} onclick={() => { backdrop = b; changed(); }}>{name}</button>
           {/each}
@@ -539,7 +554,8 @@
       {#if on("gilt")}
       <details class="gilt">
         <summary>Gilt</summary>
-        <div class="choices" role="group" aria-label="How gold is painted">
+        <span class="grouplabel" id="gilt-mode-h" title="gilt">Paint</span>
+        <div class="choices" role="group" aria-labelledby="gilt-mode-h">
           {#each meta.catalog.gilt.modes as m}
             <button type="button" aria-pressed={gilt === m} onclick={() => { gilt = m; changed(); }}>{m}</button>
           {/each}
@@ -547,7 +563,8 @@
         <p class="hint">Raster computes the gold per pixel; vector builds it in relief from flat strips.
           The looks below apply to raster gold.</p>
         {#if on("giltenv")}
-        <div class="choices" role="group" aria-label="Gilt look">
+        <span class="grouplabel" id="gilt-look-h" title="giltenv">Look</span>
+        <div class="choices" role="group" aria-labelledby="gilt-look-h">
           {#each meta.catalog.gilt.looks as lk}
             <button type="button" title={lk.about} aria-pressed={giltenv === lk.name}
               disabled={gilt !== "raster"} onclick={() => setEnv(lk.name)}>{lk.label}</button>
@@ -652,6 +669,7 @@
   .sheet.dark img { filter: invert(1); mix-blend-mode: screen; }
   .sheet.dark .letters { mix-blend-mode: screen; filter: invert(1) hue-rotate(180deg); }
   .choices { display: flex; flex-wrap: wrap; gap: .35rem; margin: .45rem 0; }
+  .grouplabel { display: block; margin-top: .8rem; color: var(--muted); }
   .choices button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   select { grid-column: 2; width: 100%; padding: .3rem .4rem; border: 1px solid var(--control); background: transparent; font: inherit; }
   .chip { width: 1.4rem; height: 1.4rem; justify-self: end; border: 1px solid var(--rule); }
