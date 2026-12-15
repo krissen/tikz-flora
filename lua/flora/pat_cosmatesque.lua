@@ -21,12 +21,24 @@
 -- cell's place, which differs for every neighbour -- and varied turns
 -- each depth-1 cell's palette by its number, so neighbours always
 -- differ. Deeper cells already show all three colours and are
--- unchanged either way.
+-- unchanged either way. A band of whole rows is laid strip by strip,
+-- each turned, so the colouring turns with it; PHASE (by strip side,
+-- pattern.lua opts.strip_side) shifts each side's dealing so the
+-- neighbours across a mitre differ too, measured on the band pages.
 
 local K = require("flora.pat_kit")
 local Hero = require("flora.pattern_hero")
 local pi, cos, sin = math.pi, math.cos, math.sin
 local SCALE, WIDTH = 26, 1.6
+-- Per-side colour phase for a band of whole rows (sides in
+-- pattern.lua's order: foot, right, top, left): each side turned a
+-- quarter turn from the last takes a step of -1 in the dealing, so
+-- neighbours across three of the four mitres differ too. The fourth
+-- cannot: four steps of -1 around the band sum to -4, not 0 (mod 3),
+-- so one mitre keeps a few same-colour neighbours whatever phases
+-- are chosen (measured on a 640x360 band: 6 pairs there, none at the
+-- other three; the test counts them).
+local PHASE = { 0, 2, 1, 0 }
 
 local function hexring(c, ink)
   if c._rings and c._ink == ink and c._shift == (c.shift or 0) then return c._rings end
@@ -73,6 +85,7 @@ return {
     local dx, dy = env.size, 1.5 * Rc
     local joint = (env.opts and env.opts.joint) or "gap"
     local colouring = env.opts and env.opts.cellcolour == "varied"
+    local phase = (env.opts and env.opts.strip_side and PHASE[env.opts.strip_side]) or 0
     -- The frame line's reach (joint=frame): the stroke is centred on
     -- the edge at max(1.2, 0.13R) wide (paint below), reaching half of
     -- that past the outline, where the judge allows a cell half the
@@ -95,7 +108,7 @@ return {
         end
         out[#out + 1] = { x = x, y = y, R = small, joint = joint,
           pad = joint == "frame" and math.max(0, math.max(1.2, small * 0.13) / 2 - bw / 2) or nil,
-          shift = colouring and (q + 2 * r) % 3 or 0,
+          shift = colouring and (q + 2 * r + phase) % 3 or 0,
           verts = verts, tile = verts, paint = paint, construct = construct }
       end
     end

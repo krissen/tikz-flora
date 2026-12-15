@@ -1377,6 +1377,71 @@ do
     H.check(cc_body({}) == cc_body({ pattern_cellcolour = "varied" }), "cellcolour: auto is not varied at depth 1")
     H.check(cc_body({ pattern_cellcolour = "single", pattern_scale = 2 }) == cc_body({ pattern_cellcolour = "varied", pattern_scale = 2 }),
       "cellcolour: single and varied differ on deeper cells")
+    -- Across a perimeter band's mitres the neighbours differ too, as
+    -- far as constant per-side phases allow: measured on the painted
+    -- cells of a 640x360 band (the kept copies carry their strip
+    -- side; a cell across its strip's mitre diagonal was clipped
+    -- away by its strip and is no neighbour), no same-colour pair
+    -- crosses three of the mitres, and the fourth keeps at most 6 —
+    -- four steps of -1 around the band cannot sum to 0 (mod 3), so
+    -- one mitre always keeps some (pat_cosmatesque.lua's PHASE).
+    do
+      local mpt = page({ width = 640, height = 360, layout = "perimeter", perimeter_width = 12,
+        text = { x0 = 170, y0 = 90, x1 = 470, y1 = 270 }, pattern = { cosmatesque = 1 }, pattern_edge = "rows" })
+      local bw = mpt.pattern.band.w
+      local function painted(c)
+        local x, y = c.x, c.y
+        if c.side == 1 then
+          if x < bw and y < bw and y > x then return false end
+          if x > 640 - bw and y < bw and x + y > 640 then return false end
+        elseif c.side == 2 then
+          if x > 640 - bw and y < bw and x + y < 640 then return false end
+          if x > 640 - bw and y > 360 - bw and y - x > -280 then return false end
+        elseif c.side == 3 then
+          if x > 640 - bw and y > 360 - bw and y - x < -280 then return false end
+          if x < bw and y > 360 - bw and x + y < 360 then return false end
+        elseif c.side == 4 then
+          if x < bw and y > 360 - bw and x + y > 360 then return false end
+          if x < bw and y < bw and y < x then return false end
+        end
+        return true
+      end
+      local cells = {}
+      for _, k in ipairs(mpt.pattern.kept) do
+        if k.cell.verts and k.cell.R and painted(k.cell) then cells[#cells + 1] = k.cell end
+      end
+      local v0 = cells[1].verts
+      local s0 = math.sqrt((v0[2][1] - v0[1][1]) ^ 2 + (v0[2][2] - v0[1][2]) ^ 2)
+      local mitres = {
+        { f = function(x, y) return y - x end, inside = function(x, y) return x <= bw and y <= bw end },
+        { f = function(x, y) return (360 - y) - x end, inside = function(x, y) return x <= bw and y >= 360 - bw end },
+        { f = function(x, y) return y - (640 - x) end, inside = function(x, y) return x >= 640 - bw and y <= bw end },
+        { f = function(x, y) return (360 - y) - (640 - x) end, inside = function(x, y) return x >= 640 - bw and y >= 360 - bw end },
+      }
+      local same_mitre, same_within, neigh = 0, 0, 0
+      for i = 1, #cells do
+        for j = i + 1, #cells do
+          local a, b = cells[i], cells[j]
+          if math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) < 2.0 * s0 then
+            neigh = neigh + 1
+            if a.shift == b.shift then
+              local across = false
+              for _, m in ipairs(mitres) do
+                local fa, fb = m.f(a.x, a.y), m.f(b.x, b.y)
+                if fa * fb < 0 then
+                  local t = fa / (fa - fb)
+                  if m.inside(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) then across = true end
+                end
+              end
+              if across then same_mitre = same_mitre + 1 else same_within = same_within + 1 end
+            end
+          end
+        end
+      end
+      H.check(neigh > 100, "cosmatesque mitres: only " .. neigh .. " neighbour pairs on the band page")
+      H.check(same_within == 0, "cosmatesque mitres: " .. same_within .. " same-colour neighbours within a side")
+      H.check(same_mitre <= 6, "cosmatesque mitres: " .. same_mitre .. " same-colour neighbours across the mitres (more than the one unavoidable corner's share)")
+    end
     -- The frame line's reach is in the cell's pad: measured on the
     -- stroke the paint actually draws, at three bandwidths.
     for _, bwk in ipairs({ 0.25, 1, 4 }) do

@@ -1588,7 +1588,7 @@ function M.paint_rows(spec, pt, p, band)
       local verts = {}
       for j, v in ipairs(c.verts) do local x, y = side.map(v[1], v[2]); verts[j] = { x, y } end
       local x, y = side.map(c.x, c.y)
-      kept[#kept + 1] = { cell = { x = x, y = y, verts = verts, R = c.R, shift = c.shift, joint = c.joint }, a = k.a }
+      kept[#kept + 1] = { cell = { x = x, y = y, verts = verts, R = c.R, shift = c.shift, joint = c.joint, side = i }, a = k.a }
     end
   end
   if texio and texio.write_nl then
@@ -1710,6 +1710,9 @@ function M.paint(spec, pt)
   -- painted band's width (truchet's hairpins: their reach is set
   -- against it).
   if opts.bandwidth == nil then opts.bandwidth = key(spec, "bandwidth") end
+  -- Which side of a perimeter band of whole rows this drawing is, for
+  -- a pattern that colours by its place in the band's lattice.
+  if opts.strip_side == nil and spec.perimeter_strip then opts.strip_side = spec.perimeter_strip.side end
   local panels = key(spec, "panels")
   if panels == "auto" then panels = p.panels or "off" end
   if opts.symmetric == nil then opts.symmetric = panels == "on" end
