@@ -68,7 +68,8 @@ end
 
 -- Truchet under ends=closed (pat_truchet.lua's reweave): every band end
 -- inside the field is shared by exactly two arcs (its own and the arc or
--- hairpin it turns into), and no arc crosses another. On kept cells and
+-- hairpin it turns into), and no arc crosses, coincides with or touches
+-- another except at the ends where bands join. On kept cells and
 -- an inset box as M.count's:
 --
 --   M.truchet(kept, box, deep) -> open, crossings
@@ -84,8 +85,8 @@ local function polyline(path)
       cur = { c[2], c[3] }; pts[#pts + 1] = cur
     elseif c[1] == "c" and cur then
       local p0, p1, p2, p3 = cur, { c[2], c[3] }, { c[4], c[5] }, { c[6], c[7] }
-      for i = 1, 6 do
-        local t, u = i / 6, 1 - i / 6
+      for i = 1, 12 do
+        local t, u = i / 12, 1 - i / 12
         pts[#pts + 1] = { u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1],
           u * u * u * p0[2] + 3 * u * u * t * p1[2] + 3 * u * t * t * p2[2] + t * t * t * p3[2] }
       end
@@ -117,18 +118,23 @@ function M.truchet(kept, box, deep)
     if inbox and n ~= 2 then open = open + 1 end
   end
   -- Each piece as a polyline (its cubics sampled), then every pair of
-  -- segments the buckets bring together: a proper crossing, or an end
-  -- landing on another segment's middle, counts; meeting at a shared
-  -- end does not.
+  -- segments the buckets bring together: a proper crossing, segments
+  -- lying on each other (coincident, in whole or in part), or any
+  -- touching at all counts — except the one meeting two bands have:
+  -- at a point that is an end of both pieces, where they join. A
+  -- meeting at a sampled point in either piece's middle (a tangency
+  -- at a hairpin's apex, say) is a crossing here, as is an end landing
+  -- on another segment.
   if deep == false then return open, 0 end
-  local segs, buckets = {}, {}
+  local segs, buckets, piece_ends = {}, {}, {}
   local BS = 24
-  for _, p in ipairs(pieces) do
+  for pi_, p in ipairs(pieces) do
     local pts = polyline(p)
+    piece_ends[pi_] = { pts[1], pts[#pts] }
     for i = 1, #pts - 1 do
       local a, b = pts[i], pts[i + 1]
       local id = #segs + 1
-      segs[id] = { a, b }
+      segs[id] = { a, b, pi_ }
       for ix = math.floor(math.min(a[1], b[1]) / BS), math.floor(math.max(a[1], b[1]) / BS) do
         for iy = math.floor(math.min(a[2], b[2]) / BS), math.floor(math.max(a[2], b[2]) / BS) do
           local bk = ix .. "," .. iy
@@ -139,22 +145,41 @@ function M.truchet(kept, box, deep)
     end
   end
   local function near(p, q) return math.abs(p[1] - q[1]) < 1e-6 and math.abs(p[2] - q[2]) < 1e-6 end
+  local function at_end(p, piece)
+    local e = piece_ends[piece]
+    return e and (near(p, e[1]) or near(p, e[2]))
+  end
   local function cross(o, a, b) return (a[1] - o[1]) * (b[2] - o[2]) - (a[2] - o[2]) * (b[1] - o[1]) end
+  local EPS = 1e-7
+  local function on(p, q, r)
+    return math.abs(cross(p, q, r)) < EPS and r[1] >= math.min(p[1], q[1]) - 1e-6
+      and r[1] <= math.max(p[1], q[1]) + 1e-6 and r[2] >= math.min(p[2], q[2]) - 1e-6
+      and r[2] <= math.max(p[2], q[2]) + 1e-6
+  end
   local function hits(s1, s2)
+    if s1[3] == s2[3] then return false end
     local a, b, c, d = s1[1], s1[2], s2[1], s2[2]
-    if (near(a, c) and near(b, d)) or (near(a, d) and near(b, c)) then return false end
+    -- Coincident segments: collinear, with a positive length in common
+    -- (identical segments are the whole of it). A collinear meeting at
+    -- a point only is judged by the touches below.
+    if math.abs(cross(a, b, c)) < EPS and math.abs(cross(a, b, d)) < EPS then
+      local ax = math.abs(b[1] - a[1]) >= math.abs(b[2] - a[2]) and 1 or 2
+      local lo = math.max(math.min(a[ax], b[ax]), math.min(c[ax], d[ax]))
+      local hi = math.min(math.max(a[ax], b[ax]), math.max(c[ax], d[ax]))
+      if hi - lo > 1e-6 then return true end
+    end
     local d1, d2, d3, d4 = cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d)
-    if ((d1 > 0 and d2 < 0) or (d1 < 0 and d2 > 0)) and ((d3 > 0 and d4 < 0) or (d3 < 0 and d4 > 0)) then
+    if ((d1 > EPS and d2 < -EPS) or (d1 < -EPS and d2 > EPS)) and ((d3 > EPS and d4 < -EPS) or (d3 < -EPS and d4 > EPS)) then
       return true
     end
-    -- An end on the other segment's middle (or an overlap along it).
-    local function on(p, q, r) return math.abs(cross(p, q, r)) < 1e-9 and r[1] >= math.min(p[1], q[1]) - 1e-9
-      and r[1] <= math.max(p[1], q[1]) + 1e-9 and r[2] >= math.min(p[2], q[2]) - 1e-9
-      and r[2] <= math.max(p[2], q[2]) + 1e-9 end
-    if on(c, d, a) and not (near(a, c) or near(a, d)) then return true end
-    if on(c, d, b) and not (near(b, c) or near(b, d)) then return true end
-    if on(a, b, c) and not (near(c, a) or near(c, b)) then return true end
-    if on(a, b, d) and not (near(d, a) or near(d, b)) then return true end
+    -- A touch: an end of one segment on the other, endpoints included.
+    -- Not a hit only where the point ends both pieces: two bands
+    -- joining there.
+    local function touch(p, q, r)
+      return on(q, r, p) and not (at_end(p, s1[3]) and at_end(p, s2[3]))
+    end
+    if touch(a, c, d) or touch(b, c, d) then return true end
+    if touch(c, a, b) or touch(d, a, b) then return true end
     return false
   end
   local crossings, seen = 0, {}
