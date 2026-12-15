@@ -66,6 +66,11 @@ local MOCKS = {
     { phyllotaxis_n = 840, phyllotaxis_curve = true, phyllotaxis_today_colour = true } },
   { "t-07__840todayno", "hero=phyllotaxis", 200,
     { phyllotaxis_n = 840, phyllotaxis_curve = true, phyllotaxis_today_colour = true, phyllotaxis_outline = false } },
+  -- The 4.6.12 stars at the mock's contact angle (44°, the default) and
+  -- at two larger ones (pattern_opts.stars4612_angle).
+  { "t-04", "stars_4_6_12", 190 },
+  { "t-04__60", "stars_4_6_12", 190, { stars4612_angle = 60 } },
+  { "t-04__75", "stars_4_6_12", 190, { stars4612_angle = 75 } },
   -- Truchet against a text block on a 16:9 page, and in a 12 mm perimeter
   -- band (edge=cell in both): today (cut), closed at the edge (reweave)
   -- and whole bands falling away (units).
