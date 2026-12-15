@@ -224,16 +224,16 @@ def test_profile(d):
     check(p.returncode == 2 and not os.path.exists(os.path.join(d, "ran")), f"--out that cannot be written: rc {p.returncode}")
 
 
-def measure(d, tool, *args, tsv=False):
+def measure(d, tool, *args, tsv=False, cwd=None):
     """tools/<tool>.lua with --out (and --tsv) into files of d that hold a
     report already: (status, --out's text, --tsv's text or None, stdout and
-    stderr). It runs in the tree its lua/ needs: the repository for
-    test_cost and touches_measure, d for profile."""
+    stderr). It runs in cwd, by default the tree its lua/ needs: the
+    repository for test_cost and touches_measure, d for profile."""
     out, table = os.path.join(d, "out.txt"), os.path.join(d, "out.tsv")
     write(out, "older report\n")
     if os.path.exists(table):
         os.remove(table)
-    cwd = ROOT if tool in ("test_cost", "touches_measure") else d
+    cwd = cwd or (ROOT if tool in ("test_cost", "touches_measure") else d)
     mode, rest = (args[0], args[1:]) if tool == "touches_measure" else (None, args)
     p = toolproc.run(["texlua", os.path.join(TOOLS, tool + ".lua"), *([mode] if mode else []), "--out", out,
                       *(["--tsv", table] if tsv else []), *rest],
@@ -285,6 +285,23 @@ def test_measure_tools(d):
         rows = kept.splitlines()
         widths = {len(r.split("\t")) for r in rows}
         check(rc == 0 and len(rows) > 1 and len(widths) == 1, f"touches_measure {' '.join(args)}: rc {rc}, {len(rows)} lines of {sorted(widths)} fields")
+
+    # A builder called inside another: the outer page is in the totals once,
+    # though both builders count it, and the inner builder counts when it is
+    # called alone.
+    for path, text in {
+        "lua/flora/paint.lua": "local P = {}\nP.__index = P\nfunction P.new() return setmetatable({}, P) end\nfunction P.fill() end\nfunction P.stroke() end\nreturn P\n",
+        "lua/inner_mod.lua": "local M = {}\nfunction M.inner()\n  local x = 0\n  for i = 1, 1000 do x = x + i end\n  return x\nend\nreturn M\n",
+        "lua/outer_mod.lua": 'local M = {}\nlocal Inner = require("inner_mod")\nfunction M.outer() return Inner.inner() end\nreturn M\n',
+        "nested.lua": 'package.path = "./lua/?.lua;" .. package.path\nlocal Outer = require("outer_mod")\nlocal Inner = require("inner_mod")\nOuter.outer()\nOuter.outer()\nInner.inner()\n',
+    }.items():
+        write(os.path.join(d, path), text)
+    rc, kept, table, _ = measure(d, "test_cost", "--wrap", "outer_mod.outer,inner_mod.inner", "nested.lua", tsv=True, cwd=d)
+    lines = (table or "").splitlines()
+    totals = dict(zip(*[line.split("\t") for line in lines])) if len(lines) == 2 else {}
+    check(rc == 0 and "outer_mod.outer: 2 calls" in kept and "inner_mod.inner: 3 calls" in kept,
+          f"nested builders: rc {rc}, {kept[:200]!r}")
+    check(totals.get("pages") == "3", f"nested builders: pages {totals.get('pages')}, not 3 (the outer twice, the inner alone once)")
 
 
 FAKE_TESTS = {

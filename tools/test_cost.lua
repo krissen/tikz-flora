@@ -31,6 +31,11 @@
 -- cell proving what another proves. The suites that use tests/split.lua are
 -- also divided by item (a pattern, a mutation, a block): "phases".
 --
+-- A builder called inside another (a page whose painting calls the band's)
+-- keeps a line of its own, nested calls included, so its seconds can hold
+-- another line's; the totals (the TSV row) count each page once, from the
+-- outermost builder call only.
+--
 -- The report names the number of pages built, the distinct argument sets,
 -- the seconds in each class and overlay, the phases and the --top N
 -- functions (default 12) of lua/flora that take most seconds by themselves
@@ -253,12 +258,16 @@ end
 local builders = {}
 local based = false
 local rebaseline
+-- How many builder calls are on the stack: the outermost one is what the
+-- totals count, a nested call only its own builder's line.
+local nesting = 0
 for name in opts.wrap:gmatch("[^,]+") do
   local mod, fn = name:match("^(.+)%.([^.]+)$")
   local ok, M = false, nil
   if mod then ok, M = pcall(require, mod) end
   if not (ok and type(M) == "table" and type(M[fn]) == "function") then usage_error("--wrap: no function " .. name) end
-  local b = { name = name, calls = 0, secs = 0, seen = {}, distinct = 0, repeat_secs = 0, repeat_calls = 0, bodies = {}, equal_secs = 0, equal_calls = 0, mut_calls = 0, mut_secs = 0 }
+  local b = { name = name, calls = 0, secs = 0, seen = {}, distinct = 0, repeat_secs = 0, repeat_calls = 0, bodies = {}, equal_secs = 0, equal_calls = 0, mut_calls = 0, mut_secs = 0,
+    outer_calls = 0, distinct_outer = 0, rep_outer_n = 0, rep_outer_s = 0, eq_outer_n = 0, eq_outer_s = 0, mut_outer = 0 }
   builders[#builders + 1] = b
   local orig, depth = M[fn], 0
   -- The wrapper is installed before the snapshot of the module is taken
@@ -270,7 +279,11 @@ for name in opts.wrap:gmatch("[^,]+") do
       rebaseline()
     end
     depth = depth + 1
-    mutated = mutated_now()
+    nesting = nesting + 1
+    local outermost = nesting == 1
+    -- Only the outermost call refreshes the mutation flag: a nested builder
+    -- must not change it for the call it runs in.
+    if outermost then mutated = mutated_now() end
     local was_mutated = mutated
     local buf = {}
     in_tool = in_tool + 1
@@ -281,16 +294,21 @@ for name in opts.wrap:gmatch("[^,]+") do
     local r = table.pack(pcall(orig, ...))
     local dt = clock() - t0
     depth = depth - 1
+    nesting = nesting - 1
     b.calls = b.calls + 1
     b.secs = b.secs + dt
+    if outermost then b.outer_calls = b.outer_calls + 1 end
     if was_mutated then
       b.mut_calls, b.mut_secs = b.mut_calls + 1, b.mut_secs + dt
+      if outermost then b.mut_outer = b.mut_outer + 1 end
     else
       if b.seen[key] then
         b.repeat_calls, b.repeat_secs = b.repeat_calls + 1, b.repeat_secs + dt
+        if outermost then b.rep_outer_n, b.rep_outer_s = b.rep_outer_n + 1, b.rep_outer_s + dt end
       else
         b.seen[key] = true
         b.distinct = b.distinct + 1
+        if outermost then b.distinct_outer = b.distinct_outer + 1 end
         if name == "flora.compose.page" and r[1] and type(r[2]) == "table" and r[2].body then
           in_tool = in_tool + 1
           local okb, body = pcall(r[2].body, r[2])
@@ -299,6 +317,7 @@ for name in opts.wrap:gmatch("[^,]+") do
             local bk = md5.sumhexa(body)
             if b.bodies[bk] then
               b.equal_calls, b.equal_secs = b.equal_calls + 1, b.equal_secs + dt
+              if outermost then b.eq_outer_n, b.eq_outer_s = b.eq_outer_n + 1, b.eq_outer_s + dt end
             else
               b.bodies[bk] = true
             end
@@ -392,8 +411,8 @@ local function report(ended)
   for _, b in ipairs(builders) do
     w(string.format("%s: %d calls (%.1f s), %d distinct, %d repeated outside mutation (%.1f s), %d equal-body (%.1f s), %d in mutation (%.1f s)\n",
       b.name, b.calls, b.secs, b.distinct, b.repeat_calls, b.repeat_secs, b.equal_calls, b.equal_secs, b.mut_calls, b.mut_secs))
-    pages, distinct = pages + b.calls, distinct + b.distinct
-    rep_s, rep_n, eq_s, eq_n, mut_n = rep_s + b.repeat_secs, rep_n + b.repeat_calls, eq_s + b.equal_secs, eq_n + b.equal_calls, mut_n + b.mut_calls
+    pages, distinct = pages + b.outer_calls, distinct + b.distinct_outer
+    rep_s, rep_n, eq_s, eq_n, mut_n = rep_s + b.rep_outer_s, rep_n + b.rep_outer_n, eq_s + b.eq_outer_s, eq_n + b.eq_outer_n, mut_n + b.mut_outer
   end
   local function rows(title, tbl, n)
     local t = {}
