@@ -7,13 +7,13 @@
 -- --period virtual-machine instructions the CPU seconds since the last
 -- sample (os.clock) are given to the class of the function then running:
 --
---   mutation   a mutation test is running: all of it, whatever the function.
---              Found by the item of tests/split.lua running (a name that
---              begins mutant: or caught:), by an engine module loaded again
---              from changed source, or, in tests/pattern_protect.lua, by
---              an engine function differing from the baseline when a sweep
---              starts. A mutation inside another item (the matrix's
---              blocks) is counted to that item.
+--   mutation   the engine is changed: an item named mutant: or caught: is
+--              open, or a module of the engine was loaded again from
+--              changed source, or one of its functions differs from how it
+--              stood when the tool started. It ends when the change does:
+--              code after the last mutation is not mutation, nor a sweep
+--              after a mutant: item has closed. A mutation inside another
+--              item stays in that item's row, but is still mutation.
 --   paint      the innermost Lua function is in lua/flora/paint.lua, pdfout,
 --              brush or raster: the page's drawing operations.
 --   checks     the innermost Lua function is in tests/: the invariants'
@@ -29,7 +29,10 @@
 -- field set up again; "equal" the seconds of calls that painted the same
 -- body as an earlier call with other arguments (flora.compose.page only), a
 -- cell proving what another proves. The suites that use tests/split.lua are
--- also divided by item (a pattern, a mutation, a block): "phases".
+-- also divided by item (a pattern, a mutation, a block): "phases". An item
+-- is open from the if that selects it to the end of that if; a page painted
+-- outside any item is under "pattern:NAME", from the spec's pattern, and
+-- time under no item at all is "(outside items)".
 --
 -- A builder called inside another (a page whose painting calls the band's)
 -- keeps a line of its own, nested calls included, so its seconds can hold
@@ -133,20 +136,22 @@ for k, v in pairs(paint_mt and paint_mt.__index or {}) do paint_index[k] = v end
 
 -- Whether a module of the engine has been replaced whole (a mutation that
 -- loads the changed source), or, with fields, whether any function or value
--- in it differs from the baseline.
+-- in it differs from the baseline. Paint is compared only outside a page:
+-- a test wraps its methods round each page and restores them after.
+local nesting = 0
 local function engine_changed(fields)
   for _, name in ipairs(WATCHED) do
     local s = snap[name]
     if s then
       if package.loaded[name] ~= s.module then return true end
-      if fields then
+      if fields and name ~= "flora.paint" then
         for k, v in pairs(s.fields) do
           if s.module[k] ~= v then return true end
         end
       end
     end
   end
-  if fields then
+  if fields and nesting == 0 then
     local idx = paint_mt and paint_mt.__index
     if idx then
       for k, v in pairs(paint_index) do
@@ -157,11 +162,145 @@ local function engine_changed(fields)
   return false
 end
 
--- A phase of tests/split.lua that is a mutation, by its item's name.
-local phase = "(before the first item)"
-local sweep_mutated = 0
+-- An item of tests/split.lua is open from the if that selects it to that
+-- if's end; the end is read from the source. The items are a stack, the
+-- innermost first, and one is dropped when its if has ended.
+local items = {}
+local active = nil        -- the innermost open item's name
+local page_pattern = nil  -- "pattern:NAME" while a page's builder runs
+local mutated = false
+
+-- A file's text, read once, and the if blocks in it.
+local texts, blocks = {}, {}
+local function source_of(path)
+  if texts[path] == nil then
+    local f = io.open(path)
+    texts[path] = f and f:read("a") or false
+    if f then f:close() end
+  end
+  return texts[path] or nil
+end
+
+-- Lua's tokens, as far as matching a block's end needs them: names, with
+-- strings and comments skipped whole.
+local function tokens(text)
+  local out, pos, line, n = {}, 1, 1, #text
+  local function count(from, to)
+    local _, breaks = text:sub(from, to):gsub("\n", "")
+    line = line + breaks
+  end
+  while pos <= n do
+    local c = text:sub(pos, pos)
+    if c == "\n" then line = line + 1; pos = pos + 1
+    elseif c:match("%s") then pos = pos + 1
+    elseif text:sub(pos, pos + 1) == "--" then
+      local eq = text:match("^%-%-%[(=*)%[", pos)
+      if eq then
+        local close = "]" .. eq .. "]"
+        local j = text:find(close, pos, true)
+        local stop = j and j + #close - 1 or n
+        count(pos, stop)
+        pos = stop + 1
+      else
+        pos = text:find("\n", pos, true) or n + 1
+      end
+    elseif c == "[" and text:match("^%[=*%[", pos) then
+      local eq = text:match("^%[(=*)%[", pos)
+      local close = "]" .. eq .. "]"
+      local j = text:find(close, pos + #eq + 2, true)
+      local stop = j and j + #close - 1 or n
+      count(pos, stop)
+      out[#out + 1] = { v = "string", line = line }
+      pos = stop + 1
+    elseif c == '"' or c == "'" then
+      local j = pos + 1
+      while j <= n do
+        local ch = text:sub(j, j)
+        if ch == "\\" then j = j + 2 elseif ch == c then break else j = j + 1 end
+      end
+      count(pos, j)
+      out[#out + 1] = { v = "string", line = line }
+      pos = j + 1
+    elseif c:match("[%a_]") then
+      local j = pos
+      while text:sub(j + 1, j + 1):match("[%w_]") do j = j + 1 end
+      out[#out + 1] = { v = text:sub(pos, j), line = line }
+      pos = j + 1
+    else
+      out[#out + 1] = { v = c, line = line }
+      pos = pos + 1
+    end
+  end
+  return out
+end
+
+-- The if blocks of a file: { h0, h1, last }, the header's first and last
+-- lines (an elseif's too) and the line of the end that closes it.
+local function if_blocks(text)
+  local out, stack = {}, {}
+  for _, t in ipairs(tokens(text)) do
+    local v = t.v
+    local top = stack[#stack]
+    if v == "if" then
+      stack[#stack + 1] = { kind = "if", h0 = t.line, h1 = t.line }
+    elseif v == "then" or v == "elseif" then
+      if top and top.kind == "if" then top.h1 = t.line end
+    elseif v == "for" or v == "while" then
+      stack[#stack + 1] = { kind = "loop" }
+    elseif v == "do" then
+      if not (top and top.kind == "loop") then stack[#stack + 1] = { kind = "do" } end
+    elseif v == "function" then
+      stack[#stack + 1] = { kind = "function" }
+    elseif v == "repeat" then
+      stack[#stack + 1] = { kind = "repeat" }
+    elseif v == "until" then
+      if top and top.kind == "repeat" then stack[#stack] = nil end
+    elseif v == "end" then
+      local b = table.remove(stack)
+      if b and b.kind == "if" then out[#out + 1] = { h0 = b.h0, h1 = b.h1, last = t.line } end
+    end
+  end
+  return out
+end
+
+-- The line on which the if that holds `line` ends, or nil.
+local function block_last(src, line)
+  if blocks[src] == nil then
+    local text = source_of(src)
+    blocks[src] = text and if_blocks(text) or false
+  end
+  local best
+  for _, b in ipairs(blocks[src] or {}) do
+    if b.h0 <= line and line <= b.h1 and (not best or b.h0 > best.h0) then best = b end
+  end
+  return best and best.last
+end
+
+local function open_item(name, info)
+  local src = info.source:match("^@(.*)$")
+  local last = src and block_last(src, info.currentline)
+  if last then items[#items + 1] = { name = name, first = info.currentline, last = last, func = info.func } end
+end
+
+-- The pattern a page is painted for, from the spec the builder is given.
+local function pattern_of(...)
+  local spec = ...
+  if type(spec) ~= "table" then return nil end
+  local pat = spec.pattern
+  if type(pat) == "string" then return "pattern:" .. pat end
+  if type(pat) == "table" then
+    local best, weight
+    for k, v in pairs(pat) do
+      local w = type(k) == "string" and (tonumber(v) or 0) or nil
+      if w and (not weight or w > weight) then best, weight = k, w end
+    end
+    if best then return "pattern:" .. best end
+  end
+end
+
 local function mutated_now()
-  return phase:find("^mutant:") ~= nil or phase:find("^caught:") ~= nil or sweep_mutated > 0 or engine_changed(false)
+  if active and (active:find("^mutant:") or active:find("^caught:")) then return true end
+  return engine_changed(true)
 end
 
 local PAINT_FILES = { "/flora/paint.lua", "/flora/pdfout.lua", "/flora/brush.lua", "/flora/raster.lua" }
@@ -175,7 +314,7 @@ end
 
 local secs = { mutation = 0, paint = 0, checks = 0, layout = 0, tool = 0 }
 local phases = {}
-local mutated, in_tool, samples = false, 0, 0
+local in_tool, samples = 0, 0
 local self_f, incl_f = {}, {}
 local last = clock()
 local self_src = getinfo(1, "S").source
@@ -185,7 +324,23 @@ local function hook()
   local dt = now - last
   last = now
   samples = samples + 1
-  if samples % 25 == 0 then mutated = mutated_now() end
+  if samples % 25 == 0 then
+    -- The innermost item whose selecting frame is still in its if; the ones
+    -- whose if has ended are dropped.
+    active = nil
+    while #items > 0 do
+      local it = items[#items]
+      local line
+      for lvl = 2, 80 do
+        local s = getinfo(lvl, "Sfl")
+        if not s then break end
+        if s.func == it.func then line = s.currentline; break end
+      end
+      if line and line >= it.first and line <= it.last then active = it.name; break end
+      items[#items] = nil
+    end
+    mutated = mutated_now()
+  end
   local cls
   local fkey
   local lvl = 2
@@ -202,7 +357,8 @@ local function hook()
     cls = info and class_of(info.source) or "layout"
   end
   secs[cls] = secs[cls] + dt
-  phases[phase] = (phases[phase] or 0) + dt
+  local label = active or page_pattern or "(outside items)"
+  phases[label] = (phases[label] or 0) + dt
   if info and info.source ~= self_src then
     local d = getinfo(lvl - 1, "Sn")
     fkey = string.format("%s:%d %s", d.short_src, d.linedefined, d.name or "?")
@@ -258,9 +414,8 @@ end
 local builders = {}
 local based = false
 local rebaseline
--- How many builder calls are on the stack: the outermost one is what the
--- totals count, a nested call only its own builder's line.
-local nesting = 0
+-- (nesting, above: how many builder calls are on the stack; the outermost
+-- one is what the totals count, a nested call only its own builder's line.)
 for name in opts.wrap:gmatch("[^,]+") do
   local mod, fn = name:match("^(.+)%.([^.]+)$")
   local ok, M = false, nil
@@ -285,6 +440,8 @@ for name in opts.wrap:gmatch("[^,]+") do
     -- must not change it for the call it runs in.
     if outermost then mutated = mutated_now() end
     local was_mutated = mutated
+    local saved_pattern = page_pattern
+    if outermost then page_pattern = pattern_of(...) end
     local buf = {}
     in_tool = in_tool + 1
     for n = 1, select("#", ...) do ser((select(n, ...)), buf, 0) buf[#buf + 1] = ";" end
@@ -295,6 +452,7 @@ for name in opts.wrap:gmatch("[^,]+") do
     local dt = clock() - t0
     depth = depth - 1
     nesting = nesting - 1
+    page_pattern = saved_pattern
     b.calls = b.calls + 1
     b.secs = b.secs + dt
     if outermost then b.outer_calls = b.outer_calls + 1 end
@@ -360,21 +518,10 @@ rebaseline = function(refresh_paint)
 end
 rebaseline(true)
 
--- The items of tests/split.lua: the phase is the last item this part runs.
+-- The items of tests/split.lua: a selected item is open for the rest of its if.
 local real_dofile = dofile
 dofile = function(path, ...)
   local r = real_dofile(path, ...)
-  if path == "tests/pattern_protect.lua" and type(r) == "table" and type(r.sweep) == "function" then
-    local sweep = r.sweep
-    r.sweep = function(...)
-      local m = engine_changed(true)
-      if m then sweep_mutated = sweep_mutated + 1 end
-      local res = table.pack(pcall(sweep, ...))
-      if m then sweep_mutated = sweep_mutated - 1 end
-      if not res[1] then error(res[2], 0) end
-      return table.unpack(res, 2, res.n)
-    end
-  end
   if path == "tests/split.lua" and type(r) == "table" and r.new then
     local new = r.new
     r.new = function(...)
@@ -382,12 +529,12 @@ dofile = function(path, ...)
       local mine, once = S.mine, S.once
       S.mine = function(item)
         local m = mine(item)
-        if m then phase = item end
+        if m then open_item(item, getinfo(2, "Sfl")) end
         return m
       end
       S.once = function(item)
         local m = once(item)
-        if m then phase = item end
+        if m then open_item(item, getinfo(2, "Sfl")) end
         return m
       end
       return S
