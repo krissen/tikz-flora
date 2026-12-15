@@ -32,10 +32,14 @@
 -- also divided by item (a pattern, a mutation, a block): "phases".
 --
 -- The report names the number of pages built, the distinct argument sets,
--- the seconds in each class and overlay, the phases and the three
--- functions of lua/flora that take most seconds by themselves and
--- including their callees. With --tsv FILE a line of the totals is
--- appended to FILE (the columns are named on its first line).
+-- the seconds in each class and overlay, the phases and the --top N
+-- functions (default 12) of lua/flora that take most seconds by themselves
+-- and including their callees; a line of totals (--tsv) takes the three
+-- dearest of each. A phase is the last item of tests/split.lua started and
+-- lasts until the next one starts: code that runs after the file's last
+-- item is counted to it, so after its last mutation it is mutation. With
+-- --tsv FILE the line is appended to FILE (the columns are named on its
+-- first line).
 --
 -- Options:
 --   --period N   instructions between samples (default 10000)
@@ -46,7 +50,8 @@
 --
 -- The test runs as it does under tools/test.sh; it is slower by the hook,
 -- some 30 to 60 per cent. A bad option stops the run before it starts
--- (exit status 2).
+-- (exit status 2), and before --out or --tsv is opened: a file they name
+-- keeps what it held.
 
 package.path = "./lua/?.lua;" .. package.path
 
@@ -88,6 +93,14 @@ local function open_for(kind, path)
   local f, err = io.open(path, kind)
   if not f then usage_error(path .. ": " .. tostring(err)) end
   return f
+end
+-- Every flag is checked before any file is opened: a bad --wrap must not
+-- empty the file --out names.
+for name in opts.wrap:gmatch("[^,]+") do
+  local mod, fn = name:match("^(.+)%.([^.]+)$")
+  local ok, M = false, nil
+  if mod then ok, M = pcall(require, mod) end
+  if not (ok and type(M) == "table" and type(M[fn]) == "function") then usage_error("--wrap: no function " .. name) end
 end
 local out_file = opts.out and open_for("w", opts.out)
 local tsv_file = opts.tsv and open_for("a", opts.tsv)

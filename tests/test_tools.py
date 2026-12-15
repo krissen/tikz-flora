@@ -219,6 +219,20 @@ def test_profile(d):
     p = toolproc.run(["texlua", PROFILE, "--out", os.path.join(d, "no", "such", "dir", "r.txt"), "marker.lua"], cwd=d, capture_output=True, text=True, check=False)
     check(p.returncode == 2 and not os.path.exists(os.path.join(d, "ran")), f"--out that cannot be written: rc {p.returncode}")
 
+    # Every flag is checked before --out is opened: a file it names keeps
+    # what it held after a bad call.
+    keep = os.path.join(d, "keep.txt")
+    for args, what in ((["--time", "burn.nothing", "marker.lua"], "a function that does not exist"),
+                       (["--period", "0", "marker.lua"], "--period 0"),
+                       (["--top", "x", "marker.lua"], "--top x"),
+                       (["--bogus", "marker.lua"], "an option that does not exist"),
+                       (["nosuch.lua"], "a script that does not exist")):
+        write(keep, "older report\n")
+        p = toolproc.run(["texlua", PROFILE, "--out", keep, *args], cwd=d, capture_output=True, text=True, check=False)
+        with open(keep) as f:
+            kept = f.read()
+        check(p.returncode == 2 and kept == "older report\n", f"--out with {what}: rc {p.returncode}, the file holds {kept!r}")
+
 
 FAKE_TESTS = {
     "ok": 'print("ok: ok")\n',

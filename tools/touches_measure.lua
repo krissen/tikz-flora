@@ -21,7 +21,7 @@
 --          (hidden). A pattern whose key hides places paints something
 --          nobody sees.
 --
--- Options (comma-separated lists):
+-- Options, by the mode that takes them (comma-separated lists):
 --   --patterns   pattern names (default: stars_8_4,kikko for timing, the
 --                catalog for visible)
 --   --pages      slide, a4 (default: both)
@@ -32,8 +32,11 @@
 --   --seeds      for visible, how many seeds, from 1 (default 6)
 --   --out FILE   write the table there (default: standard output)
 --
--- The table's first line names its columns. Bad options stop the run before
--- it starts (exit status 2).
+-- The table's first line names its columns. A row whose measurement failed
+-- keeps them: the count columns are empty and the last holds ERROR and the
+-- message, on one line. Bad options, and a flag or a key value the mode does
+-- not take, stop the run before it starts (exit status 2) and before --out
+-- is opened, so a file it names keeps what it held.
 
 package.path = "./lua/?.lua;" .. package.path
 
@@ -47,10 +50,15 @@ local mode = arg[1]
 if mode ~= "timing" and mode ~= "visible" then usage_error("the mode is timing or visible") end
 
 local opts = {}
+local TAKES = {
+  timing = { patterns = true, pages = true, scales = true, keys = true, out = true },
+  visible = { patterns = true, seeds = true, out = true },
+}
 local i = 2
 while arg[i] do
   local name = arg[i]:match("^%-%-(%a+)$")
-  if not name or not ({ patterns = 1, pages = 1, scales = 1, keys = 1, seeds = 1, out = 1 })[name] then usage_error("unknown option " .. arg[i]) end
+  if not name or not (TAKES.timing[name] or TAKES.visible[name]) then usage_error("unknown option " .. arg[i]) end
+  if not TAKES[mode][name] then usage_error("--" .. name .. " is not for " .. mode) end
   if not arg[i + 1] then usage_error(arg[i] .. " needs a value") end
   opts[name] = arg[i + 1]
   i = i + 2
@@ -80,6 +88,42 @@ local function patterns(default)
   return names
 end
 
+-- The arguments of each mode are read and checked before --out is opened,
+-- so that a bad one leaves a file --out names as it was.
+local timing_names, timing_pages, timing_scales, timing_keys
+local visible_names, visible_seeds
+if mode == "timing" then
+  timing_names = patterns({ "stars_8_4", "kikko" })
+  timing_pages = list(opts.pages or "slide,a4")
+  for _, p in ipairs(timing_pages) do
+    if not PAGES[p] then usage_error("no page " .. p .. " (slide, a4)") end
+  end
+  timing_scales = {}
+  for _, s in ipairs(list(opts.scales or "1,0.5,0.25")) do
+    timing_scales[#timing_scales + 1] = tonumber(s) or usage_error("--scales: " .. s .. " is no number")
+  end
+  timing_keys = {}
+  for _, k in ipairs(list(opts.keys or "off,glint=on,glint=core,glint=cells,glint=knobs,deviant=on,stray=on")) do
+    if k == "off" then
+      timing_keys[#timing_keys + 1] = { label = k }
+    else
+      local key, value = k:match("^(%a+)=(.+)$")
+      if not key or not Settings.SPEC[key] then usage_error("--keys: " .. k .. " is not off or KEY=VALUE") end
+      local ok, err = pcall(Settings.parse, k)
+      if not ok then usage_error("--keys: " .. tostring(err)) end
+      timing_keys[#timing_keys + 1] = { label = k, key = key, value = value }
+    end
+  end
+else
+  visible_names = patterns((function()
+    local all = {}
+    for _, p in ipairs(Patterns.list) do all[#all + 1] = p.name end
+    return all
+  end)())
+  visible_seeds = tonumber(opts.seeds or 6)
+  if not visible_seeds or visible_seeds < 1 or visible_seeds % 1 ~= 0 then usage_error("--seeds: a whole number of at least 1") end
+end
+
 local out = io.stdout
 if opts.out then
   local f, err = io.open(opts.out, "w")
@@ -89,25 +133,7 @@ end
 local function timing()
   local Compose = require("flora.compose")
   local Paint = require("flora.paint")
-  local names = patterns({ "stars_8_4", "kikko" })
-  local pages = list(opts.pages or "slide,a4")
-  for _, p in ipairs(pages) do
-    if not PAGES[p] then usage_error("no page " .. p .. " (slide, a4)") end
-  end
-  local scales = {}
-  for _, s in ipairs(list(opts.scales or "1,0.5,0.25")) do
-    scales[#scales + 1] = tonumber(s) or usage_error("--scales: " .. s .. " is no number")
-  end
-  local keys = {}
-  for _, k in ipairs(list(opts.keys or "off,glint=on,glint=core,glint=cells,glint=knobs,deviant=on,stray=on")) do
-    if k == "off" then
-      keys[#keys + 1] = { label = k }
-    else
-      local key, value = k:match("^(%a+)=(.+)$")
-      if not key or not Settings.SPEC[key] then usage_error("--keys: " .. k .. " is not off or KEY=VALUE") end
-      keys[#keys + 1] = { label = k, key = key, value = value }
-    end
-  end
+  local names, pages, scales, keys = timing_names, timing_pages, timing_scales, timing_keys
   local head = { "pattern", "page", "scale", "cells" }
   for _, k in ipairs(keys) do head[#head + 1] = k.label end
   out:write(table.concat(head, "\t"), "\n")
@@ -137,13 +163,7 @@ end
 
 local function visible()
   local S = dofile("tests/pattern_touches_suite.lua")
-  local names = patterns((function()
-    local all = {}
-    for _, p in ipairs(Patterns.list) do all[#all + 1] = p.name end
-    return all
-  end)())
-  local seeds = tonumber(opts.seeds or 6)
-  if not seeds or seeds < 1 or seeds % 1 ~= 0 then usage_error("--seeds: a whole number of at least 1") end
+  local names, seeds = visible_names, visible_seeds
   out:write("pattern\toption\tkey\treported\tvisible\thidden\n")
   local t0 = os.clock()
   for _, name in ipairs(names) do
@@ -154,10 +174,10 @@ local function visible()
           local err
           for seed = 1, seeds do
             local ok, n, s = pcall(S.M.visible_of, name, opt[2], "light", kv[1], kv[2], seed)
-            if ok then reported, shown = reported + n, shown + s else err = tostring(n):sub(1, 80) end
+            if ok then reported, shown = reported + n, shown + s else err = tostring(n):gsub("%s+", " "):sub(1, 80) end
           end
           if err then
-            out:write(string.format("%s\t%s\t%s=%s\tERROR\t%s\t\n", name, opt[1], kv[1], kv[2], err))
+            out:write(string.format("%s\t%s\t%s=%s\t\t\tERROR: %s\n", name, opt[1], kv[1], kv[2], err))
           else
             out:write(string.format("%s\t%s\t%s=%s\t%d\t%d\t%d\n", name, opt[1], kv[1], kv[2], reported, shown, reported - shown))
           end
