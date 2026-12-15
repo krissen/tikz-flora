@@ -71,6 +71,13 @@ profile *args:
 touches-measure *args:
     texlua tools/touches_measure.lua "$@"
 
+# E.g. `just settings-effect --keys ground,panels`, or with no options the
+# whole sweep (tools/settings_effect.lua, docs/testing.md): for every setting
+# of the catalog, which contexts (patterns, layouts, hero, dark page, flora)
+# its values change at all.
+settings-effect *args:
+    texlua tools/settings_effect.lua "$@"
+
 # Lint the Lua (lua-language-server, .luarc.json), the Python (ruff and
 # pyright) and tools/*.sh (shellcheck). .lint-exempt lists the files not yet
 # clean. Each tool must be installed; the run names a missing one, says how
