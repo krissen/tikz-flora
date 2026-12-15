@@ -1,6 +1,6 @@
 // The \florasetup line for a mixer state: only what differs from the
 // defaults, so it reads like something a person would write.
-export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gilt, giltenv, giltlook = {}, backdrop, pattern = {} }, meta) {
+export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original" }, meta) {
   const parts = [`layout=${layout}`, `seed=${seed}`];
   const defaults = Object.fromEntries(meta.kinds.map(([k, , , d]) => [k, d]));
   const changed = Object.entries(mix).filter(([k, v]) => k !== "density" && v !== defaults[k]);
@@ -9,7 +9,7 @@ export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gi
   const ornDefaults = Object.fromEntries((meta.ornaments ?? []).flatMap((s) => s.kinds.map(([k, , d]) => [k, d])));
   const orn = Object.entries(ornaments).filter(([k, v]) => v !== ornDefaults[k]);
   if (orn.length) parts.push(`ornaments={${orn.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
-  parts.push(...colourParts(palette, meta));
+  parts.push(...colourParts(palette, meta, way, pattern.roles ?? {}));
   if (spin && Object.values(palette).includes("random")) parts.push(`spin=${spin}`);
   const g = meta.catalog?.gilt;
   if (g && gilt && gilt !== g.default) parts.push(`gilt=${gilt}`);
@@ -23,22 +23,24 @@ export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gi
   return `\\florasetup{${parts.join(", ")}}`;
 }
 
-// The colour parts of the \florasetup line for a mixer palette: the
-// colourway it is closest to, when naming one saves writing parts out, and
-// the parts that differ from it. The worker's preview parses these same
-// parts (settings.lua's pattern_preview), so a colourway's pattern roles
-// reach the preview as they reach the downloaded document.
-export function colourParts(palette, meta) {
+// The colour parts of the \florasetup line for a mixer palette and its
+// pattern roles: the colourway chosen, by name (it is state, not guessed from
+// the inks, and it stays when an ink or role is changed), then only the
+// palette parts and roles that differ from it. original names no colourway,
+// only what differs from the package's own. The worker's preview parses
+// these same parts (settings.lua's pattern_preview), so a colourway's pattern
+// roles reach the preview as they reach the downloaded document.
+export function colourParts(palette, meta, way = "original", roles = {}) {
   const partDefaults = Object.fromEntries(meta.parts);
-  const differ = (base) => Object.entries(palette).filter(([k, v]) => v !== base[k]);
-  let way = null, pal = differ(partDefaults);
-  for (const [name, inks] of Object.entries(meta.colourways ?? {})) {
-    const d = differ({ ...partDefaults, ...inks });
-    if (d.length + 1 < pal.length + (way ? 1 : 0)) [way, pal] = [name, d];
-  }
+  const named = way && way !== "original" ? way : null;
+  const wayInks = { ...partDefaults, ...(named ? meta.colourways[named] : {}) };
+  const pal = Object.entries(palette).filter(([k, v]) => v !== wayInks[k]);
   const parts = [];
-  if (way) parts.push(`colourway=${way}`);
+  if (named) parts.push(`colourway=${named}`);
   if (pal.length) parts.push(`palette={${pal.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
+  const wayRoles = meta.catalog?.colourways?.find((c) => c.name === (named ?? "original"))?.pattern ?? {};
+  const rl = Object.entries(roles).filter(([k, v]) => v !== wayRoles[k]);
+  if (rl.length) parts.push(`patternpalette={${rl.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
   return parts;
 }
 
@@ -88,7 +90,12 @@ export function finishesFor(name, choices, meta) {
 
 export function patternFromQuery(query, meta) {
   const s = patternDefaults(meta);
-  const state = { name: query.get("pattern") ?? "", ...s.defaults };
+  const state = { name: query.get("pattern") ?? "", ...s.defaults, roles: {} };
+  // The pattern roles, as the line writes them: ?patternpalette=band=gold,core=paper
+  for (const kv of (query.get("patternpalette") ?? "").split(",")) {
+    const [k, v] = kv.split("=").map((x) => x.trim());
+    if (k && v) state.roles[k] = v;
+  }
   for (const k of s.keys) {
     const v = query.get(k);
     if (v === null) continue;

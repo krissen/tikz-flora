@@ -34,7 +34,9 @@
   // scale: no name is flora, else a pattern or group name (?pattern=asanoha
   // opens on one; ?edge=, ?hero=, ?outer= and ?scale= on their values). The
   // keys besides the name are the catalog's pattern_keys, set once it loads.
-  let pattern = $state({ name: query.get("pattern") ?? "" });
+  let pattern = $state({ name: query.get("pattern") ?? "", roles: {} });
+  // The colourway chosen, as state: the inks are not guessed back into one.
+  let way = $state("original");
   // The title lettering of the four title-page layouts (\floraletters).
   let letters = $state({ style: "engraved", arch: 20, ink: "black" });
   let status = $state("Loading the generator…");
@@ -89,16 +91,8 @@
   let variant = $derived(pages.length ? (lettered ? `${pages[layout].page}-${letters.style}-${letters.arch}` : `${pages[layout].page}`) : "");
   let letterInk = $derived(meta?.catalog.letters.inks[letters.ink] ?? "#000");
   let lookLine = $derived(Object.entries(giltlook).map(([k, v]) => `${k}=${v}`).join(", "));
-  let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern }, meta) : "");
+  let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern, way }, meta) : "");
   let anyRandom = $derived(Object.values(palette).includes("random"));
-  // The colourway the inks and seed match now, if any (-1 for the
-  // package's own look).
-  let current = $derived.by(() => {
-    if (!meta) return null;
-    const same = (p) => meta.parts.every(([k, d]) => (palette[k] ?? d) === (p[k] ?? d));
-    if (same(Object.fromEntries(meta.parts))) return -1;
-    return COLOURWAYS.findIndex((c) => c.seed === seed && same(meta.colourways[c.key]));
-  });
 
   onMount(start);
 
@@ -118,12 +112,13 @@
       // ?way=spring opens on that colourway, as its "Use these inks" link
       // asks, and ?layout=wreath on that layout's page.
       const params = new URLSearchParams(location.search);
-      const way = COLOURWAYS.findIndex((c) => c.key === params.get("way"));
+      const w = COLOURWAYS.findIndex((c) => c.key === params.get("way"));
       const lay = pages.findIndex((p) => p.layout === params.get("layout"));
       // A colourway regrows after its pause, on whatever layout is set by then.
-      if (way > 0) useColourway(way);
+      if (w > 0) useColourway(w);
+      else way = "original";
       if (lay >= 0) layout = lay;
-      if (way <= 0) grow();
+      if (w <= 0) grow();
     } catch (e) {
       status = `The mixer could not start: ${e.message}`;
     }
@@ -169,10 +164,13 @@
   function useColourway(i) {
     if (!meta) return;
     const defaults = Object.fromEntries(meta.parts);
+    way = i < 0 ? "original" : COLOURWAYS[i].key;
+    // A colourway sets every role again: the roles changed by hand go.
+    pattern.roles = {};
     if (i < 0) {
       palette = defaults;
     } else {
-      palette = { ...defaults, ...meta.colourways[COLOURWAYS[i].key] };
+      palette = { ...defaults, ...meta.colourways[way] };
       seed = COLOURWAYS[i].seed;
       layout = Math.max(0, pages.findIndex((p) => p.layout === "left"));
     }
@@ -269,12 +267,12 @@
       <h2 class="sc">Colourway</h2>
       <div class="ways" role="group" aria-label="Colourways">
         {#each COLOURWAYS as c, i}
-          <button type="button" aria-pressed={current === i} onclick={() => useColourway(i)}>
+          <button type="button" aria-pressed={way === c.key} onclick={() => useColourway(i)}>
             <span class="dots">{#each swatches(c) as ink}<i style:background={swatch(ink)}></i>{/each}</span>
             {c.name}
           </button>
         {/each}
-        <button type="button" aria-pressed={current === -1} onclick={() => useColourway(-1)}>
+        <button type="button" aria-pressed={way === "original"} onclick={() => useColourway(-1)}>
           <span class="dots original"><i></i><i></i><i></i><i></i></span>
           Original blue
         </button>
@@ -349,6 +347,17 @@
           </select>
         </label>
         <p class="hint">Flora grows the page; a pattern fills it instead. A group picks one of its patterns per page.</p>
+        {#if pattern.name}
+          <h4 title="What paints each part of the pattern">Pattern inks</h4>
+          {#each meta.catalog.pattern_roles as role}
+            <div class="row">
+              <span class="cap">{role.label}</span>
+              <InkPicker part={role.key} label={role.label} {meta} bind:value={pattern.roles[role.key]}
+                onchange={() => { if (pattern.roles[role.key] === "look") delete pattern.roles[role.key]; changed(); }} />
+            </div>
+          {/each}
+          <p class="hint">A role left alone takes the colourway's own.</p>
+        {/if}
         {#each pat.keys as k}
           {#if pat.choices[k]}
             {#if k === "hero"}<p class="hint">Corner motif: one large radial motif at a top corner, which the cells give way to.</p>{/if}

@@ -71,34 +71,38 @@ for (const [name, k, v] of [["celtic_knot", "ends", "bleed"], ["asanoha", "finis
 }
 
 // The colour parts the worker parses for its preview (settings.lua's
-// pattern_preview) are the setup line's: a colourway chosen in the mixer
-// (Mixer.svelte's useColourway, the colourway's inks over the defaults),
-// after no other, after any other or after an ink was changed, gives
-// exactly colourway=NAME, and an ink changed after it adds that part only.
-// tests/test_pattern_colourways.lua holds that those parts paint the roles
-// the document paints. The meta is the worker's: every colourway with
-// inks of its own.
+// pattern_preview) are the setup line's: the colourway chosen is state and is
+// named even when an ink or a role is changed, with only the differences
+// after it; original names none, only its roles' differences. A role left
+// alone takes the colourway's own. tests/test_pattern_colourways.lua holds
+// that those parts paint the roles the document paints. The meta is the
+// worker's: every colourway with inks of its own.
 {
   const cmeta = {
     parts: catalog.parts.map((p) => [p.key, p.default]),
     colourways: Object.fromEntries(catalog.colourways.filter((c) => Object.keys(c.inks).length).map((c) => [c.name, c.inks])),
+    catalog,
   };
   const defaults = Object.fromEntries(cmeta.parts);
-  const use = (_before, name) => ({ ...defaults, ...cmeta.colourways[name] });
+  const use = (name) => ({ ...defaults, ...cmeta.colourways[name] });
   const names = Object.keys(cmeta.colourways);
   check(names.length >= 9, `the worker's meta lists ${names.length} colourways`);
   let cells = 0;
   for (const name of names) {
-    const histories = [defaults, { ...defaults, hero: "hoteison" }, ...names.filter((n) => n !== name).map((n) => use(defaults, n))];
-    for (const before of histories) {
+    const other = names.find((n) => n !== name);
+    for (const before of [defaults, { ...defaults, hero: "hoteison" }, use(other)]) {
       cells++;
-      const got = colourParts(use(before, name), cmeta).join(", ");
+      const got = colourParts({ ...before, ...cmeta.colourways[name] }, cmeta, name).join(", ");
       check(got === `colourway=${name}`, `${name} chosen in the mixer gives the colour parts "${got}"`);
     }
-    const edited = colourParts({ ...use(defaults, name), hero: "hoteison" }, cmeta).join(", ");
+    const edited = colourParts({ ...use(name), hero: "hoteison" }, cmeta, name).join(", ");
     check(edited === `colourway=${name}, palette={hero=hoteison}`, `${name} with its hero changed gives "${edited}"`);
+    const roled = colourParts(use(name), cmeta, name, { band: "gold" }).join(", ");
+    check(roled === `colourway=${name}, patternpalette={band=gold}`, `${name} with a role changed gives "${roled}"`);
   }
-  check(colourParts(defaults, cmeta).length === 0, "the package's own look names a colourway");
+  check(colourParts(defaults, cmeta, "original").length === 0, "the package's own look names a colourway");
+  check(colourParts(defaults, cmeta, "original", { band: "gold" }).join(", ") === "patternpalette={band=gold}",
+    "original with a role changed does not give only patternpalette");
   console.log(`colour parts: ${cells} cells`);
 }
 
