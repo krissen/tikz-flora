@@ -545,10 +545,9 @@ function M.place(name, spec, side, top, keep, gap, margin)
   return { x, y, R, name = name }
 end
 
--- The hero's rings for disc `d`, painted in `ink` (pattern.lua's inks);
--- `opts` (pattern.lua's pattern_opts) reaches only the motifs that read it.
-function M.rings(d, ink, opts)
-  return M.motifs[d.name](d[1], d[2], d[3], ink, opts)
+-- The hero's rings for disc `d`, painted in `ink` (pattern.lua's inks).
+function M.rings(d, ink)
+  return M.motifs[d.name](d[1], d[2], d[3], ink)
 end
 
 -- When ring i of n is born, as the field's cells are (pattern.lua): from

@@ -272,7 +272,7 @@ Each `pattern` setting replaces the one before it, and
   follows the hexagon's size, at most 2, so the smallest triangles stay
   readable) on a dark ground, the smallest holes the paper. The
   `joint` key sets how neighbours meet (a paper grout by default).
-  Groups: `cosmati`, `italian`, `triangular`, `roundels`.
+  Groups: `cosmati`, `italian`, `triangular`.
 
 `density` sets how close to the text the field comes and how sharply it
 thins there; `edge` how it meets the text: `dissolve` (cells fall away,

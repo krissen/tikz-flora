@@ -54,7 +54,7 @@ end
 return {
   name = "cosmatesque",
   title = "Cosmatesque hexagons: Sierpinski triangles in a honeycomb of hexagons",
-  tags = { "cosmati", "italian", "triangular", "roundels" },
+  tags = { "cosmati", "italian", "triangular" },
   roles = { "band", "a", "b", "accent", "paper" },
   surface = true,
   joint = "gap",
@@ -84,7 +84,7 @@ return {
           local a = pi / 2 + k * pi / 3
           verts[#verts + 1] = { x + Rc * cos(a), y + Rc * sin(a) }
         end
-        out[#out + 1] = { x = x, y = y, R = small, joint = joint, opts = env.opts,
+        out[#out + 1] = { x = x, y = y, R = small, joint = joint,
           shift = colouring and (q + 2 * r) % 3 or 0,
           verts = verts, tile = verts, paint = paint, construct = construct }
       end

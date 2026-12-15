@@ -56,8 +56,9 @@ local MOCKS = {
   { "t-11__gold", "asanoha", 117, nil, "ground=panel, bands=line, bandwidth=0.5, patternpalette={band=gold}" },
   -- The 4.6.12 stars at the mock's contact angle (44 degrees, fixed).
   { "t-04", "stars_4_6_12", 190 },
-  -- The cosmatesque (t-12): as a hero, as a grid of roundels, and in a
-  -- 12 mm band at the size-led depth and forced one level deeper.
+  -- The cosmatesque (t-12): as a hero (with its ring), as a honeycomb
+  -- of ringless hexagons, and in a 12 mm band at the size-led depth
+  -- (1 there, the smallest triangles the band can carry).
   { "t-12", "hero=cosmatesque", 200 },
   { "audit-cosmatesque-hero169", "hero=cosmatesque", 0, nil, nil,
     { 640, 360, { 60, 60, 420, 300 }, "right" } },
