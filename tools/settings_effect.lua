@@ -162,8 +162,11 @@ if opts.reference then
     for _, kind in ipairs({ { "A4", ARTICLE }, { "slide", Slides } }) do
       for _, lay in ipairs(Catalog.layouts) do
         local l = lay.name
+        -- Flora on a slide is pattern=none, not silent: the slide fixture
+        -- spec carries its own pattern layer, which a flora row must not
+        -- paint (the mixer's beamer flora page has no pattern at all).
         context(string.format("ref/%s/%s/%s", expr, kind[1], l), kind[2],
-          (expr == "geometry" and "pattern=kikko, " or "") .. "layout=" .. l)
+          (expr == "geometry" and "pattern=kikko, " or (kind[1] == "slide" and "pattern=none, " or "")) .. "layout=" .. l)
       end
     end
   end
@@ -545,6 +548,9 @@ if opts.sample then
     local spec = project == "beamer" and copy(Slides) or copy(ARTICLE)
     local set = { "layout=" .. layout }
     if pattern ~= "-" then set[#set + 1] = "pattern=" .. pattern end
+    -- A flora state is pattern=none even on the slide fixture, whose own
+    -- pattern layer is not the mixer's flora page (see the reference rows).
+    if pattern == "-" then set[#set + 1] = "pattern=none" end
     if hero ~= "none" then set[#set + 1] = "hero=" .. hero end
     if backdrop == "dark" then set[#set + 1] = "backdrop=dark" end
     local base_set = table.concat(set, ", ")
