@@ -743,18 +743,19 @@ end
 -- The grounded cells' neighbours: for each cell (by its record), the share
 -- of its neighbours on the page that are grounded too (1 inside the field,
 -- less at its edge) and its depth, how many steps it lies from the edge
--- (0 at the edge). Neighbours are the cells nearer than 1.6 times the
--- usual distance to a cell's nearest one; a cell with no neighbour that
--- near, whose own nearest still stands within 1.6 times that radius --
--- a kind whose centres stand farther apart than the usual (the
--- dodecagons of stars_4_6_12: their nearest centre is 1.73 times the
--- median, 1.08 times the radius) stands neighbourless in a full field.
--- The share and neighbours stay as the radius gives them (a cell with
--- no neighbour in it keeps share 1, as before, so the field's pruning
--- is unchanged); only the isolated count looks further: such a cell is
--- isolated only when its own nearest neighbour stands beyond 1.6 times
--- the radius -- a fragment in a clearing, whose nearest is some 2.5
--- times the radius away, still counts.
+-- (0 at the edge). The rule, for every kind and for field and band alike:
+-- a cell's neighbours are the cells of its own ring in the whole laid
+-- pattern -- within 1.6 times its nearest neighbour's distance there,
+-- that distance taken as the pattern's usual (median) nearest distance
+-- when its own is smaller, and capped at 1.6 times the usual radius, so
+-- a sparser kind (stars_4_6_12's dodecagons: nearest 1.73 times the
+-- median) keeps its ring while a fragment in a clearing, whose nearest
+-- stands past the cap, finds nothing in its ring. A cell is alone when
+-- no grounded cell stands in its ring: the same predicate counts it
+-- isolated here and prunes it in the field (share 0), with one stated
+-- exception -- in a perimeter band narrower than two cells, an alone
+-- cell of the sparser ring is not pruned, because the band fits only
+-- that kind across and its row is the band, not loose tiles.
 function M.field_edges(cells, grounded, onpage)
   local set = {}
   for _, k in ipairs(grounded) do set[k.cell] = k end
@@ -776,15 +777,16 @@ function M.field_edges(cells, grounded, onpage)
     table.sort(ds)
     return ds[math.max(1, math.floor(#ds / 2))] or 1
   end
-  local nd = 1.6 * nearest_scale()
+  local med = nearest_scale()
+  local nd = 1.6 * med
   local grid = M.cell_grid(cells, nd, function(c) return c.x, c.y end).buckets
-  local info = { nd = nd, share = {}, depth = {}, isolated = 0, edge = 0 }
+  local info = { nd = nd, share = {}, depth = {}, isolated = 0, edge = 0, ring = {} }
   local neighbours = {}
   for _, k in ipairs(grounded) do
     local c = k.cell
     local gx, gy = math.floor(c.x / nd), math.floor(c.y / nd)
     local function collect(r)
-      local n, g, list = 0, 0, {}
+      local n, g, list, near2 = 0, 0, {}, math.huge
       local x0, x1, y0, y1
       if r == math.huge then
         x0, x1, y0, y1 = gx - 1, gx + 1, gy - 1, gy + 1
@@ -795,45 +797,32 @@ function M.field_edges(cells, grounded, onpage)
       for ix = x0, x1 do
         for iy = y0, y1 do
           for _, o in ipairs(grid[ix .. "," .. iy] or {}) do
-            if o ~= c and (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2 <= r * r and onpage[o] ~= false then
-              n = n + 1
-              if set[o] then g = g + 1; list[#list + 1] = set[o] end
-            end
-          end
-        end
-      end
-      return n, g, list
-    end
-    local n, g, list = collect(nd)
-    -- Isolated: no grounded neighbour in the radius, and either cells
-    -- stand in the radius none of which is grounded, or the nearest
-    -- cell on the page stands beyond 1.6 times the radius (see above).
-    local isolated = g == 0 and (n > 0 or #cells <= 1 or nd == math.huge)
-    if n == 0 and #cells > 1 and nd ~= math.huge then
-      -- Its own nearest on the page, by widening bucket rings (a cell in
-      -- ring k+1 lies more than k bucket widths away in some axis, so
-      -- the search stops once that passes the best found).
-      local best = math.huge
-      for ring = 1, 64 do
-        for dx = -ring, ring do
-          for dy = -ring, ring do
-            if math.max(math.abs(dx), math.abs(dy)) == ring then
-              for _, o in ipairs(grid[(gx + dx) .. "," .. (gy + dy)] or {}) do
-                if o ~= c and onpage[o] ~= false then
-                  local d2 = (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2
-                  if d2 > 1e-6 and d2 < best then best = d2 end
-                end
+            if o ~= c then
+              local d2 = (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2
+              -- The cell's own nearest in the laid pattern (a coincident
+              -- twin cell does not count, as in nearest_scale).
+              if d2 > 1e-6 and d2 < near2 then near2 = d2 end
+              if d2 <= r * r and onpage[o] ~= false then
+                n = n + 1
+                if set[o] then g = g + 1; list[#list + 1] = set[o] end
               end
             end
           end
         end
-        if best < math.huge and ring * nd >= math.sqrt(best) then break end
       end
-      isolated = best == math.huge or math.sqrt(best) > 1.6 * nd
+      return n, g, list, near2
     end
-    info.share[k] = n > 0 and g / n or 1
+    local n, g, list, near2 = collect(nd)
+    -- Its ring: 1.6 times its own nearest distance, that distance
+    -- clamped to [med, nd] (see the rule above). A nearest beyond the
+    -- searched buckets is past nd and takes the cap.
+    local own = near2 < math.huge and math.sqrt(near2) or math.huge
+    local ring = nd == math.huge and nd or 1.6 * math.min(math.max(own, med), nd)
+    if ring > nd then n, g, list = collect(ring) end
+    info.ring[k] = ring
+    info.share[k] = n > 0 and g / n or (#cells <= 1 and 1 or 0)
     neighbours[k] = list
-    if isolated then info.isolated = info.isolated + 1 end
+    if g == 0 then info.isolated = info.isolated + 1 end
     if g < n then info.edge = info.edge + 1 end
   end
   -- Depth from the edge, breadth first.
@@ -2065,12 +2054,16 @@ function M.paint(spec, pt)
   -- is left out too, its piece of the ground kept as a dissolved cell's.
   -- Under edge=dissolve the cells that stand alone near the text are the
   -- dissolve itself and stay. A layout that places itself (c.fixed) keeps
-  -- its own.
+  -- its own. One stated exception, from M.field_edges' rule: in a
+  -- perimeter band narrower than two cells, an alone cell of the sparser
+  -- ring (its ring beyond the usual radius) is not pruned -- the band
+  -- fits only that kind across, so its row is the band, not loose tiles.
   if edge ~= "dissolve" and #kept > 1 then
     local lone = M.field_edges(cells, kept, onpage)
+    local band_row = band and band.w < 2 * size
     local keep2 = {}
     for _, k in ipairs(kept) do
-      if lone.share[k] == 0 and not k.cell.fixed then
+      if lone.share[k] == 0 and not k.cell.fixed and not (band_row and lone.ring[k] > lone.nd) then
         if base.ground then bare[#bare + 1] = { cell = k.cell, a = 1, jitter = k.jitter } end
       else
         keep2[#keep2 + 1] = k
