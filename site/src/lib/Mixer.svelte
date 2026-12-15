@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { meta as loadMeta, render, show, px, drawnBy } from "./render.js";
   import { setupLine, colourParts, documentFor, patternDefaults, patternParts, patternFromQuery, finishesFor, TITLE_PAGES, ARCHES } from "./setup.js";
+  import { shows } from "./visibility.js";
+  import EFFECT from "./settings-effect.json";
   import InkPicker from "./InkPicker.svelte";
   import COLOURWAYS from "./colourways.json";
   import { face } from "./ink.js";
@@ -30,6 +32,12 @@
   // What the page is painted over, as \florasetup's backdrop; ?backdrop=dark
   // opens on a dark page.
   let backdrop = $state(query.get("backdrop") === "dark" ? "dark" : "light");
+  // The project and the expression: the shape of the panel, not of the page
+  // alone. An old link without them is Article, and Geometry when a pattern
+  // is named, else Flora.
+  let project = $state(["article", "book", "beamer"].includes(query.get("project")) ? query.get("project") : "article");
+  let expression = $state(query.get("expression") === "flora" || query.get("expression") === "geometry"
+    ? query.get("expression") : (query.get("pattern") ? "geometry" : "flora"));
   // What fills the page, as \florasetup's pattern, edge, hero, outer and
   // scale: no name is flora, else a pattern or group name (?pattern=asanoha
   // opens on one; ?edge=, ?hero=, ?outer= and ?scale= on their values). The
@@ -93,6 +101,15 @@
   let lookLine = $derived(Object.entries(giltlook).map(([k, v]) => `${k}=${v}`).join(", "));
   let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern, way }, meta) : "");
   let anyRandom = $derived(Object.values(palette).includes("random"));
+  // The state shows() reads, and the answer for a key or a group.
+  let ctx = $derived({
+    project, expression,
+    layout: pages.length ? pages[layout].layout : "left",
+    backdrop,
+    pattern: { name: pattern.name, hero: pattern.hero ?? "none" },
+    randomInk: anyRandom,
+  });
+  const on = (k) => shows(k, ctx, EFFECT);
 
   onMount(start);
 
@@ -228,6 +245,16 @@
     <p class="note">The package's own Lua, running in your browser on a page
       of the example.</p>
     {#if meta}
+      <fieldset class="choices" role="group" aria-label="Project">
+        {#each [["article", "Article"], ["book", "Book"], ["beamer", "Beamer"]] as [k, name]}
+          <button type="button" aria-pressed={project === k} onclick={() => { project = k; changed(); }}>{name}</button>
+        {/each}
+      </fieldset>
+      <fieldset class="choices" role="group" aria-label="Expression">
+        {#each [["flora", "Flora"], ["geometry", "Geometry"]] as [k, name]}
+          <button type="button" aria-pressed={expression === k} onclick={() => { expression = k; changed(); }}>{name}</button>
+        {/each}
+      </fieldset>
       <fieldset class="layouts">
         <legend class="sc">Layout</legend>
         {#each pages as p, i}
@@ -291,6 +318,7 @@
         </div>
       {/each}
 
+      {#if expression === "flora"}
       <h2 class="sc">Shapes</h2>
       <label class="row">
         <span>Seed</span>
@@ -332,6 +360,8 @@
         {/each}
         <p class="hint"><a href="/ornaments/">See every kind on the ornaments page.</a></p>
       </details>
+      {/if}
+      {#if expression === "geometry"}
       <details class="pattern" open={!!pattern.name}>
         <summary>Pattern</summary>
         <label class="row">
@@ -359,7 +389,7 @@
           <p class="hint">A role left alone takes the colourway's own.</p>
         {/if}
         {#each pat.keys as k}
-          {#if pat.choices[k]}
+          {#if !on(k)}{:else if pat.choices[k]}
             {#if k === "hero"}<p class="hint">Corner motif: one large radial motif at a top corner, which the cells give way to.</p>{/if}
             <div class="choices" role="group" aria-label={PATTERN_LABELS[k] ?? k} data-pattern-key={k}>
               {#each offered[k] as v}
@@ -376,6 +406,7 @@
           {/if}
         {/each}
       </details>
+      {/if}
       <details class="backdrop">
         <summary>Backdrop</summary>
         <div class="choices" role="group" aria-label="What the page is painted over">
@@ -385,6 +416,7 @@
         </div>
         <p class="hint">On a dark page every ink is painted light, as if lit, over a transparent ground; gold stays gold.</p>
       </details>
+      {#if expression === "flora"}
       <details class="gilt">
         <summary>Gilt</summary>
         <div class="choices" role="group" aria-label="How gold is painted">
@@ -409,6 +441,7 @@
           </label>
         {/each}
       </details>
+      {/if}
       <p class="hint"><a href="/guide/#g-reference">Every setting and value</a> is listed in the guide.</p>
     {/if}
     {#if line}
