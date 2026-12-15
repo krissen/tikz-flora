@@ -80,6 +80,7 @@ local Patterns = require("flora.patterns")
 local Pattern = require("flora.pattern")
 local Color = require("flora.color")
 local Inks = require("flora.inks")
+local K = require("flora.pat_kit")
 local Rng = require("flora.rng")
 
 local M = {}
@@ -267,13 +268,16 @@ local function on_segment(q, a, b, eps)
   return (q[1] - px) ^ 2 + (q[2] - py) ^ 2 <= eps * eps
 end
 function M.between(info)
-  local at = {}
-  for _, k in ipairs(info.kept) do at[Pattern.cell_key(k.cell)] = k.cell end
+  -- Kept cells by place, matched by nearness (K.nearset): a between
+  -- position is a neighbour's centre computed another way, a rounding
+  -- error from the centre itself.
+  local at = K.nearset(1e-4)
+  for _, k in ipairs(info.kept) do at:add(k.cell.x, k.cell.y, k.cell) end
   local bad = 0
   for _, k in ipairs(info.kept) do
     for _, pl in ipairs(k.cell.plates or {}) do
       local cells = {}
-      for _, q in ipairs(pl.between or {}) do cells[#cells + 1] = at[Pattern.cell_key({ x = q[1], y = q[2] })] end
+      for _, q in ipairs(pl.between or {}) do cells[#cells + 1] = at:find(q[1], q[2]) end
       -- Only the plates the field lays: every cell they lie between kept.
       if pl.between and #cells == #pl.between then
         local P = points(pl[1])
@@ -1030,8 +1034,10 @@ function M.reweave(filter)
   local function shares(name, setup, layout, opts)
     local spec = page(name, setup, layout)
     spec.pattern_opts = opts
-    local by = {}
-    for _, k in ipairs(paint(spec).pt.pattern.kept) do by[Pattern.cell_key(k.cell)] = k end
+    -- Kept cells by place, matched by nearness (K.nearset) between the
+    -- two drawings: the woven cell stands where the first cell stood.
+    local by = K.nearset(1e-4)
+    for _, k in ipairs(paint(spec).pt.pattern.kept) do by:add(k.cell.x, k.cell.y, k) end
     return by
   end
   for _, p in ipairs(Patterns.list) do
@@ -1047,8 +1053,9 @@ function M.reweave(filter)
               local again = shares(p.name, setup, layout, woven)
               pages = pages + 1
               local bad = 0
-              for cell, k in pairs(again) do
-                local f = first[cell]
+              for _, e in ipairs(again.entries) do
+                local k = e.v
+                local f = first:find(e.x, e.y)
                 if f and not k.turn then
                   compared = compared + 1
                   if math.abs(f.a - k.a) > 1e-9 then bad = bad + 1 end

@@ -707,13 +707,6 @@ local function band_ink(ink, p, spec, k, ff)
 end
 M.band_ink = band_ink
 
--- A cell's position as a key, for finding it again in a second drawing:
--- whole tenths as integers, so 0 has one name (a "-0.0" from a printed
--- decimal would be a second key for a centre on an axis). Matching
--- inside this module goes by nearness instead (K.nearset), which no
--- rounding boundary can split.
-function M.cell_key(c) return string.format("%d,%d", math.floor(c.x * 10 + 0.5), math.floor(c.y * 10 + 0.5)) end
-
 -- A grid of buckets nd wide over `items`, each placed by at(item) -> x, y: the
 -- one building block of the field's neighbour searches (M.field_edges here,
 -- pattern_touches.lua's). g.buckets[g.key(x, y)] lists a bucket's items in
