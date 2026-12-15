@@ -983,10 +983,10 @@ end
 
 -- Paint hero disc d's rings, from the centre outward, as the cells are
 -- painted: progression parts, or for a spec.grow frame those born by
--- `grow`.
-function M.paint_hero(pt, d, ink, grow)
+-- `grow`. `opts` (pattern_opts) reaches the motifs that read it.
+function M.paint_hero(pt, d, ink, grow, opts)
   local Hero = require("flora.pattern_hero")
-  local rings = Hero.rings(d, ink)
+  local rings = Hero.rings(d, ink, opts)
   for i, ring in ipairs(rings) do
     local birth = Hero.birth(i, #rings)
     if grow then
@@ -2315,7 +2315,7 @@ function M.paint(spec, pt)
   end
   for _ = 1, clips do pt:clip_end() end
   if hero and fits("hero", { { circle = hero } }, 0) then
-    M.paint_hero(pt, hero, band_ink(M.cell_inks(hero_base, 1, true), p, spec, k_key), grow)
+    M.paint_hero(pt, hero, band_ink(M.cell_inks(hero_base, 1, true), p, spec, k_key), grow, opts)
   end
   if edge == "guilloche" and not band and (not grow or grow >= 0.1) then
     local ink = band_ink(M.cell_inks(outer_base, 1, true), p, spec, k_key)

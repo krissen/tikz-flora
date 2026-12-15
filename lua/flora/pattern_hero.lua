@@ -85,8 +85,14 @@ end
 -- Seeds set as a sunflower sets them: the k-th at radius c sqrt(k) and
 -- k golden angles round, larger outward, in bands of colour from the gold
 -- centre to the blooms' ink.
-local function phyllotaxis(x, y, R, ink)
-  local N, BANDS = 420, 6
+-- Prototype options (pattern_opts, for the pattern audit's sheets): opts.
+-- phyllotaxis = "mid" (620 seeds) or "mock" (840 seeds, about twice
+-- today's density, as in mock t-07: very small at the centre, large at
+-- the rim, almost touching); unset is today's 420 seeds. No option is a
+-- setting yet.
+local function phyllotaxis(x, y, R, ink, opts)
+  local proto = opts and opts.phyllotaxis
+  local N, BANDS = proto == "mock" and 840 or proto == "mid" and 620 or 420, 6
   -- The outermost seed, its outline and its construction line within R.
   local c = (R - 0.5) / (sqrt(N) + 0.6)
   local ga = pi * (3 - sqrt(5))
@@ -96,12 +102,18 @@ local function phyllotaxis(x, y, R, ink)
     local t = k / N
     local b = math.min(BANDS, math.floor(sqrt(t) * BANDS) + 1)
     local r, a = c * sqrt(k), k * ga
-    table.insert(bands[b], circle(x + r * cos(a), y + r * sin(a), c * (0.25 + 0.3 * t)))
+    local rad = c * (0.25 + 0.3 * t)
+    if proto == "mock" then rad = c * (0.35 + 0.60 * sqrt(t))
+    elseif proto == "mid" then rad = c * (0.30 + 0.45 * sqrt(t)) end
+    table.insert(bands[b], circle(x + r * cos(a), y + r * sin(a), rad))
   end
   local rings = {}
   for b = 1, BANDS do
     local t = (b - 1) / (BANDS - 1)
-    local fill = Paint.mix(ink.accent, ink.fill[1], t)
+    -- The mock's colour runs gold at the centre to red at the rim, the
+    -- reverse of today's mix; only the mock variant takes it.
+    local fill = proto == "mock" and Paint.mix(ink.fill[1], ink.accent, t)
+      or Paint.mix(ink.accent, ink.fill[1], t)
     local rim = c * sqrt(N * (b / BANDS) ^ 2)
     rings[b] = { r = math.min(R, rim + 0.6 * c + 0.3),
       construct = function(pt) pt:stroke(bands[b], ink.line, 0.4, 1, { many = true }) end,
@@ -421,9 +433,10 @@ function M.place(name, spec, side, top, keep, gap, margin)
   return { x, y, R, name = name }
 end
 
--- The hero's rings for disc `d`, painted in `ink` (pattern.lua's inks).
-function M.rings(d, ink)
-  return M.motifs[d.name](d[1], d[2], d[3], ink)
+-- The hero's rings for disc `d`, painted in `ink` (pattern.lua's inks);
+-- `opts` (pattern.lua's pattern_opts) reaches only the motifs that read it.
+function M.rings(d, ink, opts)
+  return M.motifs[d.name](d[1], d[2], d[3], ink, opts)
 end
 
 -- When ring i of n is born, as the field's cells are (pattern.lua): from

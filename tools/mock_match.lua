@@ -1,7 +1,9 @@
 -- Squares of pattern drawn to stand beside the mocks (the geometry study's
 -- sheets): each pattern or hero that has a mock, over the whole square
 -- with no text, as many cells across as the mock shows, so mock and engine
--- compare at the same crop and scale.
+-- compare at the same crop and scale. An entry's sixth field gives its own
+-- page instead: { width, height, text = { x0, y0, x1, y1 }, layout } (the
+-- pattern audit's sheets: truchet against a text block, and in a band).
 --
 --   texlua tools/mock_match.lua OUTDIR SETUP [ONLY]
 --
@@ -52,6 +54,25 @@ local MOCKS = {
   { "t-09__new", "hero=turned_circles", 200 }, { "t-01__new", "hero=circle_disc", 200 },
   -- Asanoha on a ground, in thin gold lines.
   { "t-11__gold", "asanoha", 117, nil, "ground=panel, bands=line, bandwidth=0.5, patternpalette={band=gold}" },
+  -- The pattern audit (issue #59): phyllotaxis at the mock's density and
+  -- between today's and the mock's (pattern_opts.phyllotaxis).
+  { "t-07__mid", "hero=phyllotaxis", 200, { phyllotaxis = "mid" } },
+  { "t-07__mock", "hero=phyllotaxis", 200, { phyllotaxis = "mock" } },
+  -- Truchet against a text block on a 16:9 page, and in a 12 mm perimeter
+  -- band (edge=cell in both): today (cut), closed at the edge (reweave)
+  -- and whole bands falling away (units).
+  { "audit-truchet-field-cut", "truchet", 0, nil, nil,
+    { 640, 360, { 190, 110, 450, 250 }, "surround" } },
+  { "audit-truchet-field-closed", "truchet", 0, { reweave = true }, nil,
+    { 640, 360, { 190, 110, 450, 250 }, "surround" } },
+  { "audit-truchet-field-whole", "truchet", 0, { units = true }, nil,
+    { 640, 360, { 190, 110, 450, 250 }, "surround" } },
+  { "audit-truchet-band-cut", "truchet", 0, nil, "perimeterwidth=12",
+    { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
+  { "audit-truchet-band-closed", "truchet", 0, { reweave = true }, "perimeterwidth=12",
+    { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
+  { "audit-truchet-band-whole", "truchet", 0, { units = true }, "perimeterwidth=12",
+    { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
 }
 for _, m in ipairs(MOCKS) do
   if only and not only[m[1]] then goto skip end
@@ -60,6 +81,11 @@ for _, m in ipairs(MOCKS) do
   local spec = { width = side, height = side, seed = 7, layout = "surround",
     -- A text block of a point in the corner, so the field takes the square.
     text = { x0 = side - 1, y0 = 0, x1 = side, y1 = 1 } }
+  if m[6] then
+    local pg = m[6]
+    spec = { width = pg[1], height = pg[2], seed = 7, layout = pg[4],
+      text = { x0 = pg[3][1], y0 = pg[3][2], x1 = pg[3][3], y1 = pg[3][4] } }
+  end
   local line = (hero and "pattern=stars_8_4, hero=" .. hero .. ", outer=margin, density=0" or "pattern=" .. m[2] .. ", density=10, edge=cell")
     .. (setup ~= "" and ", " .. setup or "") .. (m[5] and ", " .. m[5] or "")
   Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse(line)), spec)
@@ -67,6 +93,6 @@ for _, m in ipairs(MOCKS) do
   spec.pattern_opts = m[4]
   Paint.reset_resources()
   local pt = Compose.page(spec)
-  Pdf.write(out .. "/" .. m[1] .. ".pdf", pt, side, side)
+  Pdf.write(out .. "/" .. m[1] .. ".pdf", pt, spec.width, spec.height)
   ::skip::
 end

@@ -994,9 +994,9 @@ function M.groundtime(filter, frames)
 end
 
 -- The pages of M.reweave: the field drawn once (pattern_opts.reweave =
--- false) and woven again, kolam by its closed ends, celtic_knot (whose
--- closed ends are its field panel) by pattern_opts. Returns the pages, the
--- cells compared and the failures.
+-- false) and woven again, kolam and truchet by their closed ends,
+-- celtic_knot (whose closed ends are its field panel) by pattern_opts.
+-- Returns the pages, the cells compared and the failures.
 M.EDGES = { "dissolve", "cell", "fade", "border", "guilloche" }
 function M.reweave(filter)
   local pages, compared, failures = 0, 0, {}

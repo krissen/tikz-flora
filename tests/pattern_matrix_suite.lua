@@ -531,7 +531,7 @@ end
 -- check fails when the woven cells are all painted whole again.
 if S.mine("block:reweave") then
   local pages, compared, fs = M.reweave()
-  H.check(pages == 480, "reweave pages: " .. pages)
+  H.check(pages == 720, "reweave pages: " .. pages)
   H.check(compared > 0, "reweave compared no cells")
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("reweave: %d pages, %d cells compared, %d failures", pages, compared, #fs)) end
