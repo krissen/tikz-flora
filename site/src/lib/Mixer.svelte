@@ -317,6 +317,34 @@
         {/each}
       </fieldset>
 
+      {#if curLayout === "perimeter"}
+        {#if on("perimeterwidth")}
+        <label class="row" title="perimeterwidth — The width in mm of a perimeter band">
+          <span>Perimeter width</span>
+          <input type="range" min="4" max="40" step="1" bind:value={band.width} oninput={changed}>
+          <output>{band.width}</output>
+        </label>
+        {/if}
+        {#if expression === "flora"}
+        {#if on("perimeterflora")}
+        <span class="grouplabel" id="band-flora-h" title="perimeterflora">Band flora</span>
+        <div class="choices" role="group" aria-labelledby="band-flora-h">
+          {#each ["vine", "pinwheel", "corners"] as v}
+            <button type="button" aria-pressed={band.flora === v} onclick={() => { band.flora = v; changed(); }}>{v}</button>
+          {/each}
+        </div>
+        {/if}
+        {#if on("perimeterdensity")}
+        <span class="grouplabel" id="band-density-h" title="perimeterdensity">Vine density</span>
+        <div class="choices" role="group" aria-labelledby="band-density-h">
+          {#each ["dense", "open", "sparse"] as v}
+            <button type="button" aria-pressed={band.density === v} onclick={() => { band.density = v; changed(); }}>{v}</button>
+          {/each}
+        </div>
+        {/if}
+        {/if}
+      {/if}
+
       {#if lettered}
         <h2 class="sc" id="lettering-h">Title lettering</h2>
         <p class="hint">The title is drawn from the font's outlines with
@@ -434,31 +462,6 @@
         <p class="hint"><a href="/ornaments/">See every kind on the ornaments page.</a></p>
       </details>
       {/if}
-      {#if curLayout === "perimeter"}
-        {#if on("perimeterwidth")}
-        <label class="row" title="perimeterwidth — The width in mm of a perimeter band">
-          <span>Perimeter width</span>
-          <input type="range" min="4" max="40" step="1" bind:value={band.width} oninput={changed}>
-          <output>{band.width}</output>
-        </label>
-        {/if}
-        {#if on("perimeterflora")}
-        <span class="grouplabel" id="band-flora-h" title="perimeterflora">Band flora</span>
-        <div class="choices" role="group" aria-labelledby="band-flora-h">
-          {#each ["vine", "pinwheel", "corners"] as v}
-            <button type="button" aria-pressed={band.flora === v} onclick={() => { band.flora = v; changed(); }}>{v}</button>
-          {/each}
-        </div>
-        {/if}
-        {#if on("perimeterdensity")}
-        <span class="grouplabel" id="band-density-h" title="perimeterdensity">Vine density</span>
-        <div class="choices" role="group" aria-labelledby="band-density-h">
-          {#each ["dense", "open", "sparse"] as v}
-            <button type="button" aria-pressed={band.density === v} onclick={() => { band.density = v; changed(); }}>{v}</button>
-          {/each}
-        </div>
-        {/if}
-      {/if}
       {/if}
       {#if expression === "geometry"}
       <details class="pattern" open={!!pattern.name}>
@@ -508,13 +511,6 @@
             </label>
           {/if}
         {/each}
-        {#if curLayout === "perimeter" && on("perimeterwidth")}
-        <label class="row" title="perimeterwidth — The width in mm of a perimeter band">
-          <span>Perimeter width</span>
-          <input type="range" min="4" max="40" step="1" bind:value={band.width} oninput={changed}>
-          <output>{band.width}</output>
-        </label>
-        {/if}
       </details>
       {/if}
       {#if project === "beamer"}
