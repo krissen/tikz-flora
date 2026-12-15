@@ -64,6 +64,13 @@ bodies-compare ref *suites:
 profile *args:
     texlua tools/profile.lua "$@"
 
+# E.g. `just touches-measure timing --patterns kikko --scales 1,0.5`, or
+# `just touches-measure visible --seeds 3` (tools/touches_measure.lua,
+# docs/testing.md): the CPU seconds of a page per touch key and value, or
+# whether each place a touch reports shows its own ink.
+touches-measure *args:
+    texlua tools/touches_measure.lua "$@"
+
 # Lint the Lua (lua-language-server, .luarc.json), the Python (ruff and
 # pyright) and tools/*.sh (shellcheck). .lint-exempt lists the files not yet
 # clean. Each tool must be installed; the run names a missing one, says how

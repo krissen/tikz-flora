@@ -5,7 +5,11 @@ is timed to the error, its later calls are timed, and the error goes on
 unchanged; recursive calls and calls from a coroutine are timed once; an
 error or os.exit ends the run with a report that says so; an unknown
 --time name, a bad option or an --out file that cannot be written stop
-the run before it starts. tools/test.sh: a failing and a killed test get
+the run before it starts. tools/touches_measure.lua refuses a bad flag, a
+flag its mode does not take and an unknown --keys value before --out is
+opened, as tools/profile.lua does, and a file --out names keeps what it
+held; a small call of each writes its table whole.
+tools/test.sh: a failing and a killed test get
 their status in the times file; an interrupted run stops its tests and
 writes no times; a --times file that cannot be written, a bad -j and a
 test named twice stop the run before it starts. tools/test_times.py:
@@ -218,6 +222,58 @@ def test_profile(d):
         check(p.returncode == 2 and not os.path.exists(os.path.join(d, "ran")), f"{what}: rc {p.returncode}, the script ran: {os.path.exists(os.path.join(d, 'ran'))}")
     p = toolproc.run(["texlua", PROFILE, "--out", os.path.join(d, "no", "such", "dir", "r.txt"), "marker.lua"], cwd=d, capture_output=True, text=True, check=False)
     check(p.returncode == 2 and not os.path.exists(os.path.join(d, "ran")), f"--out that cannot be written: rc {p.returncode}")
+
+
+def measure(d, tool, *args):
+    """tools/<tool>.lua with --out into a file of d that holds a report
+    already: (status, --out's text, stdout and stderr). It runs in the tree
+    its lua/ needs: the repository for touches_measure, d for profile."""
+    out = os.path.join(d, "out.txt")
+    write(out, "older report\n")
+    cwd = ROOT if tool == "touches_measure" else d
+    mode, rest = (args[0], args[1:]) if tool == "touches_measure" else (None, args)
+    p = toolproc.run(["texlua", os.path.join(TOOLS, tool + ".lua"), *([mode] if mode else []), "--out", out, *rest],
+                     cwd=cwd, capture_output=True, text=True, check=False)
+    return p.returncode, read_text(out), p.stdout + p.stderr
+
+
+def test_measure_tools(d):
+    """The measuring tools check every flag before --out is opened, so a file
+    it names keeps what it held, and a small call writes it whole."""
+    write(os.path.join(d, "lua", "burn.lua"), BURN)
+    write(os.path.join(d, "marker.lua"), SCRIPTS["marker.lua"])
+    bad = {
+        "touches_measure": [
+            (["timing", "--pages", "bogus", "--patterns", "stars_8_4"], "a page that does not exist"),
+            (["timing", "--scales", "x", "--patterns", "stars_8_4"], "--scales x"),
+            (["timing", "--keys", "off,glint=bogus", "--patterns", "stars_8_4", "--pages", "slide", "--scales", "1"], "a --keys value that does not exist"),
+            (["timing", "--keys", "bogus=on"], "a --keys key that does not exist"),
+            (["timing", "--seeds", "3", "--patterns", "stars_8_4", "--pages", "slide", "--scales", "1", "--keys", "off"], "--seeds with timing"),
+            (["visible", "--pages", "a4", "--patterns", "stars_8_4", "--seeds", "1"], "--pages with visible"),
+            (["visible", "--scales", "1", "--patterns", "stars_8_4", "--seeds", "1"], "--scales with visible"),
+            (["visible", "--keys", "off", "--patterns", "stars_8_4", "--seeds", "1"], "--keys with visible"),
+            (["visible", "--seeds", "0"], "--seeds 0")],
+        "profile": [(["--time", "burn.nothing", "marker.lua"], "a function that does not exist"),
+                    (["--period", "0", "marker.lua"], "--period 0"),
+                    (["--top", "x", "marker.lua"], "--top x"),
+                    (["--bogus", "marker.lua"], "an option that does not exist"),
+                    (["nosuch.lua"], "a script that does not exist")],
+    }
+    for tool, cases in bad.items():
+        for args, what in cases:
+            rc, kept, _ = measure(d, tool, *args)
+            check(rc == 2 and kept == "older report\n", f"{tool} --out with {what}: rc {rc}, the file holds {kept!r}")
+
+    # Small good calls: --out is written, and a table's header names as many
+    # fields as each of its rows has.
+    rc, kept, _ = measure(d, "profile", "marker.lua")
+    check(rc == 0 and kept.startswith("profile: ") and "completed" in kept, f"profile --out: rc {rc}, {kept[:120]!r}")
+    for args in (["timing", "--patterns", "stars_8_4", "--pages", "slide", "--scales", "1", "--keys", "off"],
+                 ["visible", "--patterns", "stars_8_4", "--seeds", "1"]):
+        rc, kept, _ = measure(d, "touches_measure", *args)
+        rows = kept.splitlines()
+        widths = {len(r.split("\t")) for r in rows}
+        check(rc == 0 and len(rows) > 1 and len(widths) == 1, f"touches_measure {' '.join(args)}: rc {rc}, {len(rows)} lines of {sorted(widths)} fields")
 
 
 FAKE_TESTS = {
@@ -873,6 +929,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         if part != "runner":
             test_profile(os.path.join(d, "profile"))
+            test_measure_tools(os.path.join(d, "measure"))
         test_runner(os.path.join(d, "runner"))
         if part != "runner":
             test_times_files(os.path.join(d, "times"))

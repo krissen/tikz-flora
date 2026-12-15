@@ -34,7 +34,8 @@
 -- the script creates are sampled too, and a timed function's calls are
 -- nested by coroutine; its time includes any time it lies suspended.
 -- Bad options, an unknown --time name and an --out file that cannot be
--- written stop the run before it starts (exit status 2).
+-- written stop the run before it starts (exit status 2), and before --out
+-- is opened: a file it names keeps what it held.
 
 package.path = "./lua/?.lua;" .. package.path
 
@@ -77,13 +78,6 @@ while arg[i] do rest[#rest + 1] = arg[i]; i = i + 1 end
 local chunk, load_err
 if code then chunk, load_err = load(code, "=-e") else chunk, load_err = loadfile(target) end
 if not chunk then usage_error(load_err) end
--- The report's file, opened now: a run is not wasted on one it cannot write.
-local out
-if opts.out then
-  local err
-  out, err = io.open(opts.out, "w")
-  if not out then usage_error("--out: " .. tostring(err)) end
-end
 
 -- Timing: wrap each MODULE.FN named.
 local timed = {}
@@ -116,6 +110,15 @@ for _, name in ipairs(opts.time) do
     end
     return unpack(r, 2, r.n)
   end
+end
+
+-- The report's file, opened after every flag is checked (a bad --time does
+-- not empty a file --out names): a run is not wasted on one it cannot write.
+local out
+if opts.out then
+  local err
+  out, err = io.open(opts.out, "w")
+  if not out then usage_error("--out: " .. tostring(err)) end
 end
 
 -- Sampling.
@@ -199,6 +202,7 @@ local function report(ended)
 end
 
 local exit = os.exit
+---@diagnostic disable-next-line: duplicate-set-field
 os.exit = function(code_, ...)
   report("ended by os.exit(" .. tostring(code_ == nil and true or code_) .. ")")
   if write_failed then return exit(2) end
@@ -208,11 +212,13 @@ end
 -- A hook is the thread's own: each coroutine the script makes gets one.
 if opts.sample then
   local create = coroutine.create
+  ---@diagnostic disable-next-line: duplicate-set-field
   coroutine.create = function(f)
     local co = create(f)
     debug.sethook(co, hook, "", opts.period)
     return co
   end
+  ---@diagnostic disable-next-line: duplicate-set-field
   coroutine.wrap = function(f)
     local co = coroutine.create(f)
     return function(...)
