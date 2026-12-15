@@ -26,7 +26,7 @@ return {
   name = "cosmatesque",
   title = "Cosmatesque roundels: Sierpinski triangles in a hexagon in a ring of triangles",
   tags = { "cosmati", "italian", "triangular", "roundels" },
-  roles = { "band", "a", "b", "accent" },
+  roles = { "band", "a", "b", "accent", "paper" },
   surface = true,
   scale = 34,
   width = 2, core = 0.4, bands = "strap", lines_bands = "line",

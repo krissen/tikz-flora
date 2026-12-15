@@ -365,39 +365,52 @@ local function circle_disc(x, y, R, ink)
 end
 
 -- The cosmatesque roundel (mock t-12; pat_cosmatesque.lua's cell is the
--- same figure): a hexagon of Sierpinski triangles in a ring of
--- alternating triangles. The hexagon is six sectors; each sector is
+-- same figure): a hexagon of Sierpinski triangles in a ring of pointed
+-- triangles on a dark ground. The hexagon is six sectors; each sector is
 -- subdivided like a Sierpinski gasket to `depth`, its smallest upward
--- triangles coloured in turn, the holes left the hexagon's dark ground.
--- Depth is pattern_opts.cosmatesque_depth, or by size where unset: the
--- smallest triangle's side kept at least about 2.8 pt (1 mm), between 1
--- and 4 levels, so a hero disc carries four and a roundel in a 12 mm
--- band two.
+-- triangles coloured in turn. The holes keep the hexagon's dark ground
+-- at every level but the smallest, whose inverted triangles are the
+-- paper, as in the mock. The ring is one dark annulus with 96 pointed
+-- triangles on it -- base on the outer rim, point to the centre,
+-- alternating rust and slate -- inside a thin inner circle; there is
+-- no outer circle beyond the rim.
+--
+-- The grounds (hexagon and ring) are the dark role, painted as-is on
+-- any backdrop (the rose window's way, below), so the figure does not
+-- turn inside out on a dark page; pattern_opts.cosmatesque_today_dark
+-- keeps the band role there instead, for comparison. Depth is
+-- pattern_opts.cosmatesque_depth, or by size where unset: the smallest
+-- triangle's side kept at least about 2.8 pt (1 mm), between 1 and 4
+-- levels, so a hero disc carries four and a roundel in a 12 mm band two.
 local function cosmatesque(x, y, R, ink, opts)
   opts = opts or {}
   local u = R / 80
-  local Rh = 0.78 * R
+  local Rh = 0.74 * R
   local depth = opts.cosmatesque_depth
   if depth then
     depth = math.max(1, math.floor(depth))
   else
     depth = math.max(1, math.min(4, math.floor(math.log(math.max(Rh / 2.8, 1)) / math.log(2))))
   end
+  local ground = opts.cosmatesque_today_dark and ink.band or (ink.dark or ink.band)
   local hex = {}
   for k = 0, 5 do
     local a = pi / 2 + k * pi / 3
     hex[#hex + 1] = { x + Rh * cos(a), y + Rh * sin(a) }
   end
   local palette = { ink.accent, ink.fill[1], ink.fill[2] }
-  local leaves = { {}, {}, {} }
+  local leaves, holes = { {}, {}, {} }, {}
   local function mid(a, b) return { (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 } end
   local function sub(a, b, c, d, code)
-    if d == 0 then
-      local ci = depth >= 2 and math.floor(code / 3) % 3 + 1 or code % 3 + 1
-      leaves[ci][#leaves[ci] + 1] = K.path({ a, b, c })
+    local ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+    if d == 1 then
+      local ci = code % 3 + 1
+      leaves[ci][#leaves[ci] + 1] = K.path({ a, ab, ca })
+      leaves[ci][#leaves[ci] + 1] = K.path({ b, bc, ab })
+      leaves[ci][#leaves[ci] + 1] = K.path({ c, ca, bc })
+      holes[#holes + 1] = K.path({ ab, bc, ca })
       return
     end
-    local ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
     sub(a, ab, ca, d - 1, code * 3)
     sub(b, bc, ab, d - 1, code * 3 + 1)
     sub(c, ca, bc, d - 1, code * 3 + 2)
@@ -405,33 +418,35 @@ local function cosmatesque(x, y, R, ink, opts)
   for k = 1, 6 do
     sub({ x, y }, hex[k], hex[k % 6 + 1], depth, 0)
   end
-  -- The ring: 36 sectors between the circles at 0.86R and 0.97R, each cut
-  -- on the diagonal into two triangles, coloured alternatingly round it.
-  local r1, r2, NT = 0.86 * R, 0.97 * R, 36
-  local tris = {}
+  -- The ring: one dark annulus (0.86R to 0.97R) with a pointed triangle
+  -- on it every 3.75 degrees, base on the outer rim, point at the
+  -- annulus's inner edge, rust and slate alternating.
+  local r1, r2, NT = 0.86 * R, 0.97 * R, 96
+  local tris = { {}, {} }
   for k = 0, NT - 1 do
-    local a0, a1 = 2 * pi * k / NT, 2 * pi * (k + 1) / NT
-    local I0 = { x + r1 * cos(a0), y + r1 * sin(a0) }
-    local I1 = { x + r1 * cos(a1), y + r1 * sin(a1) }
-    local O0 = { x + r2 * cos(a0), y + r2 * sin(a0) }
-    local O1 = { x + r2 * cos(a1), y + r2 * sin(a1) }
-    tris[#tris + 1] = { K.path({ I0, O0, I1 }), k % 2 == 0 and ink.accent or ink.band }
-    tris[#tris + 1] = { K.path({ O0, O1, I1 }), k % 2 == 0 and ink.band or ink.accent }
+    local a = 2 * pi * k / NT
+    local half = 0.34 * 2 * pi / NT
+    local apex = { x + r1 * cos(a), y + r1 * sin(a) }
+    local b0 = { x + r2 * cos(a - half), y + r2 * sin(a - half) }
+    local b1 = { x + r2 * cos(a + half), y + r2 * sin(a + half) }
+    tris[k % 2 + 1][#tris[k % 2 + 1] + 1] = K.path({ b0, b1, apex })
   end
+  local annulus = { { "o", x, y, r2 }, { "o", x, y, r1 } }
   local spokes = {}
   for k = 1, 6 do spokes[#spokes + 1] = K.seg({ x, y }, hex[k]) end
-  return {
+  local rings = {
     { r = Rh + 0.6 * u,
       construct = function(pt)
         pt:stroke(K.path(hex), ink.line, 0.4, 1)
         pt:stroke(spokes, ink.line, 0.4, 1, { many = true })
       end,
       paint = function(pt)
-        K.fill(pt, K.path(hex), ink.band, ink)
+        K.fill(pt, K.path(hex), ground, ink)
+        if #holes > 0 then K.fill(pt, holes, ink.paper, ink, { many = true }) end
         for ci = 1, 3 do
           if #leaves[ci] > 0 then K.fill(pt, leaves[ci], palette[ci], ink, { many = true, outline = true }) end
         end
-        pt:stroke(K.path(hex), ink.band, 1.2 * u, 1)
+        pt:stroke(K.path(hex), ground, 1.2 * u, 1)
       end },
     { r = R,
       construct = function(pt)
@@ -439,12 +454,27 @@ local function cosmatesque(x, y, R, ink, opts)
         pt:stroke(circle(x, y, r2), ink.line, 0.4, 1)
       end,
       paint = function(pt)
-        for _, t in ipairs(tris) do K.fill(pt, t[1], t[2], ink) end
-        pt:stroke(circle(x, y, r2), ink.band, 1.8 * u, 1)
-        pt:stroke(circle(x, y, r1), ink.band, 1.2 * u, 1)
-        pt:stroke(circle(x, y, R), ink.accent, 0.7 * u, 1)
+        K.fill(pt, annulus, ground, ink, { evenodd = true })
+        K.fill(pt, tris[1], ink.accent, ink, { many = true })
+        K.fill(pt, tris[2], ink.fill[2], ink, { many = true })
+        pt:stroke(circle(x, y, r2), ground, 1.8 * u, 1)
+        pt:stroke(circle(x, y, r1), ground, 0.7 * u, 1)
       end },
   }
+  if not ink.lines and not opts.cosmatesque_today_dark then
+    for _, ring in ipairs(rings) do
+      for _, k in ipairs({ "paint", "construct" }) do
+        local f = ring[k]
+        ring[k] = function(pt)
+          pt.metal = pt.metal + 1
+          local ok, err = pcall(f, pt)
+          pt.metal = pt.metal - 1
+          if not ok then error(err, 0) end
+        end
+      end
+    end
+  end
+  return rings
 end
 
 M.motifs = { rosette = rosette, phyllotaxis = phyllotaxis, rose = rose, guilloche = guilloche,
@@ -458,7 +488,7 @@ M.roles = {
   guilloche = { "band", "line", "a", "accent" },
   turned_circles = { "band", "line", "a" },
   circle_disc = { "band", "line", "a", "accent" },
-  cosmatesque = { "band", "line", "a", "b", "accent" },
+  cosmatesque = { "dark", "paper", "band", "line", "a", "b", "accent" },
 }
 
 -- The names hero= accepts, sorted, then none.

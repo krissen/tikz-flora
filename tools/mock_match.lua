@@ -74,6 +74,11 @@ local MOCKS = {
   -- The cosmatesque (t-12): as a hero, as a grid of roundels, and in a
   -- 12 mm band at the size-led depth and forced one level deeper.
   { "t-12", "hero=cosmatesque", 200 },
+  { "t-12__todaydark", "hero=cosmatesque", 200, { cosmatesque_today_dark = true } },
+  { "audit-cosmatesque-hero169", "hero=cosmatesque", 0, nil, nil,
+    { 640, 360, { 60, 60, 420, 300 }, "right" } },
+  { "audit-cosmatesque-field169", "cosmatesque", 0, nil, nil,
+    { 640, 360, { 190, 110, 450, 250 }, "surround" } },
   { "audit-cosmatesque-grid", "cosmatesque", 220 },
   { "audit-cosmatesque-band", "cosmatesque", 0, nil, "perimeterwidth=12",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
