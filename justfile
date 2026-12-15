@@ -71,12 +71,6 @@ profile *args:
 touches-measure *args:
     texlua tools/touches_measure.lua "$@"
 
-# E.g. `just test-cost tests/test_pattern_reach_1.lua` (tools/test_cost.lua,
-# docs/testing.md): where one test file's CPU goes, by class (layout, paint,
-# checks, mutation), repeated and equal pages, and item.
-test-cost *args:
-    texlua tools/test_cost.lua "$@"
-
 # Lint the Lua (lua-language-server, .luarc.json), the Python (ruff and
 # pyright) and tools/*.sh (shellcheck). .lint-exempt lists the files not yet
 # clean. Each tool must be installed; the run names a missing one, says how

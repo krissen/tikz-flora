@@ -5,10 +5,10 @@ is timed to the error, its later calls are timed, and the error goes on
 unchanged; recursive calls and calls from a coroutine are timed once; an
 error or os.exit ends the run with a report that says so; an unknown
 --time name, a bad option or an --out file that cannot be written stop
-the run before it starts. tools/test_cost.lua and tools/touches_measure.lua
-refuse a bad flag, a flag their mode does not take and an unknown --keys
-value before --out is opened, as tools/profile.lua does, and a file --out
-names keeps what it held; a small call of each writes its table whole.
+the run before it starts. tools/touches_measure.lua refuses a bad flag, a
+flag its mode does not take and an unknown --keys value before --out is
+opened, as tools/profile.lua does, and a file --out names keeps what it
+held; a small call of each writes its table whole.
 tools/test.sh: a failing and a killed test get
 their status in the times file; an interrupted run stops its tests and
 writes no times; a --times file that cannot be written, a bad -j and a
@@ -224,21 +224,17 @@ def test_profile(d):
     check(p.returncode == 2 and not os.path.exists(os.path.join(d, "ran")), f"--out that cannot be written: rc {p.returncode}")
 
 
-def measure(d, tool, *args, tsv=False, cwd=None):
-    """tools/<tool>.lua with --out (and --tsv) into files of d that hold a
-    report already: (status, --out's text, --tsv's text or None, stdout and
-    stderr). It runs in cwd, by default the tree its lua/ needs: the
-    repository for test_cost and touches_measure, d for profile."""
-    out, table = os.path.join(d, "out.txt"), os.path.join(d, "out.tsv")
+def measure(d, tool, *args):
+    """tools/<tool>.lua with --out into a file of d that holds a report
+    already: (status, --out's text, stdout and stderr). It runs in the tree
+    its lua/ needs: the repository for touches_measure, d for profile."""
+    out = os.path.join(d, "out.txt")
     write(out, "older report\n")
-    if os.path.exists(table):
-        os.remove(table)
-    cwd = cwd or (ROOT if tool in ("test_cost", "touches_measure") else d)
+    cwd = ROOT if tool == "touches_measure" else d
     mode, rest = (args[0], args[1:]) if tool == "touches_measure" else (None, args)
-    p = toolproc.run(["texlua", os.path.join(TOOLS, tool + ".lua"), *([mode] if mode else []), "--out", out,
-                      *(["--tsv", table] if tsv else []), *rest],
+    p = toolproc.run(["texlua", os.path.join(TOOLS, tool + ".lua"), *([mode] if mode else []), "--out", out, *rest],
                      cwd=cwd, capture_output=True, text=True, check=False)
-    return p.returncode, read_text(out), (read_text(table) if os.path.exists(table) else None), p.stdout + p.stderr
+    return p.returncode, read_text(out), p.stdout + p.stderr
 
 
 def test_measure_tools(d):
@@ -247,9 +243,6 @@ def test_measure_tools(d):
     write(os.path.join(d, "lua", "burn.lua"), BURN)
     write(os.path.join(d, "marker.lua"), SCRIPTS["marker.lua"])
     bad = {
-        "test_cost": [(["--wrap", "nosuch.fn", "tests/test_pattern.lua"], "a --wrap that does not exist"),
-                      (["--period", "0", "tests/test_pattern.lua"], "--period 0"),
-                      (["nosuch.lua"], "a script that does not exist")],
         "touches_measure": [
             (["timing", "--pages", "bogus", "--patterns", "stars_8_4"], "a page that does not exist"),
             (["timing", "--scales", "x", "--patterns", "stars_8_4"], "--scales x"),
@@ -268,141 +261,19 @@ def test_measure_tools(d):
     }
     for tool, cases in bad.items():
         for args, what in cases:
-            rc, kept, _, _ = measure(d, tool, *args)
+            rc, kept, _ = measure(d, tool, *args)
             check(rc == 2 and kept == "older report\n", f"{tool} --out with {what}: rc {rc}, the file holds {kept!r}")
 
     # Small good calls: --out is written, and a table's header names as many
     # fields as each of its rows has.
-    rc, kept, _, _ = measure(d, "profile", "marker.lua")
+    rc, kept, _ = measure(d, "profile", "marker.lua")
     check(rc == 0 and kept.startswith("profile: ") and "completed" in kept, f"profile --out: rc {rc}, {kept[:120]!r}")
-    rc, kept, table, _ = measure(d, "test_cost", "tests/test_core.lua", tsv=True)
-    lines = (table or "").splitlines()
-    check(rc == 0 and kept.startswith("test_cost: ") and len(lines) == 2 and len(lines[0].split("\t")) == len(lines[1].split("\t")),
-          f"test_cost --out/--tsv: rc {rc}, {kept[:80]!r}, tsv {lines[:2]!r}")
     for args in (["timing", "--patterns", "stars_8_4", "--pages", "slide", "--scales", "1", "--keys", "off"],
                  ["visible", "--patterns", "stars_8_4", "--seeds", "1"]):
-        rc, kept, _, _ = measure(d, "touches_measure", *args)
+        rc, kept, _ = measure(d, "touches_measure", *args)
         rows = kept.splitlines()
         widths = {len(r.split("\t")) for r in rows}
         check(rc == 0 and len(rows) > 1 and len(widths) == 1, f"touches_measure {' '.join(args)}: rc {rc}, {len(rows)} lines of {sorted(widths)} fields")
-
-    # A builder called inside another: the outer page is in the totals once,
-    # though both builders count it, and the inner builder counts when it is
-    # called alone.
-    for path, text in {
-        "lua/flora/paint.lua": "local P = {}\nP.__index = P\nfunction P.new() return setmetatable({}, P) end\nfunction P.fill() end\nfunction P.stroke() end\nreturn P\n",
-        "lua/inner_mod.lua": "local M = {}\nfunction M.inner()\n  local x = 0\n  for i = 1, 1000 do x = x + i end\n  return x\nend\nreturn M\n",
-        "lua/outer_mod.lua": 'local M = {}\nlocal Inner = require("inner_mod")\nfunction M.outer() return Inner.inner() end\nreturn M\n',
-        "nested.lua": 'package.path = "./lua/?.lua;" .. package.path\nlocal Outer = require("outer_mod")\nlocal Inner = require("inner_mod")\nOuter.outer()\nOuter.outer()\nInner.inner()\n',
-    }.items():
-        write(os.path.join(d, path), text)
-    rc, kept, table, _ = measure(d, "test_cost", "--wrap", "outer_mod.outer,inner_mod.inner", "nested.lua", tsv=True, cwd=d)
-    lines = (table or "").splitlines()
-    totals = dict(zip(*[line.split("\t") for line in lines])) if len(lines) == 2 else {}
-    check(rc == 0 and "outer_mod.outer: 2 calls" in kept and "inner_mod.inner: 3 calls" in kept,
-          f"nested builders: rc {rc}, {kept[:200]!r}")
-    check(totals.get("pages") == "3", f"nested builders: pages {totals.get('pages')}, not 3 (the outer twice, the inner alone once)")
-
-
-PHASES_SCRIPT = """package.path = "./lua/?.lua;" .. package.path
-local S = dofile("tests/split.lua").new(1, 1, {
-  { "pattern:a", 1 }, { "pattern:b", 1 }, { "block:short", 1 }, { "block:long", 1 },
-  { "block:nested", 1 }, { "block:inner", 1 }, { "mutant:m", 1 }, { "caught:c", 1 }, { "block:after", 1 },
-})
-local Outer = require("outer_mod")
-local Pattern = require("flora.pattern")
-local function work(n, pat) Outer.outer({ pattern = { [pat] = 1 } }, n) end
-local function plain(n) local x = 0 for _ = 1, n do for i = 1, 4000000 do x = x + i % 7 end end return x end
-
--- selects before the sweep: the selection does nothing, the pages are the sweep's
-for _, n in ipairs({ "a", "b" }) do if S.mine("pattern:" .. n) then end end
-work(1, "a")
-work(10, "b")
--- around its work
-if S.mine("block:short") then work(1, "a") end
-if S.mine("block:long") then work(20, "a") end
--- nested
-if S.mine("block:nested") then
-  work(2, "a")
-  if S.mine("block:inner") then work(20, "a") end
-end
--- a mutation, then code that follows it
-local f = Pattern.f
-if S.mine("mutant:m") then
-  Pattern.f = function() end
-  work(1, "a")
-  Pattern.f = f
-end
-local g = Pattern.g
-if S.mine("caught:c") then
-  Pattern.g = function() end
-  work(1, "a")
-  Pattern.g = g
-end
--- last in the file, followed by other code
-if S.mine("block:after") then work(1, "a") end
-plain(20)
-"""
-
-
-def phases_of(report):
-    """{item: seconds} of a test_cost report's phases table."""
-    out, on = {}, False
-    for line in report.splitlines():
-        if line.startswith("== phases"):
-            on = True
-        elif on:
-            m = re.match(r"\s+([\d.]+) s  (.*)$", line)
-            if m:
-                out[m.group(2)] = float(m.group(1))
-            elif line.strip():
-                break
-    return out
-
-
-def classes_of(report):
-    """{class: seconds} of a test_cost report's classes line."""
-    for line in report.splitlines():
-        if line.startswith("classes (s):"):
-            return {k: float(v) for k, v in re.findall(r"(\w+) ([\d.]+)", line)}
-    return {}
-
-
-def test_phases(d):
-    """An item's time is the time of its guarded block, not the neighbour's:
-    a selection before a sweep takes none of it, a page outside any item is
-    under its pattern, and code after a block is not in it."""
-    write(os.path.join(d, "lua", "flora", "paint.lua"),
-          "local P = {}\nP.__index = P\nfunction P.new() return setmetatable({}, P) end\nfunction P.fill() end\nfunction P.stroke() end\nreturn P\n")
-    write(os.path.join(d, "lua", "flora", "pattern.lua"), "local P = {}\nfunction P.f() end\nfunction P.g() end\nreturn P\n")
-    write(os.path.join(d, "lua", "outer_mod.lua"),
-          "local M = {}\nfunction M.outer(_, n)\n  local x = 0\n  for _ = 1, n do for i = 1, 4000000 do x = x + i % 7 end end\n  return x\nend\nreturn M\n")
-    write(os.path.join(d, "tests", "split.lua"), read_text(os.path.join(ROOT, "tests", "split.lua")))
-    write(os.path.join(d, "phases.lua"), PHASES_SCRIPT)
-    rc, kept, table, said = measure(d, "test_cost", "--wrap", "outer_mod.outer", "phases.lua", tsv=True, cwd=d)
-    phases, classes = phases_of(kept), classes_of(kept)
-    check(rc == 0, f"phases: rc {rc}: {said[-300:]!r}")
-    # A row that did not get the time is 0.0 (or absent); a floor keeps a
-    # ratio from being 0/0, and the margins are wide enough for the load.
-    def ph(name):
-        return max(phases.get(name, 0.0), 0.05)
-    # form: selects before the sweep, item: pattern, outcome: phase
-    check("pattern:a" in phases and ph("pattern:b") >= 3 * ph("pattern:a"),
-          f"a pattern selected before its sweep took the sweep: {phases}")
-    # form: around its work, item: block, outcome: phase
-    check(ph("block:long") >= 3 * ph("block:short"), f"a block's time is not its own: {phases}")
-    # form: nested, item: block, outcome: phase
-    check(ph("block:inner") >= 3 * ph("block:nested"), f"a nested block's time is not the inner's: {phases}")
-    # form: last in the file, followed by other code, outcome: phase
-    check(ph("(outside items)") >= 3 * ph("block:after"), f"code after the last block stayed in it: {phases}")
-    # item: mutant: and caught:, outcome: class and phase
-    check("mutant:m" in phases and "caught:c" in phases, f"a mutation item has no row: {phases}")
-    check(classes.get("mutation", 1) < 0.5 * ph("(outside items)"),
-          f"mutation class {classes.get('mutation')} did not end with the mutation: classes {classes}")
-    # outcome: totals, a page once
-    lines = (table or "").splitlines()
-    totals = dict(zip(*[line.split("\t") for line in lines])) if len(lines) == 2 else {}
-    check(totals.get("pages") == "9", f"phases: pages {totals.get('pages')}, not 9")
 
 
 FAKE_TESTS = {
@@ -1059,7 +930,6 @@ def main():
         if part != "runner":
             test_profile(os.path.join(d, "profile"))
             test_measure_tools(os.path.join(d, "measure"))
-            test_phases(os.path.join(d, "phases"))
         test_runner(os.path.join(d, "runner"))
         if part != "runner":
             test_times_files(os.path.join(d, "times"))
