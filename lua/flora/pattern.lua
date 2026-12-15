@@ -748,10 +748,13 @@ end
 -- near, whose own nearest still stands within 1.6 times that radius --
 -- a kind whose centres stand farther apart than the usual (the
 -- dodecagons of stars_4_6_12: their nearest centre is 1.73 times the
--- median, 1.08 times the radius) -- takes its own nearest ring instead,
--- at 1.6 times its own nearest distance, rather than standing
--- neighbourless in a full field. A cell farther than that from every
--- other (a fragment in a clearing) stands alone as before.
+-- median, 1.08 times the radius) stands neighbourless in a full field.
+-- The share and neighbours stay as the radius gives them (a cell with
+-- no neighbour in it keeps share 1, as before, so the field's pruning
+-- is unchanged); only the isolated count looks further: such a cell is
+-- isolated only when its own nearest neighbour stands beyond 1.6 times
+-- the radius -- a fragment in a clearing, whose nearest is some 2.5
+-- times the radius away, still counts.
 function M.field_edges(cells, grounded, onpage)
   local set = {}
   for _, k in ipairs(grounded) do set[k.cell] = k end
@@ -802,6 +805,10 @@ function M.field_edges(cells, grounded, onpage)
       return n, g, list
     end
     local n, g, list = collect(nd)
+    -- Isolated: no grounded neighbour in the radius, and either cells
+    -- stand in the radius none of which is grounded, or the nearest
+    -- cell on the page stands beyond 1.6 times the radius (see above).
+    local isolated = g == 0 and (n > 0 or #cells <= 1 or nd == math.huge)
     if n == 0 and #cells > 1 and nd ~= math.huge then
       -- Its own nearest on the page, by widening bucket rings (a cell in
       -- ring k+1 lies more than k bucket widths away in some axis, so
@@ -822,11 +829,11 @@ function M.field_edges(cells, grounded, onpage)
         end
         if best < math.huge and ring * nd >= math.sqrt(best) then break end
       end
-      if best < math.huge and math.sqrt(best) <= 1.6 * nd then n, g, list = collect(1.6 * math.sqrt(best)) end
+      isolated = best == math.huge or math.sqrt(best) > 1.6 * nd
     end
     info.share[k] = n > 0 and g / n or 1
     neighbours[k] = list
-    if g == 0 then info.isolated = info.isolated + 1 end
+    if isolated then info.isolated = info.isolated + 1 end
     if g < n then info.edge = info.edge + 1 end
   end
   -- Depth from the edge, breadth first.
