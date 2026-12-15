@@ -794,6 +794,7 @@ M.DEFAULTS = {
   { "ground", "cells" }, { "ends", "cut" }, { "bands", "strap" }, { "bandwidth", "2" }, { "starfill", "split" },
   { "gapfill", "paper" }, { "alternate", "rows" }, { "panels", "on" }, { "lighten", "0.3" }, { "finish", "lines" },
   { "outer", "margin" }, { "edge", "cell" }, { "hero", "rosette" }, { "scale", "2" }, { "saturation", "1" },
+  { "joint", "flush" }, { "cellcolour", "single" },
 }
 function M.defaults(filter)
   local pages, failures = 0, {}

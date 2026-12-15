@@ -99,6 +99,7 @@ compile with a message naming the key.
 | `hero` | `rosette`, `phyllotaxis`, `rose`, `guilloche`, `turned_circles`, `circle_disc`, `cosmatesque`, `none` (default) | One large radial motif at a top corner of a pattern page |
 | `outer` | `bleed` (default), `margin` | How a pattern meets the paper's edge |
 | `joint` | `auto` (default), `gap`, `flush`, `frame` | How cosmatesque's hexagons meet their neighbours: a paper grout, edge to edge, or a shared dark frame line |
+| `cellcolour` | `auto` (default), `varied`, `single` | How cosmatesque's smallest hexagons (depth 1, one leaf colour each) are coloured: neighbours dealt round the three colours, or all in the one colour |
 | `scale` | 0.25 to 4 | The size of a pattern's cells, as a factor of their size for the field |
 | `cache` | `true` (default), `false` | Keeps each page's flora in a folder `<jobname>-flora/` beside the PDF so a later compile reuses it (see Long documents) |
 
@@ -271,7 +272,9 @@ Each `pattern` setting replaces the one before it, and
   hero's ring: Sierpinski triangles in a hexagon (the recursion depth
   follows the hexagon's size, at most 2, so the smallest triangles stay
   readable) on a dark ground, the smallest holes the paper. The
-  `joint` key sets how neighbours meet (a paper grout by default).
+  `joint` key sets how neighbours meet (a paper grout by default), and
+  the `cellcolour` key how the smallest hexagons are coloured
+  (neighbouring hexagons dealt round the three colours by default).
   Groups: `cosmati`, `italian`, `triangular`.
 
 `density` sets how close to the text the field comes and how sharply it

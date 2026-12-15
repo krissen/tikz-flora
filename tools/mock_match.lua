@@ -73,19 +73,20 @@ local MOCKS = {
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
   { "audit-cosma-bandgap", "cosmatesque", 0, nil, "perimeterwidth=12",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  -- The same three bands with the trial neighbour colouring
-  -- (pattern_opts.colouring = "neighbours"): at depth 1 the small cells
-  -- cycle through the three leaf colours, no two neighbours alike.
-  { "audit-cosma-bandcol-flush", "cosmatesque", 0, { colouring = "neighbours" },
-    "perimeterwidth=12, joint=flush", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-cosma-bandcol-frame", "cosmatesque", 0, { colouring = "neighbours" },
-    "perimeterwidth=12, joint=frame", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-cosma-bandcol-gap", "cosmatesque", 0, { colouring = "neighbours" },
-    "perimeterwidth=12", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  -- A field at scale 0.5, where the cells are at depth 1: today's one
-  -- colour beside the trial neighbour colouring (joint=gap, both).
-  { "audit-cosma-field05", "cosmatesque", 240, nil, "scale=0.5" },
-  { "audit-cosma-field05col", "cosmatesque", 240, { colouring = "neighbours" }, "scale=0.5" },
+  -- The same three bands with cellcolour=varied (also the default):
+  -- at depth 1 the small cells cycle through the three leaf colours,
+  -- no two neighbours alike. cellcolour=single is the one-colour band
+  -- above (audit-cosma-band*).
+  { "audit-cosma-bandcol-flush", "cosmatesque", 0, nil,
+    "cellcolour=varied, perimeterwidth=12, joint=flush", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
+  { "audit-cosma-bandcol-frame", "cosmatesque", 0, nil,
+    "cellcolour=varied, perimeterwidth=12, joint=frame", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
+  { "audit-cosma-bandcol-gap", "cosmatesque", 0, nil,
+    "cellcolour=varied, perimeterwidth=12", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
+  -- A field at scale 0.5, where the cells are at depth 1: one colour
+  -- (cellcolour=single) beside the varied neighbours (joint=gap, both).
+  { "audit-cosma-field05", "cosmatesque", 240, nil, "scale=0.5, cellcolour=single" },
+  { "audit-cosma-field05col", "cosmatesque", 240, nil, "scale=0.5, cellcolour=varied" },
   -- Truchet against a text block on a 16:9 page, and in a 12 mm perimeter
   -- band (edge=cell in both): cut, closed (the default) and whole bands
   -- falling away, by the ends key.

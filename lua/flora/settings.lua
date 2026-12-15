@@ -53,6 +53,7 @@ M.about = {
   { "ground", "auto, off, panel, motif, round, cells", "Whether a pattern that has a ground (asanoha, sikku_kolam, rosette_lattice) lays it under its cells, and how it ends toward the text: auto (the default) leaves the paper on light paper and lays a panel on a dark backdrop; off leaves the page; panel lays one panel with a straight edge; motif ends it along the pattern's own motifs; round gives it a rounded edge; cells lays a piece under every cell. on is panel." },
   { "ends", "auto, closed, bleed, whole, cut", "How a pattern's lines end where the field ends (sikku_kolam, celtic_knot, truchet): auto (the default), each pattern's own, closed for all three; closed turns every line back at the field's edge, so none ends loose -- celtic_knot as one closed panel filling the field, its loops turning back just inside the paper's edges, truchet's bands paired off and turning back along the edge on its dropped side -- and bleed lets celtic_knot's panel run off the paper's edges instead (under outer=margin it closes at the margin, as closed does) and is closed for the other patterns; whole lets each line fall away whole with its dots (truchet: a band that cannot stand whole falls away whole, which leaves a narrow band nearly empty); cut cuts the lines cell by cell." },
   { "joint", "auto, gap, flush, frame", "How a pattern's cells meet their neighbours at their shared edges (cosmatesque): auto, the default, each pattern's own (gap for cosmatesque); gap shrinks each cell a little, leaving a narrow paper grout between neighbours, its width in proportion to the cell; flush meets edge to edge with no grout; frame draws a dark frame line along each edge, centred on it so neighbours share the one line. A pattern with no joint is painted as it is, whatever the value." },
+  { "cellcolour", "auto, varied, single", "How a pattern's smallest cells are coloured (cosmatesque at recursion depth 1, where a cell shows one leaf colour only): auto, the default, each pattern's own (varied for cosmatesque); varied deals the neighbouring cells round the pattern's colours so no two neighbours share one (the honeycomb takes three); single lays every such cell in the one colour. Larger cells, which already show every colour within the cell, are unchanged either way, and a pattern with no such cells is painted as it is, whatever the value." },
   { "panels", "auto, on, off", "Whether sikku_kolam is laid out in symmetric panels, each walled in and the same under turns and reflections: auto (the default) and on do, off draws one free kolam over the field." },
   { "starfill", "auto, whole, split", "How a star pattern's star is coloured (khatam): auto (the default) and whole lay the whole star in the first field; split lays the star's two squares in the two fields, its square on its point in the first and the other's four corners in the second." },
   { "gapfill", "auto, field, paper", "What fills the space between a star pattern's stars (khatam's crosses, hexagram_lattice's rhombs): auto (the default) and field the second field, paper the paper. Under starfill=split khatam's crosses are always the paper." },
@@ -283,6 +284,11 @@ end)
 M.define("joint", function(v)
   for _, m in ipairs({ "auto", "gap", "flush", "frame" }) do if v == m then return v end end
   return nil, "joint must be auto, gap, flush or frame"
+end)
+
+M.define("cellcolour", function(v)
+  for _, m in ipairs({ "auto", "varied", "single" }) do if v == m then return v end end
+  return nil, "cellcolour must be auto, varied or single"
 end)
 
 M.define("panels", function(v)
@@ -633,7 +639,7 @@ M.SPEC = {
   pattern = "pattern", edge = "pattern_edge", outer = "pattern_outer", scale = "pattern_scale",
   hero = "pattern_hero", patternpalette = "patternpalette", saturation = "pattern_saturation",
   finish = "pattern_finish", bands = "pattern_bands", bandwidth = "pattern_bandwidth", ground = "pattern_ground",
-  ends = "pattern_ends", panels = "pattern_panels", lighten = "pattern_lighten", joint = "pattern_joint",
+  ends = "pattern_ends", panels = "pattern_panels", lighten = "pattern_lighten", joint = "pattern_joint", cellcolour = "pattern_cellcolour",
   starfill = "pattern_starfill", gapfill = "pattern_gapfill", alternate = "pattern_alternate",
   glint = "pattern_glint", herogilding = "pattern_herogilding", deviant = "pattern_deviant", stray = "pattern_stray",
   [Band.WIDTH] = "perimeter_width", [Band.FLORA] = "perimeter_flora", [Band.FLORA_DENSITY] = "perimeter_density",
@@ -647,7 +653,7 @@ M.SPEC = {
 -- palette, set role by role as palette is, so it is not one of them.
 M.PATTERN = { edge = "dissolve", hero = "none", outer = "bleed", scale = 1,
   saturation = 0.5, finish = "filled", bands = "auto", bandwidth = 1, ground = "auto",
-  ends = "auto", panels = "auto", lighten = 0, joint = "auto", starfill = "auto", gapfill = "auto", alternate = "auto",
+  ends = "auto", panels = "auto", lighten = 0, joint = "auto", cellcolour = "auto", starfill = "auto", gapfill = "auto", alternate = "auto",
   glint = "off", herogilding = "off", deviant = "off", stray = "off" }
 M.OWN = { layout = true, header = true, seed = true, cache = true, density = true, visitors = true, colourway = true }
 

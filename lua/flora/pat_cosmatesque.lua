@@ -14,17 +14,19 @@
 --         grout between neighbours is about 0,12 of a side wide at any
 --         cell size), leaving a narrow paper grout.
 --
--- Colour in small cells (trial, pattern_opts.colouring = "neighbours",
--- awaiting Kristian's choice): at depth 1 a cell shows one leaf colour
--- only, so a whole band of small cells is one colour. The honeycomb is
--- three-colourable -- the axial (q + 2r) mod 3 of a cell's place, which
--- differs for every neighbour -- and the trial turns each depth-1
--- cell's palette by its number, so neighbours always differ. Deeper
--- cells already show all three colours and are unchanged.
+-- Colour in small cells, by the cellcolour setting (auto takes this
+-- pattern's varied): at depth 1 a cell shows one leaf colour only, so
+-- a whole band of small cells would be one colour under single. The
+-- honeycomb is three-colourable -- the axial (q + 2r) mod 3 of a
+-- cell's place, which differs for every neighbour -- and varied turns
+-- each depth-1 cell's palette by its number, so neighbours always
+-- differ. Deeper cells already show all three colours and are
+-- unchanged either way.
 
 local K = require("flora.pat_kit")
 local Hero = require("flora.pattern_hero")
 local pi, cos, sin = math.pi, math.cos, math.sin
+local SCALE, WIDTH = 26, 1.6
 
 local function hexring(c, ink)
   if c._rings and c._ink == ink and c._shift == (c.shift or 0) then return c._rings end
@@ -57,11 +59,11 @@ return {
   tags = { "cosmati", "italian", "triangular" },
   roles = { "band", "a", "b", "accent", "paper" },
   surface = true,
-  joint = "gap",
-  scale = 26,
+  joint = "gap", cellcolour = "varied",
+  scale = SCALE,
   -- No core is drawn (the figure's strokes are set by its own radii);
   -- width and core keep core_shows false, so glint=core says so.
-  width = 1.6, core = 0.45, bands = "strap", lines_bands = "line",
+  width = WIDTH, core = 0.45, bands = "strap", lines_bands = "line",
   cells = function(env)
     -- env.size is the hexagon's width across flats at this scale; its
     -- circumradius (its side) is that over sqrt(3). Pointy-top axial
@@ -70,7 +72,14 @@ return {
     local Rc = env.size / math.sqrt(3)
     local dx, dy = env.size, 1.5 * Rc
     local joint = (env.opts and env.opts.joint) or "gap"
-    local colouring = env.opts and env.opts.colouring == "neighbours"
+    local colouring = env.opts and env.opts.cellcolour == "varied"
+    -- The frame line's reach (joint=frame): the stroke is centred on
+    -- the edge at max(1.2, 0.13R) wide (paint below), reaching half of
+    -- that past the outline, where the judge allows a cell half the
+    -- band's width + its pad. The pad tops the allowance up to the
+    -- frame line's own reach; the test measures the painted line.
+    local bwkey = (env.opts and tonumber(env.opts.bandwidth)) or 1
+    local bw = env.size * (WIDTH / SCALE) * bwkey
     local function radius()
       if joint == "gap" then return math.max(1, Rc * 0.93) end
       return Rc
@@ -85,6 +94,7 @@ return {
           verts[#verts + 1] = { x + Rc * cos(a), y + Rc * sin(a) }
         end
         out[#out + 1] = { x = x, y = y, R = small, joint = joint,
+          pad = joint == "frame" and math.max(0, math.max(1.2, small * 0.13) / 2 - bw / 2) or nil,
           shift = colouring and (q + 2 * r) % 3 or 0,
           verts = verts, tile = verts, paint = paint, construct = construct }
       end

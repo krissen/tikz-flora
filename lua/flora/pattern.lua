@@ -1700,6 +1700,12 @@ function M.paint(spec, pt)
   local joint = key(spec, "joint")
   if joint == "auto" then joint = p.joint end
   if opts.joint == nil then opts.joint = joint end
+  -- The cellcolour key (cosmatesque's smallest cells): auto takes the
+  -- pattern's own (varied for cosmatesque); a pattern with no such
+  -- cells reads varied and is painted as it is.
+  local cellcolour = key(spec, "cellcolour")
+  if cellcolour == "auto" then cellcolour = p.cellcolour or "varied" end
+  if opts.cellcolour == nil then opts.cellcolour = cellcolour end
   -- The bandwidth key, for a pattern that sizes its own turns by the
   -- painted band's width (truchet's hairpins: their reach is set
   -- against it).

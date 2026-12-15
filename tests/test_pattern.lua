@@ -1332,9 +1332,9 @@ do
     local kinds = 0
     for _ in pairs(by_rgb) do kinds = kinds + 1 end
     H.check(n_ring == 48 and kinds == 2, "cosmatesque hero ring: " .. n_ring .. " triangles in " .. kinds .. " colours, not 24 + 24")
-    -- The trial neighbour colouring (pattern_opts.colouring): at depth 1
-    -- the leaf colours of neighbouring cells differ, and without the
-    -- trial key they are the same colour, as today.
+    -- The cellcolour key at depth 1: varied deals neighbouring cells
+    -- different leaf colours; single (and no key at the cells level)
+    -- lays them in the one colour.
     local function leaf_colours(cell)
       local _, by_rgb = count_paths(cell.paint, cell)
       H.check(by_rgb[ink.dark] ~= nil and by_rgb[ink.paper] ~= nil, "cosmatesque cell: ground or paper holes missing")
@@ -1360,10 +1360,43 @@ do
       H.check(na == 1 and nb == 1, "cosmatesque depth-1 cell: not one leaf colour (" .. trial .. ")")
       return shared
     end
-    H.check(not neighbours_differ({ colouring = "neighbours" }, "trial"),
-      "cosmatesque neighbour colouring: neighbouring depth-1 cells share a leaf colour")
-    H.check(neighbours_differ({}, "default"),
-      "cosmatesque neighbour colouring: the default no longer paints depth-1 cells in one colour")
+    H.check(not neighbours_differ({ cellcolour = "varied" }, "varied"),
+      "cosmatesque cellcolour=varied: neighbouring depth-1 cells share a leaf colour")
+    H.check(neighbours_differ({}, "no key"),
+      "cosmatesque cellcolour: depth-1 cells without the key no longer paint in one colour")
+    -- The key on whole pages: single and varied differ where cells
+    -- are at depth 1 (scale 0.5 here) and agree where they are deeper
+    -- (scale 2); auto is varied.
+    local function cc_body(extra)
+      local o = { pattern = { cosmatesque = 1 }, layout = "surround", pattern_edge = "cell", pattern_scale = 0.5 }
+      for k, v in pairs(extra) do o[k] = v end
+      return page(o):body()
+    end
+    H.check(cc_body({ pattern_cellcolour = "single" }) ~= cc_body({ pattern_cellcolour = "varied" }),
+      "cellcolour: single and varied paint the same page at depth 1")
+    H.check(cc_body({}) == cc_body({ pattern_cellcolour = "varied" }), "cellcolour: auto is not varied at depth 1")
+    H.check(cc_body({ pattern_cellcolour = "single", pattern_scale = 2 }) == cc_body({ pattern_cellcolour = "varied", pattern_scale = 2 }),
+      "cellcolour: single and varied differ on deeper cells")
+    -- The frame line's reach is in the cell's pad: measured on the
+    -- stroke the paint actually draws, at three bandwidths.
+    for _, bwk in ipairs({ 0.25, 1, 4 }) do
+      local cells = cosma.cells({ x0 = 0, y0 = 0, x1 = 90, y1 = 90, size = 26, rng = Rng.new(1),
+        opts = { joint = "frame", bandwidth = bwk } })
+      local c = cells[5]
+      local bw = 26 * (1.6 / 26) * bwk
+      local fw = math.max(1.2, c.R * 0.13)
+      H.check(c.pad ~= nil and math.abs(c.pad - math.max(0, fw / 2 - bw / 2)) < 1e-9,
+        "cosmatesque frame pad at bandwidth " .. bwk .. ": pad " .. tostring(c.pad) .. ", frame half " .. fw / 2 .. ", band half " .. bw / 2)
+      local widths = {}
+      local fake = { metal = 0, fill = function() end,
+        stroke = function(_, _, w) widths[#widths + 1] = w end }
+      c.paint(fake, c, ink)
+      H.check(widths[#widths] == fw, "cosmatesque frame stroke at bandwidth " .. bwk .. ": painted width " .. tostring(widths[#widths]) .. ", not " .. fw)
+      H.check(fw / 2 <= bw / 2 + (c.pad or 0) + 1e-9,
+        "cosmatesque frame line at bandwidth " .. bwk .. ": painted reach past the judge's allowance")
+    end
+    local plain = cosma.cells({ x0 = 0, y0 = 0, x1 = 90, y1 = 90, size = 26, rng = Rng.new(1), opts = { joint = "gap" } })[5]
+    H.check(plain.pad == nil, "cosmatesque pad: set without the frame joint")
   end
   -- Growth and touches for the pattern and the hero.
   do
