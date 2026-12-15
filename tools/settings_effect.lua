@@ -16,7 +16,14 @@
 --
 -- Options:
 --   --out FILE       write the table there (default: standard output)
+--   --data FILE      also write the site's data file there: a key by
+--                     pattern, and herogilding by hero, as measured (a
+--                     missing entry shows the control)
+--   --from FILE      write the data file from a saved table, painting nothing
+--   --work DIR       where the images of the hero check are written
+--                     (default: build/settings-effect)
 --   --keys LIST      only these setting keys (default: all)
+--   --patterns LIST  only these patterns (default: all)
 --   --contexts LIST  only these contexts, by name (default: all)
 --   --list           print the contexts' names and stop
 
@@ -48,7 +55,7 @@ while arg[i] do
   if a == "--list" then
     opts.list = true
     i = i + 1
-  elseif (a == "--out" or a == "--keys" or a == "--contexts") and v then
+  elseif (a == "--out" or a == "--keys" or a == "--contexts" or a == "--patterns" or a == "--data" or a == "--from" or a == "--work") and v then
     opts[a:sub(3)] = v
     i = i + 2
   else
@@ -58,10 +65,20 @@ end
 
 -- The contexts: a page without settings, and the settings it opens with.
 local ARTICLE = { width = 360, height = 270, text = { x0 = 120, y0 = 40, x1 = 330, y1 = 230 }, seed = 7, layout = "left" }
+-- An A4 page, for the hero check: a hero's lines can lie under the field's
+-- fills on a page of the mixer's size, and what the user sees is the page.
+local A4 = { width = 595, height = 842, text = { x0 = 150, y0 = 120, x1 = 445, y1 = 722 }, seed = 7, layout = "left" }
 local CONTEXTS = {}
 local function context(name, spec, set) CONTEXTS[#CONTEXTS + 1] = { name = name, spec = spec, set = set or "" } end
 -- Every pattern, on an article page.
-for _, p in ipairs(Catalog.patterns) do context("pattern/" .. p.name, ARTICLE, "pattern=" .. p.name) end
+local only
+if opts.patterns then
+  only = {}
+  for n in opts.patterns:gmatch("[^,]+") do only[n] = true end
+end
+for _, p in ipairs(Catalog.patterns) do
+  if not only or only[p.name] then context("pattern/" .. p.name, ARTICLE, "pattern=" .. p.name) end
+end
 -- The layouts, with a pattern and with flora, on A4 and on a slide.
 for _, l in ipairs({ "perimeter", "surround", "title" }) do
   context("pattern-kikko/" .. l, ARTICLE, "pattern=kikko, layout=" .. l)
@@ -76,7 +93,7 @@ context("hero", ARTICLE, "pattern=rosette_lattice, hero=rosette")
 context("random-ink", ARTICLE, "spin=1, palette={hero=random, blooms=random}")
 context("dark", ARTICLE, "pattern=rosette_lattice, backdrop=dark")
 context("flora", ARTICLE, "")
-context("slide-flora", Slides, "")
+context("slide-flora", Slides, "pattern=none")
 
 -- The values of a key: every value the catalog lists for it, two for a
 -- number, and a small table where it takes one.
@@ -155,8 +172,115 @@ local function paint(spec, set)
   return nil, err
 end
 
+-- Whether herogilding shows on a hero in the image, not just in the bytes:
+-- the two pages rendered (pdftocairo, magick compare), gold lines being
+-- able to lie under the field's fills. `work` is a directory of the run's.
+local Pdf = require("flora.pdfout")
+local function image_diff(spec, base, probe, work)
+  local function render(set, name)
+    local s = copy(spec)
+    local st = Settings.parse(set)
+    Settings.to_spec(st, s)
+    for k, f in pairs({ layout = "layout", seed = "seed", header = "header", spin = "spin" }) do
+      if st[k] ~= nil then s[f] = st[k] end
+    end
+    Paint.reset_resources()
+    local pt = Compose.page(s)
+    local path = work .. "/" .. name
+    local f = assert(io.open(path .. ".pdf", "wb"))
+    f:write(Pdf.encode(pt, s.width, s.height))
+    f:close()
+    os.execute("pdftocairo -png -singlefile -r 100 " .. path .. ".pdf " .. path .. " > /dev/null 2>&1")
+    return path .. ".png"
+  end
+  local a, b = render(base, "a"), render(base .. ", " .. probe, "b")
+  local pipe = io.popen("magick compare -metric AE " .. a .. " " .. b .. " null: 2>&1")
+  local said = pipe and pipe:read("a") or ""
+  if pipe then pipe:close() end
+  return tonumber(said:match("^%s*([%d.eE+-]+)")) or 0
+end
+
+-- The site's data file, from the table's cells (context -> key -> "1") and
+-- the heroes: a key by pattern, herogilding by hero. A pattern, hero or key
+-- left out shows the control (the site says so and asks for a new measure).
+local function write_data(path, cells, work)
+  local keys = {}
+  for _, row in ipairs(Settings.about) do
+    if values_of(row[1]) then keys[#keys + 1] = row[1] end
+  end
+  local lines = { "{", '  "source": "tools/settings_effect.lua",' }
+  -- A pattern's row is what changed on its plain page; a layout's or a
+  -- backdrop's effect on a key is the visibility conditions' business.
+  local by_pattern = {}
+  for name, row in pairs(cells) do
+    local pat = name:match("^pattern/(.+)$")
+    if pat then
+      by_pattern[pat] = by_pattern[pat] or {}
+      for k, v in pairs(row) do
+        if v == "1" then by_pattern[pat][k] = "1" end
+      end
+    end
+  end
+  local pats = {}
+  for _, p in ipairs(Catalog.patterns) do
+    if by_pattern[p.name] then
+      local row = {}
+      for _, k in ipairs(keys) do row[#row + 1] = string.format('"%s": %d', k, by_pattern[p.name][k] == "1" and 1 or 0) end
+      pats[#pats + 1] = string.format('    "%s": { %s }', p.name, table.concat(row, ", "))
+    end
+  end
+  lines[#lines + 1] = '  "patterns": {'
+  lines[#lines + 1] = table.concat(pats, ",\n")
+  lines[#lines + 1] = '  },'
+  local hs = {}
+  for _, h in ipairs(require("flora.pattern_hero").names()) do
+    if h ~= "none" then
+      local base = "pattern=rosette_lattice, hero=" .. h
+      local n = image_diff(copy(A4), base, "herogilding=on", work)
+      hs[#hs + 1] = string.format('    "%s": { "herogilding": %d }', h, n > 0 and 1 or 0)
+      io.stderr:write("hero ", h, ": ", n, " px differ\n")
+    end
+  end
+  lines[#lines + 1] = '  "heroes": {'
+  lines[#lines + 1] = table.concat(hs, ",\n")
+  lines[#lines + 1] = '  }'
+  lines[#lines + 1] = "}"
+  local f = assert(io.open(path, "w"))
+  f:write(table.concat(lines, "\n"), "\n")
+  f:close()
+end
+
 if opts.list then
   for _, c in ipairs(CONTEXTS) do io.write(c.name, "\n") end
+  return
+end
+
+-- A saved table, as the cells of the data file: context -> key -> "1".
+local function parse_table(text)
+  local cells, head = {}, nil
+  for line in text:gmatch("[^\n]+") do
+    local f = {}
+    for x in (line .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = x end
+    if not head then
+      head = f
+    else
+      for col = 2, #head - 1 do
+        cells[head[col]] = cells[head[col]] or {}
+        cells[head[col]][f[1]] = f[col]
+      end
+    end
+  end
+  return cells
+end
+
+if opts.from then
+  local f = assert(io.open(opts.from))
+  local text = f:read("a")
+  f:close()
+  if not opts.data then usage_error("--from needs --data: the file it writes") end
+  local work = opts.work or "build/settings-effect"
+  os.execute("mkdir -p " .. work)
+  write_data(opts.data, parse_table(text), work)
   return
 end
 
@@ -182,7 +306,8 @@ end
 local head = { "setting" }
 for _, c in ipairs(ctxs) do head[#head + 1] = c.name end
 head[#head + 1] = "s"
-out:write(table.concat(head, "\t"), "\n")
+local written = { table.concat(head, "\t") .. "\n" }
+out:write(written[1])
 for _, row in ipairs(Settings.about) do
   local key = row[1]
   local values = values_of(key)
@@ -203,8 +328,14 @@ for _, row in ipairs(Settings.about) do
     end
     io.stderr:write(key, " ", string.format("%.1f", os.clock() - t0), " s\n")
     cells[#cells + 1] = string.format("%.2f", os.clock() - t0)
-    out:write(table.concat(cells, "\t"), "\n")
+    written[#written + 1] = table.concat(cells, "\t") .. "\n"
+    out:write(written[#written])
     out:flush()
   end
 end
 if out ~= io.stdout then out:close() end
+if opts.data then
+  local work = opts.work or "build/settings-effect"
+  os.execute("mkdir -p " .. work)
+  write_data(opts.data, parse_table(table.concat(written)), work)
+end
