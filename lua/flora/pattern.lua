@@ -745,10 +745,13 @@ end
 -- less at its edge) and its depth, how many steps it lies from the edge
 -- (0 at the edge). Neighbours are the cells nearer than 1.6 times the
 -- usual distance to a cell's nearest one; a cell with no neighbour that
--- near -- a kind whose centres stand farther apart than the usual (the
+-- near, whose own nearest still stands within 1.6 times that radius --
+-- a kind whose centres stand farther apart than the usual (the
 -- dodecagons of stars_4_6_12: their nearest centre is 1.73 times the
--- median) -- takes its own nearest ring instead, at 1.6 times its own
--- nearest distance, rather than standing neighbourless in a full field.
+-- median, 1.08 times the radius) -- takes its own nearest ring instead,
+-- at 1.6 times its own nearest distance, rather than standing
+-- neighbourless in a full field. A cell farther than that from every
+-- other (a fragment in a clearing) stands alone as before.
 function M.field_edges(cells, grounded, onpage)
   local set = {}
   for _, k in ipairs(grounded) do set[k.cell] = k end
@@ -819,7 +822,7 @@ function M.field_edges(cells, grounded, onpage)
         end
         if best < math.huge and ring * nd >= math.sqrt(best) then break end
       end
-      if best < math.huge then n, g, list = collect(1.6 * math.sqrt(best)) end
+      if best < math.huge and math.sqrt(best) <= 1.6 * nd then n, g, list = collect(1.6 * math.sqrt(best)) end
     end
     info.share[k] = n > 0 and g / n or 1
     neighbours[k] = list
