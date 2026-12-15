@@ -22,9 +22,17 @@
 --   --from FILE      write the data file from a saved table, painting nothing
 --   --work DIR       where the images of the hero check are written
 --                     (default: build/settings-effect)
+--   --scale F        the article page F times as large (default 1), to make
+--                     a heavy row affordable; the proportions stay
 --   --keys LIST      only these setting keys (default: all)
 --   --patterns LIST  only these patterns (default: all)
 --   --contexts LIST  only these contexts, by name (default: all)
+--   --reference      the reference rows instead: every layout, both
+--                     expressions, both page kinds (for the site's rule)
+--   -j N             reference rows in N processes at once (default 1);
+--                     each row is written as it ends, and a rerun skips
+--                     the rows already there
+--   --row NAME       (inside -j) the one reference row this process paints
 --   --list           print the contexts' names and stop
 
 package.path = "./lua/?.lua;" .. package.path
@@ -55,6 +63,18 @@ while arg[i] do
   if a == "--list" then
     opts.list = true
     i = i + 1
+  elseif a == "--reference" then
+    opts.reference = true
+    i = i + 1
+  elseif a == "-j" and v then
+    opts.jobs = tonumber(v) or usage_error("-j takes a number")
+    i = i + 2
+  elseif a == "--row" and v then
+    opts.row = v
+    i = i + 2
+  elseif a == "--scale" and v then
+    opts.scale = tonumber(v) or usage_error("--scale takes a number")
+    i = i + 2
   elseif (a == "--out" or a == "--keys" or a == "--contexts" or a == "--patterns" or a == "--data" or a == "--from" or a == "--work") and v then
     opts[a:sub(3)] = v
     i = i + 2
@@ -65,6 +85,11 @@ end
 
 -- The contexts: a page without settings, and the settings it opens with.
 local ARTICLE = { width = 360, height = 270, text = { x0 = 120, y0 = 40, x1 = 330, y1 = 230 }, seed = 7, layout = "left" }
+if opts.scale and opts.scale ~= 1 then
+  local f = opts.scale
+  for k, v in pairs(ARTICLE) do if type(v) == "number" then ARTICLE[k] = v * f end end
+  for k, v in pairs(ARTICLE.text) do ARTICLE.text[k] = v * f end
+end
 -- An A4 page, for the hero check: a hero's lines can lie under the field's
 -- fills on a page of the mixer's size, and what the user sees is the page.
 local A4 = { width = 595, height = 842, text = { x0 = 150, y0 = 120, x1 = 445, y1 = 722 }, seed = 7, layout = "left" }
@@ -88,12 +113,91 @@ context("flora/perimeter", ARTICLE, "layout=perimeter")
 for _, l in ipairs({ "left", "perimeter", "surround" }) do
   context("slide-pattern/" .. l, Slides, "pattern=kikko, layout=" .. l)
 end
--- A hero, a colourway's random ink, a dark page.
+-- The reference rows: every layout, both expressions, both page kinds, on
+-- one reference content (kikko for Geometry, plain flora for Flora).
+if opts.reference then
+  CONTEXTS = {}
+  for _, kind in ipairs({ { "A4", ARTICLE }, { "slide", Slides } }) do
+    for _, expr in ipairs({ "geometry", "flora" }) do
+      for _, lay in ipairs(Catalog.layouts) do
+        local l = lay.name
+        context(string.format("ref/%s/%s/%s", expr, kind[1], l), kind[2],
+          (expr == "geometry" and "pattern=kikko, " or "") .. "layout=" .. l)
+      end
+    end
+  end
+end
+
+-- The reference rows in N processes: each row its own process and file, the
+-- table assembled as they end, a rerun skipping the rows already there.
+if opts.reference and opts.row then
+  local keep = {}
+  for _, c in ipairs(CONTEXTS) do if c.name == opts.row then keep[#keep + 1] = c end end
+  if #keep == 0 then usage_error("--row: no such context " .. opts.row) end
+  CONTEXTS = keep
+end
+if opts.reference and (opts.jobs or 1) > 1 and not opts.row then
+  if not opts.out then usage_error("-j needs --out: the table it fills") end
+  local parts = opts.out .. ".parts"
+  os.execute("mkdir -p " .. parts)
+  local function part_of(name) return string.format("%s/%s.tsv", parts, name:gsub("/", "_")) end
+  local function assemble()
+    local cells, secs, order, seen = {}, {}, {}, {}
+    for _, c in ipairs(CONTEXTS) do
+      local f = io.open(part_of(c.name))
+      if f then
+        for line in f:lines() do
+          local k, cell, sec = line:match("^(.-)\t(.)\t(.*)$")
+          if k then
+            cells[c.name] = cells[c.name] or {}
+            if not seen[k] then seen[k] = true; order[#order + 1] = k end
+            cells[c.name][k] = cell
+            secs[k] = (secs[k] or 0) + (tonumber(sec) or 0)
+          end
+        end
+        f:close()
+      end
+    end
+    local out = assert(io.open(opts.out, "w"))
+    local head = { "setting" }
+    for _, c in ipairs(CONTEXTS) do head[#head + 1] = c.name end
+    head[#head + 1] = "s"
+    out:write(table.concat(head, "\t"), "\n")
+    for _, k in ipairs(order) do
+      local line = { k }
+      for _, c in ipairs(CONTEXTS) do line[#line + 1] = (cells[c.name] and cells[c.name][k]) or "0" end
+      line[#line + 1] = string.format("%.2f", secs[k] or 0)
+      out:write(table.concat(line, "\t"), "\n")
+    end
+    out:close()
+  end
+  local todo = {}
+  for _, c in ipairs(CONTEXTS) do
+    local f = io.open(part_of(c.name))
+    if f then f:close() else todo[#todo + 1] = c.name end
+  end
+  local at = 1
+  while at <= #todo do
+    local batch = {}
+    for k = at, math.min(at + opts.jobs - 1, #todo) do
+      batch[#batch + 1] = string.format("texlua %s --reference --row %s --out %s%s", arg[0], todo[k], part_of(todo[k]),
+        opts.scale and (" --scale " .. opts.scale) or "")
+    end
+    os.execute(table.concat(batch, " & ") .. " & wait")
+    assemble()
+    at = at + opts.jobs
+  end
+  return
+end
+
+-- A hero, a colourway's random ink, a dark page (not in the reference rows).
+if not opts.reference then
 context("hero", ARTICLE, "pattern=rosette_lattice, hero=rosette")
-context("random-ink", ARTICLE, "spin=1, palette={hero=random, blooms=random}")
+context("random-ink", ARTICLE, "spin=1, palette={hero=random}")
 context("dark", ARTICLE, "pattern=rosette_lattice, backdrop=dark")
 context("flora", ARTICLE, "")
 context("slide-flora", Slides, "pattern=none")
+end
 
 -- The values of a key: every value the catalog lists for it, two for a
 -- number, and a small table where it takes one.
@@ -205,7 +309,12 @@ local function fields_of(name)
   local f = { project = "article", expression = "geometry", layout = "left", backdrop = "light", pattern = "", hero = "none", randomInk = 0 }
   local kind, rest = name:match("^([^/]+)/(.*)$")
   if not kind then kind, rest = name, "" end
-  if kind == "pattern" then f.pattern = rest
+  if kind == "ref" then
+    local expr, sort, l = rest:match("^([^/]+)/([^/]+)/(.+)$")
+    f.expression, f.layout = expr, l
+    f.project = sort == "slide" and "beamer" or "article"
+    f.pattern = expr == "geometry" and "kikko" or ""
+  elseif kind == "pattern" then f.pattern = rest
   elseif kind == "pattern-kikko" then f.pattern, f.layout = "kikko", rest
   elseif kind == "slide-pattern" then f.project, f.pattern, f.layout = "beamer", "kikko", rest
   elseif kind == "slide-flora" then f.project, f.expression = "beamer", "flora"
@@ -228,11 +337,11 @@ end
 -- shows it. A missing setting, pattern or hero shows the control (the site
 -- says so and asks for a new measure).
 local function write_data(path, cells, work, order)
-  local lines = { "{", '  "source": "tools/settings_effect.lua",', '  "contexts": [' }
+  local lines = { "{" }
   local rows = {}
   for _, name in ipairs(order) do
     local cell = cells[name]
-    if cell then
+    if cell and not name:find("^ref/") then
       local f = fields_of(name)
       local kv = {}
       for _, k in ipairs(KEYS) do
@@ -242,6 +351,21 @@ local function write_data(path, cells, work, order)
         name, f.project, f.expression, f.layout, f.backdrop, f.pattern, f.hero, f.randomInk, table.concat(kv, ", "))
     end
   end
+  local refs = {}
+  for _, name in ipairs(order) do
+    local cell = cells[name]
+    if cell and name:find("^ref/") then
+      local f = fields_of(name)
+      local kv = {}
+      for _, k in ipairs(KEYS) do kv[#kv + 1] = string.format('"%s": %s', k, cell[k] == "1" and "1" or (cell[k] == "E" and '"E"' or "0")) end
+      refs[#refs + 1] = string.format('    { "name": "%s", "expression": "%s", "project": "%s", "layout": "%s", "backdrop": "%s", "pattern": "%s", "hero": "%s", "randomInk": %d, "keys": { %s } }',
+        name, f.expression, f.project, f.layout, f.backdrop, f.pattern, f.hero, f.randomInk, table.concat(kv, ", "))
+    end
+  end
+  lines[#lines + 1] = '  "reference": ['
+  lines[#lines + 1] = table.concat(refs, ",\n")
+  lines[#lines + 1] = '  ],'
+  lines[#lines + 1] = '  "contexts": ['
   lines[#lines + 1] = table.concat(rows, ",\n")
   lines[#lines + 1] = '  ],'
   local hs = {}
@@ -286,13 +410,20 @@ local function parse_table(text)
 end
 
 if opts.from then
-  local f = assert(io.open(opts.from))
-  local text = f:read("a")
-  f:close()
   if not opts.data then usage_error("--from needs --data: the file it writes") end
+  local cells, order, seen = {}, {}, {}
+  for path in opts.from:gmatch("[^,]+") do
+    local f = assert(io.open(path))
+    local text = f:read("a")
+    f:close()
+    local more, names = parse_table(text)
+    for name, row in pairs(more) do cells[name] = row end
+    for _, name in ipairs(names) do
+      if not seen[name] then seen[name] = true; order[#order + 1] = name end
+    end
+  end
   local work = opts.work or "build/settings-effect"
   os.execute("mkdir -p " .. work)
-  local cells, order = parse_table(text)
   write_data(opts.data, cells, work, order)
   return
 end
@@ -316,33 +447,51 @@ for _, c in ipairs(ctxs) do
   if not c.base then usage_error("the base page of " .. c.name .. " does not paint") end
 end
 
+local hit = {}
 local head = { "setting" }
 for _, c in ipairs(ctxs) do head[#head + 1] = c.name end
 head[#head + 1] = "s"
-local written = { table.concat(head, "\t") .. "\n" }
-out:write(written[1])
+local written = {}
+if not opts.row then
+  written[1] = table.concat(head, "\t") .. "\n"
+  out:write(written[1])
+end
 for _, row in ipairs(Settings.about) do
   local key = row[1]
   local values = values_of(key)
-  if (not want or want[key]) and values then
+  -- The three the panel leaves out are not measured in the reference rows.
+  local skip = opts.reference and (key == "tune" or key == "cache" or key == "giltdpi")
+  if (not want or want[key]) and values and not skip then
     local t0, cells = os.clock(), { key }
     for _, c in ipairs(ctxs) do
       local changed, failed = false, false
-      for _, v in ipairs(values) do
+      -- A one needs one value; a zero needs them all. The value that changed
+      -- the left page is tried first, so a key with an effect is cheap.
+      local vals = values
+      if opts.reference and hit[key] then
+        vals = { hit[key] }
+        for _, v in ipairs(values) do if v ~= hit[key] then vals[#vals + 1] = v end end
+      end
+      for _, v in ipairs(vals) do
         local ok, body, err = pcall(paint, c.spec, c.set ~= "" and (c.set .. ", " .. v) or v)
         if not ok or body == nil then
           io.stderr:write(key, " ", c.name, " ", v, ": ", tostring(ok and err or body), "\n")
           failed = true
         elseif body ~= c.base then
           changed = true
+          if not hit[key] then hit[key] = v end
+          break
         end
       end
       cells[#cells + 1] = changed and "1" or (failed and "E" or "0")
     end
     io.stderr:write(key, " ", string.format("%.1f", os.clock() - t0), " s\n")
     cells[#cells + 1] = string.format("%.2f", os.clock() - t0)
-    written[#written + 1] = table.concat(cells, "\t") .. "\n"
-    out:write(written[#written])
+    if opts.row then out:write(key, "\t", cells[2], "\t", cells[#cells], "\n")
+    else
+      written[#written + 1] = table.concat(cells, "\t") .. "\n"
+      out:write(written[#written])
+    end
     out:flush()
   end
 end
