@@ -851,4 +851,26 @@ do
   H.check(on.pattern.inks.ground ~= nil and on.pattern.grounded > 0, "ground=on painted no ground")
 end
 
+-- Truchet closed (ends=closed, pattern_opts.reweave): every band end in
+-- the field's interior is shared by exactly two arcs and no arc crosses
+-- another, in a field and in a perimeter band (tests/pattern_units.lua).
+do
+  local Units = dofile("tests/pattern_units.lua")
+  local cases = {
+    { layout = "surround", pattern_edge = "cell" },
+    { layout = "left", pattern_edge = "cell" },
+    { layout = "perimeter", pattern_edge = "cell", perimeter_width = 12,
+      text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } },
+  }
+  for _, case in ipairs(cases) do
+    case.pattern = { truchet = 1 }
+    case.pattern_opts = { reweave = true }
+    local p2, _, sp2 = page(case)
+    local open, crossings = Units.truchet(p2.pattern.kept, { 3, 3, sp2.width - 3, sp2.height - 3 })
+    H.check(#p2.pattern.kept > 0, "truchet closed (" .. case.layout .. "): no cell kept")
+    H.check(open == 0, "truchet closed (" .. case.layout .. "): " .. open .. " band ends inside the field are not shared by exactly two arcs")
+    H.check(crossings == 0, "truchet closed (" .. case.layout .. "): " .. crossings .. " arc crossings")
+  end
+end
+
 H.done("pattern")

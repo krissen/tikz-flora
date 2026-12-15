@@ -9,9 +9,14 @@
 --         the cells, grouped by the band they belong to, so a band that
 --         cannot stand whole falls away whole.
 --   closed (pattern_opts.reweave, ends=closed) the field is drawn again
---         with the dropped tiles as a wall (pattern.lua's reweave): a
---         band reaching the wall turns back there, in a hairpin joining
---         it to the next band along the wall, so no band ends loose.
+--         with the dropped tiles as a wall (pattern.lua's reweave): the
+--         band ends along the wall are paired off (the first with the
+--         second, the third with the fourth, ... from a start drawn from
+--         the page's seed), and each pair is joined by a hairpin on the
+--         dropped side of the wall, so every band turns back there and
+--         none ends loose. A hairpin reaches half a tile past the wall;
+--         its tile's pad says so, so pattern.lua walls tiles in until
+--         the hairpin keeps the field's gap like everything it paints.
 
 local K = require("flora.pat_kit")
 local pi = math.pi
@@ -61,8 +66,8 @@ local function tiles(env)
   return list, s
 end
 
-local function tile_cell(t, s, arcs)
-  return { x = t.x + s / 2, y = t.y + s / 2, arcs = arcs,
+local function tile_cell(t, s, arcs, pad)
+  return { x = t.x + s / 2, y = t.y + s / 2, arcs = arcs, pad = pad,
     verts = { { t.x, t.y }, { t.x + s, t.y }, { t.x + s, t.y + s }, { t.x, t.y + s } },
     paint = paint, construct = construct }
 end
@@ -125,16 +130,18 @@ local function closed_cells(env)
     if iskept(t.i, t.j) then
       local x, y = t.x, t.y
       -- Each side the kept tile has to a tile that is not kept: a directed
-      -- boundary edge, the tile on its left.
+      -- boundary edge, the tile on its left. Its direction is whole
+      -- numbers, not a quotient of coordinates: the walk compares
+      -- directions for equality, and (x + s - x) / s is not always 1.
       local sides = {
-        { 0, -1, x, y, x + s, y }, { 1, 0, x + s, y, x + s, y + s },
-        { 0, 1, x + s, y + s, x, y + s }, { -1, 0, x, y + s, x, y },
+        { 0, -1, x, y, x + s, y, 1, 0 }, { 1, 0, x + s, y, x + s, y + s, 0, 1 },
+        { 0, 1, x + s, y + s, x, y + s, -1, 0 }, { -1, 0, x, y + s, x, y, 0, -1 },
       }
       for _, sd in ipairs(sides) do
         if not iskept(t.i + sd[1], t.j + sd[2]) then
           local e = { tile = t, ax = sd[3], ay = sd[4], bx = sd[5], by = sd[6],
             mx = (sd[3] + sd[5]) / 2, my = (sd[4] + sd[6]) / 2,
-            ux = (sd[5] - sd[3]) / s, uy = (sd[6] - sd[4]) / s }
+            ux = sd[7], uy = sd[8] }
           edges[#edges + 1] = e
           local k = vkey(e.ax, e.ay)
           outgoing[k] = outgoing[k] or {}
@@ -145,54 +152,73 @@ local function closed_cells(env)
   end
   -- The hairpin from the midpoint of e1 to that of e2, along the wall: a
   -- semicircle on a straight run, a quarter or three-quarter turn of a
-  -- circle about the wall's corner, through the kept side.
+  -- circle about the wall's corner, on the dropped side of the wall (the
+  -- right of its direction, the kept tiles on its left), where it crosses
+  -- no arc of theirs. The band meets the wall at right angles to it, so
+  -- the hairpin, a circle about the corner the two ends share, meets
+  -- both bands tangentially.
   local function hairpin(e1, e2)
     local A, B = { e1.mx, e1.my }, { e2.mx, e2.my }
     local cx, cy, a0, a1
     if e1.ux == e2.ux and e1.uy == e2.uy then
       cx, cy = (A[1] + B[1]) / 2, (A[2] + B[2]) / 2
       a0 = math.atan(A[2] - cy, A[1] - cx)
-      a1 = a0 - pi
+      a1 = a0 + pi
     else
       cx, cy = e2.ax, e2.ay
       a0 = math.atan(A[2] - cy, A[1] - cx)
       local ccw = (math.atan(B[2] - cy, B[1] - cx) - a0) % (2 * pi)
-      local function inside(sweep)
+      local function dropped(sweep)
         local m = a0 + sweep / 2
-        return iskept(math.floor((cx + r * math.cos(m)) / s), math.floor((cy + r * math.sin(m)) / s))
+        return not iskept(math.floor((cx + r * math.cos(m)) / s), math.floor((cy + r * math.sin(m)) / s))
       end
-      local sweep = inside(ccw) and ccw or ccw - 2 * pi
-      if not inside(ccw) and not inside(ccw - 2 * pi) then sweep = ccw end
+      local sweep = dropped(ccw) and ccw or ccw - 2 * pi
+      if not dropped(ccw) and not dropped(ccw - 2 * pi) then sweep = ccw end
       a1 = a0 + sweep
     end
     local path = { { "m", A[1], A[2] } }
     for _, seg in ipairs(K.arc(cx, cy, r, a0, a1)) do path[#path + 1] = seg end
     return path
   end
+  -- Pair the wall's ends off along each loop: (1, 2), (3, 4), ... A
+  -- closed orthogonal loop has an even number of unit edges, so the pairs
+  -- come out even. Where the pairing starts is drawn from the page's seed
+  -- (the same draw on every redraw pattern.lua makes while walling tiles
+  -- in, so the phase holds): no page pairs its corners the same way as
+  -- another, and no corner is always the odd one.
+  local offset = env.rng:next() < 0.5 and 0 or 1
   local extra, used = {}, {}
   for _, e0 in ipairs(edges) do
     if not used[e0] then
       local loop, e = {}, e0
-      while e and not used[e] do
+      -- The next edge along the wall: left, then right, then straight
+      -- round the corner. Chosen among all edges at the vertex, not only
+      -- unused ones, this successor is a permutation of the boundary
+      -- edges (at a pinch point it pairs each incoming edge with one
+      -- outgoing), so the loops partition the edges and every loop
+      -- closes where it started.
+      while e do
         used[e] = true
         loop[#loop + 1] = e
-        -- The next edge along the wall: at a pinch point, the leftmost
-        -- way round the tile the wall came from.
-        local prefs = { { -e.uy, e.ux }, { e.ux, e.uy }, { e.uy, -e.ux }, { -e.ux, -e.uy } }
+        if #loop > #edges then break end
+        local prefs = { { -e.uy, e.ux }, { e.uy, -e.ux }, { e.ux, e.uy }, { -e.ux, -e.uy } }
         local nxt
         for _, p in ipairs(prefs) do
           for _, o in ipairs(outgoing[vkey(e.bx, e.by)] or {}) do
-            if not used[o] and o.ux == p[1] and o.uy == p[2] then nxt = o; break end
+            if o.ux == p[1] and o.uy == p[2] then nxt = o; break end
           end
           if nxt then break end
         end
         e = nxt
+        if e == e0 then break end
       end
-      for k = 1, #loop do
-        local t = loop[k].tile
+      local function pair(a, b)
+        local t = a.tile
         extra[t] = extra[t] or {}
-        extra[t][#extra[t] + 1] = hairpin(loop[k], loop[k % #loop + 1])
+        extra[t][#extra[t] + 1] = hairpin(a, b)
       end
+      for k = 1 + offset, #loop - 1, 2 do pair(loop[k], loop[k + 1]) end
+      if offset == 1 and #loop % 2 == 0 and #loop > 0 then pair(loop[#loop], loop[1]) end
     end
   end
   local out = {}
@@ -200,7 +226,9 @@ local function closed_cells(env)
     if iskept(t.i, t.j) then
       local arcs = { t.arcs[1].path, t.arcs[2].path }
       for _, hp in ipairs(extra[t] or {}) do arcs[#arcs + 1] = hp end
-      out[#out + 1] = tile_cell(t, s, arcs)
+      -- A tile with a hairpin on it reaches half a tile past the wall:
+      -- its pad says so to the judge (see the header).
+      out[#out + 1] = tile_cell(t, s, arcs, extra[t] and r or nil)
     end
   end
   return out

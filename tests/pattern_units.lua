@@ -66,4 +66,107 @@ function M.count(kept, box)
   return lone, open
 end
 
+-- Truchet under ends=closed (pat_truchet.lua's reweave): every band end
+-- inside the field is shared by exactly two arcs (its own and the arc or
+-- hairpin it turns into), and no arc crosses another. On kept cells and
+-- an inset box as M.count's:
+--
+--   M.truchet(kept, box) -> open, crossings
+--
+-- A branching hairpin (one per pair of neighbouring ends, as the first
+-- prototype drew) gives the ends it touches three arcs, and a hairpin on
+-- the kept side crosses the tiles' own arcs: both fail here.
+function M.truchet(kept, box)
+  local pieces = {}
+  for _, k in ipairs(kept) do
+    for _, p in ipairs(k.cell.arcs or {}) do pieces[#pieces + 1] = p end
+  end
+  local count = {}
+  local function key(q) return string.format("%.1f,%.1f", q[1], q[2]) end
+  for _, p in ipairs(pieces) do
+    local a, b = ends(p)
+    count[key(a)] = (count[key(a)] or 0) + 1
+    count[key(b)] = (count[key(b)] or 0) + 1
+  end
+  local open = 0
+  for k, n in pairs(count) do
+    local x, y = k:match("^(.-),(.-)$")
+    x, y = tonumber(x), tonumber(y)
+    local inbox = not box or (x > box[1] and x < box[3] and y > box[2] and y < box[4])
+    if inbox and n ~= 2 then open = open + 1 end
+  end
+  -- Each piece as a polyline (its cubics sampled), then every pair of
+  -- segments the buckets bring together: a proper crossing, or an end
+  -- landing on another segment's middle, counts; meeting at a shared
+  -- end does not.
+  local segs, buckets = {}, {}
+  local BS = 24
+  local function polyline(path)
+    local pts, cur = {}, nil
+    for _, c in ipairs(path) do
+      if c[1] == "m" then
+        cur = { c[2], c[3] }; pts[#pts + 1] = cur
+      elseif c[1] == "c" and cur then
+        local p0, p1, p2, p3 = cur, { c[2], c[3] }, { c[4], c[5] }, { c[6], c[7] }
+        for i = 1, 6 do
+          local t, u = i / 6, 1 - i / 6
+          pts[#pts + 1] = { u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1],
+            u * u * u * p0[2] + 3 * u * u * t * p1[2] + 3 * u * t * t * p2[2] + t * t * t * p3[2] }
+        end
+        cur = p3
+      elseif c[1] == "l" then
+        cur = { c[2], c[3] }; pts[#pts + 1] = cur
+      end
+    end
+    return pts
+  end
+  for _, p in ipairs(pieces) do
+    local pts = polyline(p)
+    for i = 1, #pts - 1 do
+      local a, b = pts[i], pts[i + 1]
+      local id = #segs + 1
+      segs[id] = { a, b }
+      for ix = math.floor(math.min(a[1], b[1]) / BS), math.floor(math.max(a[1], b[1]) / BS) do
+        for iy = math.floor(math.min(a[2], b[2]) / BS), math.floor(math.max(a[2], b[2]) / BS) do
+          local bk = ix .. "," .. iy
+          buckets[bk] = buckets[bk] or {}
+          buckets[bk][#buckets[bk] + 1] = id
+        end
+      end
+    end
+  end
+  local function near(p, q) return math.abs(p[1] - q[1]) < 1e-6 and math.abs(p[2] - q[2]) < 1e-6 end
+  local function cross(o, a, b) return (a[1] - o[1]) * (b[2] - o[2]) - (a[2] - o[2]) * (b[1] - o[1]) end
+  local function hits(s1, s2)
+    local a, b, c, d = s1[1], s1[2], s2[1], s2[2]
+    if (near(a, c) and near(b, d)) or (near(a, d) and near(b, c)) then return false end
+    local d1, d2, d3, d4 = cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d)
+    if ((d1 > 0 and d2 < 0) or (d1 < 0 and d2 > 0)) and ((d3 > 0 and d4 < 0) or (d3 < 0 and d4 > 0)) then
+      return true
+    end
+    -- An end on the other segment's middle (or an overlap along it).
+    local function on(p, q, r) return math.abs(cross(p, q, r)) < 1e-9 and r[1] >= math.min(p[1], q[1]) - 1e-9
+      and r[1] <= math.max(p[1], q[1]) + 1e-9 and r[2] >= math.min(p[2], q[2]) - 1e-9
+      and r[2] <= math.max(p[2], q[2]) + 1e-9 end
+    if on(c, d, a) and not (near(a, c) or near(a, d)) then return true end
+    if on(c, d, b) and not (near(b, c) or near(b, d)) then return true end
+    if on(a, b, c) and not (near(c, a) or near(c, b)) then return true end
+    if on(a, b, d) and not (near(d, a) or near(d, b)) then return true end
+    return false
+  end
+  local crossings, seen = 0, {}
+  for _, list in pairs(buckets) do
+    for i = 1, #list do
+      for j = i + 1, #list do
+        local a, b = list[i], list[j]
+        if a ~= b and not seen[a .. "|" .. b] then
+          seen[a .. "|" .. b] = true
+          if hits(segs[a], segs[b]) then crossings = crossings + 1 end
+        end
+      end
+    end
+  end
+  return open, crossings
+end
+
 return M
