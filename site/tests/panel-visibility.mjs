@@ -24,6 +24,13 @@ const patterns = catalog.patterns.map((p) => p.name);
 const heroes = (catalog.settings.find((s) => s.key === "hero")?.values ?? "").split(",").map((v) => v.trim()).filter((v) => v && v !== "none");
 const missing = (where) => `missing from src/lib/settings-effect.json: ${where}: run the measurement again (just settings-effect --data site/src/lib/settings-effect.json)`;
 
+// Every row is measured under one rule (all entries, three seeds for a
+// zero); a row from an older rule is refused, so a stale measurement can
+// never pass quietly. Remeasure with tools/settings_effect.lua --zeros.
+check(data.rule === 2, `the data file's rule is ${data.rule}: run the measurement again (just settings-effect)`);
+for (const at of [...(data.contexts ?? []), ...(data.reference ?? [])])
+  check(at.rule === 2, `the row ${at.name} was measured under rule ${at.rule}: remeasure it (tools/settings_effect.lua --zeros)`);
+
 // Only these are left out of the comparison, each with its reason.
 const EXEMPT = new Map([
   ...[...LEFT_OUT].map((k) => [k, "not in the panel (site/README.md)"]),
