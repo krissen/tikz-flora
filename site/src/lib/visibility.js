@@ -54,8 +54,13 @@ export function shows(key, ctx, data) {
   const here = cell(at(ctx.expression, project, ctx.layout)?.keys?.[key]);
   const base = cell(at(ctx.expression, "article", "left")?.keys?.[key]);
   if (here !== undefined && here !== base) return here === 1;
-  // P(pattern), its plain page on A4; for Flora the reference is all there is.
-  const plain = (name) => (data?.contexts ?? []).find((x) => x.pattern === name && x.layout === "left" && x.expression === "geometry" && x.backdrop === "light" && x.hero === "none" && x.randomInk === 0);
+  // On a dark page a key the reference row turns on stays on: the dark
+  // contexts measure patterns turning on there (saturation, lighten,
+  // stray) that their light pages leave off.
+  if (ctx.backdrop === "dark" && here === 1) return true;
+  // P(pattern), its plain page on A4 (dark contexts on a dark page); for
+  // Flora the reference is all there is.
+  const plain = (name) => (data?.contexts ?? []).find((x) => x.pattern === name && x.layout === "left" && x.expression === "geometry" && x.backdrop === ctx.backdrop && x.hero === "none" && x.randomInk === 0);
   // A flora state with no reference row of its own (a random ink) is its measured context.
   const f = { project: ctx.project, expression: ctx.expression, layout: ctx.layout, backdrop: ctx.backdrop, pattern: ctx.pattern.name, hero: ctx.pattern.hero ?? "none", randomInk: ctx.randomInk ? 1 : 0 };
   const exact = (data?.contexts ?? []).find((x) => Object.entries(f).every(([k, v]) => x[k] === v));

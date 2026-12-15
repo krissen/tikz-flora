@@ -139,6 +139,12 @@ end
 for _, p in ipairs(Catalog.patterns) do
   if not only or only[p.name] then context("pattern/" .. p.name, ARTICLE, "pattern=" .. p.name) end
 end
+-- Every pattern on a dark page too: the reference rows are light, and a
+-- key's effect on a dark page is its own measurement (saturation, lighten
+-- and stray turn on there for patterns they do nothing for in light).
+for _, p in ipairs(Catalog.patterns) do
+  if not only or only[p.name] then context("pattern-dark/" .. p.name, ARTICLE, "pattern=" .. p.name .. ", backdrop=dark") end
+end
 -- The layouts, with a pattern and with flora, on A4 and on a slide.
 for _, l in ipairs({ "perimeter", "surround", "title" }) do
   context("pattern-kikko/" .. l, ARTICLE, "pattern=kikko, layout=" .. l)
@@ -393,6 +399,7 @@ local function fields_of(name)
     f.project = sort == "slide" and "beamer" or "article"
     f.pattern = expr == "geometry" and "kikko" or ""
   elseif kind == "pattern" then f.pattern = rest
+  elseif kind == "pattern-dark" then f.pattern, f.backdrop = rest, "dark"
   elseif kind == "pattern-kikko" then f.pattern, f.layout = "kikko", rest
   elseif kind == "slide-pattern" then f.project, f.pattern, f.layout = "beamer", "kikko", rest
   elseif kind == "slide-flora" then f.project, f.expression = "beamer", "flora"
