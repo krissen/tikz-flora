@@ -399,8 +399,11 @@ function M.run(floors, filter)
             -- auto, one panel under panel (and auto on a dark backdrop).
             local gfills = 0
             if base.ground then for _, x in ipairs(rec.fills) do if key(x) == key(base.ground) then gfills = gfills + 1 end end end
+            -- A field ground laid under the cells: the ground role with
+            -- a ground lightness (cosmatesque's ground role is its
+            -- motif's own dark ground, laid nowhere under the cells).
             local has_ground = false
-            for _, r in ipairs(p.roles) do if r == "ground" then has_ground = true end end
+            for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has_ground = true end end
             if has_ground and finish == "filled" then
               if ground == "auto" and bd == "light" and base.ground then fail(c, "edge", "a ground on paper under ground=auto") end
               if (ground == "panel" or (ground == "auto" and bd == "dark")) and gfills ~= 1 then
@@ -772,8 +775,11 @@ M.FADE_COLOURWAYS = { "tsuki-mi", "ember", "usu-zumi", "winter" }
 function M.fadeunder(filter)
   local pages, compared, failures = 0, 0, {}
   for _, p in ipairs(Patterns.list) do
+    -- A field ground to fade under: the ground role with a ground
+    -- lightness (a pattern painting only its own motif ground, like
+    -- cosmatesque, lays none).
     local has = false
-    for _, r in ipairs(p.roles) do if r == "ground" then has = true end end
+    for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
       for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
         for _, bd in ipairs({ "light", "dark" }) do
@@ -970,8 +976,10 @@ M.GROW = { 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1 }
 function M.groundtime(filter, frames)
   local pages, checked, by, failures = 0, 0, {}, {}
   for _, p in ipairs(Patterns.list) do
+    -- A field ground to time: the ground role with a ground lightness
+    -- (see M.fadeunder).
     local has = false
-    for _, r in ipairs(p.roles) do if r == "ground" then has = true end end
+    for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
       for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
         local form = (ground == "panel" or ground == "auto") and "panel" or "piece"

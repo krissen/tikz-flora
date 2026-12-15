@@ -478,13 +478,23 @@ if S.mine("block:unitdraw") then
   end
 end
 
+-- Patterns that lay a field ground (the ground role with a ground
+-- lightness), for the page counts below: 48 pages each (6 grounds x
+-- 4 layouts x 2 backdrops; 6 grounds x 2 backdrops x 4 colourways).
+local nground = 0
+for _, p in ipairs(Patterns.list) do
+  if p.ground then
+    for _, r in ipairs(p.roles) do if r == "ground" then nground = nground + 1 end end
+  end
+end
+
 -- The ground under a cell is never laid after it: by the progression's
 -- births on every pattern with a ground, and in grow frames on asanoha;
 -- and the check fails when the panel waits for the first cell the
 -- generator lists, or a piece for its cell's painting.
 if S.mine("block:groundtime") then
   local pages, checked, _, fs = M.groundtime()
-  H.check(pages == 144, "groundtime pages: " .. pages)
+  H.check(pages == 48 * nground, "groundtime pages: " .. pages .. ", not " .. 48 * nground)
   H.check(checked > 0, "groundtime checked no cells")
   for _, f in ipairs(fs) do H.check(false, f) end
   local fp, _, _, ffs = M.groundtime(function(n) return n == "asanoha" end, M.GROW)
@@ -515,7 +525,7 @@ end
 -- the check fails when every cell fades toward the page again.
 if S.mine("block:fadeunder") then
   local pages, compared, fs = M.fadeunder()
-  H.check(pages == 144, "fadeunder pages: " .. pages)
+  H.check(pages == 48 * nground, "fadeunder pages: " .. pages .. ", not " .. 48 * nground)
   H.check(compared > 0, "fadeunder compared no colours")
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("fadeunder: %d pages, %d faded colours, %d failures", pages, compared, #fs)) end
