@@ -276,6 +276,32 @@ def test_measure_tools(d):
         check(rc == 0 and len(rows) > 1 and len(widths) == 1, f"touches_measure {' '.join(args)}: rc {rc}, {len(rows)} lines of {sorted(widths)} fields")
 
 
+def test_settings_effect(d):
+    """A stopped or failed row is never a zero in the data file: a failed
+    cell stays E, a missing one is left out (its control shows), and a
+    reference row whose seed or layout changed nothing is refused."""
+    tool = os.path.join(TOOLS, "settings_effect.lua")
+
+    def run(text):
+        path, out = os.path.join(d, "t.tsv"), os.path.join(d, "data.json")
+        write(path, text)
+        p = toolproc.run(["texlua", tool, "--from", path, "--data", out, "--work", os.path.join(d, "w")],
+                         cwd=ROOT, capture_output=True, text=True, check=False)
+        data = ""
+        if os.path.exists(out):
+            data = read_text(out)
+            os.remove(out)
+        return p, data
+
+    good = "setting\tref/flora/A4/left\ts\nseed\t1\t0.0\nlayout\t1\t0.0\nedge\tE\t0.0\n"
+    p, data = run(good)
+    check(p.returncode == 0, f"settings_effect: rc {p.returncode}: {p.stderr[-300:]}")
+    check('"edge": "E"' in data, f"a failed cell is not E in the data file: {data[:300]}")
+    check('"visitors"' not in data, "a cell that was not measured was written as a value")
+    p, _ = run(good.replace("seed\t1", "seed\t0"))
+    check(p.returncode == 1 and "no measurement" in p.stderr, f"a row with seed 0 is not refused: rc {p.returncode}, {p.stderr[-200:]}")
+
+
 FAKE_TESTS = {
     "ok": 'print("ok: ok")\n',
     "fail": 'print("fail: failing on purpose"); os.exit(3)\n',
@@ -930,6 +956,7 @@ def main():
         if part != "runner":
             test_profile(os.path.join(d, "profile"))
             test_measure_tools(os.path.join(d, "measure"))
+            test_settings_effect(os.path.join(d, "effect"))
         test_runner(os.path.join(d, "runner"))
         if part != "runner":
             test_times_files(os.path.join(d, "times"))

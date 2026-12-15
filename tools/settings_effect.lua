@@ -238,22 +238,36 @@ end
 
 -- The values of a key: every value the catalog lists for it, two for a
 -- number, and a small table where it takes one.
-local TABLES = {
-  tune = "tune={gesture={header_gap=24}}", mix = "mix={bloom=3}", ornaments = "ornaments={night=0}",
-  palette = "palette={blooms=random}", giltlook = "giltlook={grain=0}", patternpalette = "patternpalette={band=gold}",
-}
+-- One entry at a time, every entry: a key changes a page if any entry does.
+local TABLES = {}
+do
+  local mix = {}
+  for _, g in ipairs(Catalog.mix) do
+    for _, k in ipairs(g.kinds) do mix[#mix + 1] = "mix={" .. k.key .. "=3}" end
+  end
+  local pal, roles = {}, {}
+  for _, part in ipairs(Catalog.parts) do pal[#pal + 1] = "palette={" .. part.key .. "=random}" end
+  for _, role in ipairs(Catalog.pattern_roles) do
+    roles[#roles + 1] = "patternpalette={" .. role.key .. "=paper}"
+    roles[#roles + 1] = "patternpalette={" .. role.key .. "=gold}"
+  end
+  TABLES = {
+    tune = { "tune={gesture={header_gap=24}}" }, mix = mix, ornaments = { "ornaments={night=0}" },
+    palette = pal, giltlook = { "giltlook={grain=0}" }, patternpalette = roles,
+  }
+end
 -- Every ornament kind at 0, so a page that paints any ornament changes.
 do
   local parts = {}
   for _, slot in ipairs(Catalog.ornaments) do
     for _, k in ipairs(slot.kinds) do parts[#parts + 1] = k.key .. "=0" end
   end
-  TABLES.ornaments = "ornaments={" .. table.concat(parts, ", ") .. "}"
+  TABLES.ornaments = { "ornaments={" .. table.concat(parts, ", ") .. "}" }
 end
 -- Values the catalog's list cannot give as a token.
 local SPECIAL = { seed = { "seed=8" }, spin = { "spin=3" }, pattern = { "pattern=kikko", "pattern=none" } }
 local function values_of(key)
-  if TABLES[key] then return { TABLES[key] } end
+  if TABLES[key] then return TABLES[key] end
   local out = {}
   for _, v in ipairs(SPECIAL[key] or {}) do out[#out + 1] = v end
   for _, row in ipairs(Catalog.settings) do
@@ -395,9 +409,18 @@ local function write_data(path, cells, work, order)
   for _, name in ipairs(order) do
     local cell = cells[name]
     if cell and name:find("^ref/") then
+      if cell.seed == "0" or cell.layout == "0" then
+        io.stderr:write("the row ", name, " is no measurement (seed ", tostring(cell.seed), ", layout ", tostring(cell.layout), ")\n")
+        os.exit(1)
+      end
       local f = fields_of(name)
       local kv = {}
-      for _, k in ipairs(KEYS) do kv[#kv + 1] = string.format('"%s": %s', k, cell[k] == "1" and "1" or (cell[k] == "E" and '"E"' or "0")) end
+      for _, k in ipairs(KEYS) do
+        -- "?" (a row cut short) is left out: a missing entry shows the control.
+        if cell[k] == "1" then kv[#kv + 1] = string.format('"%s": 1', k)
+        elseif cell[k] == "0" then kv[#kv + 1] = string.format('"%s": 0', k)
+        elseif cell[k] == "E" then kv[#kv + 1] = string.format('"%s": "E"', k) end
+      end
       refs[#refs + 1] = string.format('    { "name": "%s", "expression": "%s", "project": "%s", "layout": "%s", "backdrop": "%s", "pattern": "%s", "hero": "%s", "randomInk": %d, "keys": { %s } }',
         name, f.expression, f.project, f.layout, f.backdrop, f.pattern, f.hero, f.randomInk, table.concat(kv, ", "))
     end
@@ -546,6 +569,14 @@ for _, row in ipairs(Settings.about) do
     local t0, cells = os.clock(), { key }
     for _, c in ipairs(ctxs) do
       local changed, failed = false, false
+      -- A one needs one value and one seed; a zero needs every value, and
+      -- three seeds: what depends on the page's seed must hold for all.
+      local function base_for(sv)
+        if sv == 0 then return c.base end
+        c.seedbases = c.seedbases or {}
+        if not c.seedbases[sv] then c.seedbases[sv] = paint(c.spec, "seed=" .. sv) end
+        return c.seedbases[sv]
+      end
       -- A one needs one value; a zero needs them all. The value that changed
       -- the left page is tried first, so a key with an effect is cheap.
       local vals = values
@@ -554,15 +585,20 @@ for _, row in ipairs(Settings.about) do
         for _, v in ipairs(values) do if v ~= hit[key] then vals[#vals + 1] = v end end
       end
       for _, v in ipairs(vals) do
-        local ok, body, err = pcall(paint, c.spec, c.set ~= "" and (c.set .. ", " .. v) or v)
-        if not ok or body == nil then
-          io.stderr:write(key, " ", c.name, " ", v, ": ", tostring(ok and err or body), "\n")
-          failed = true
-        elseif body ~= c.base then
-          changed = true
-          if not hit[key] then hit[key] = v end
-          break
+        for _, sv in ipairs({ 0, 1, 2, 3 }) do
+          local set = (c.set ~= "" and (c.set .. ", ") or "") .. v
+          if sv ~= 0 then set = set .. ", seed=" .. sv end
+          local ok, body, err = pcall(paint, c.spec, set)
+          if not ok or body == nil then
+            io.stderr:write(key, " ", c.name, " ", set, ": ", tostring(ok and err or body), "\n")
+            failed = true
+          elseif body ~= base_for(sv) then
+            changed = true
+            if not hit[key] then hit[key] = v end
+            break
+          end
         end
+        if changed then break end
       end
       cells[#cells + 1] = changed and "1" or (failed and "E" or "0")
     end
