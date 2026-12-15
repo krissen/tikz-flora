@@ -663,6 +663,8 @@ end
 -- A cell's colours, mixed by 1 - a toward what it fades into
 -- (base.fade: the page as it is shown); `hero` for the hero's, which lies
 -- on the paper with its bands unlit and is repainted with the page.
+-- The paper role is the palette's, unless the colours carry their own
+-- (the hero's under herogilding, pattern_touches.lua).
 function M.cell_inks(base, a, hero, to)
   local pal = Paint.palette
   to = to or (not hero and base.fade) or pal.paper
@@ -671,7 +673,7 @@ function M.cell_inks(base, a, hero, to)
     band = f(hero and base.band0 or base.band), core = f(base.core), accent = f(base.accent),
     line = f(hero and base.line0 or base.line), gold = f(base.gold), bandcore = f(base.bandcore),
     fill = { f(base.fill1), f(base.fill2) },
-    ground = f(base.ground), dark = f(base.dark), paper = f(pal.paper),
+    ground = f(base.ground), dark = f(base.dark), paper = f(base.paper or pal.paper),
     lines = base.lines,
   }
 end
