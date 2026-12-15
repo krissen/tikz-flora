@@ -200,38 +200,50 @@ local function image_diff(spec, base, probe, work)
   return tonumber(said:match("^%s*([%d.eE+-]+)")) or 0
 end
 
--- The site's data file, from the table's cells (context -> key -> "1") and
--- the heroes: a key by pattern, herogilding by hero. A pattern, hero or key
--- left out shows the control (the site says so and asks for a new measure).
-local function write_data(path, cells, work)
-  local keys = {}
-  for _, row in ipairs(Settings.about) do
-    if values_of(row[1]) then keys[#keys + 1] = row[1] end
+-- What a context is, for the site's data file: the modes it stands for.
+local function fields_of(name)
+  local f = { project = "article", expression = "geometry", layout = "left", backdrop = "light", pattern = "", hero = "none", randomInk = 0 }
+  local kind, rest = name:match("^([^/]+)/(.*)$")
+  if not kind then kind, rest = name, "" end
+  if kind == "pattern" then f.pattern = rest
+  elseif kind == "pattern-kikko" then f.pattern, f.layout = "kikko", rest
+  elseif kind == "slide-pattern" then f.project, f.pattern, f.layout = "beamer", "kikko", rest
+  elseif kind == "slide-flora" then f.project, f.expression = "beamer", "flora"
+  elseif kind == "flora" then f.expression, f.layout = "flora", (rest ~= "" and rest or "left")
+  elseif kind == "hero" then f.pattern, f.hero = "rosette_lattice", "rosette"
+  elseif kind == "random-ink" then f.expression, f.randomInk = "flora", 1
+  elseif kind == "dark" then f.pattern, f.backdrop = "rosette_lattice", "dark"
   end
-  local lines = { "{", '  "source": "tools/settings_effect.lua",' }
-  -- A pattern's row is what changed on its plain page; a layout's or a
-  -- backdrop's effect on a key is the visibility conditions' business.
-  local by_pattern = {}
-  for name, row in pairs(cells) do
-    local pat = name:match("^pattern/(.+)$")
-    if pat then
-      by_pattern[pat] = by_pattern[pat] or {}
-      for k, v in pairs(row) do
-        if v == "1" then by_pattern[pat][k] = "1" end
+  return f
+end
+
+-- The settings that have a value to try, in the guide's order.
+local KEYS = {}
+for _, row in ipairs(Settings.about) do
+  if values_of(row[1]) then KEYS[#KEYS + 1] = row[1] end
+end
+
+-- The site's data file: a context with the modes it stands for and a line
+-- per setting (1 changed, 0 not), and herogilding per hero, as the image
+-- shows it. A missing setting, pattern or hero shows the control (the site
+-- says so and asks for a new measure).
+local function write_data(path, cells, work, order)
+  local lines = { "{", '  "source": "tools/settings_effect.lua",', '  "contexts": [' }
+  local rows = {}
+  for _, name in ipairs(order) do
+    local cell = cells[name]
+    if cell then
+      local f = fields_of(name)
+      local kv = {}
+      for _, k in ipairs(KEYS) do
+        kv[#kv + 1] = string.format('"%s": %s', k, cell[k] == "1" and "1" or (cell[k] == "E" and '"E"' or "0"))
       end
+      rows[#rows + 1] = string.format('    { "name": "%s", "project": "%s", "expression": "%s", "layout": "%s", "backdrop": "%s", "pattern": "%s", "hero": "%s", "randomInk": %d, "keys": { %s } }',
+        name, f.project, f.expression, f.layout, f.backdrop, f.pattern, f.hero, f.randomInk, table.concat(kv, ", "))
     end
   end
-  local pats = {}
-  for _, p in ipairs(Catalog.patterns) do
-    if by_pattern[p.name] then
-      local row = {}
-      for _, k in ipairs(keys) do row[#row + 1] = string.format('"%s": %d', k, by_pattern[p.name][k] == "1" and 1 or 0) end
-      pats[#pats + 1] = string.format('    "%s": { %s }', p.name, table.concat(row, ", "))
-    end
-  end
-  lines[#lines + 1] = '  "patterns": {'
-  lines[#lines + 1] = table.concat(pats, ",\n")
-  lines[#lines + 1] = '  },'
+  lines[#lines + 1] = table.concat(rows, ",\n")
+  lines[#lines + 1] = '  ],'
   local hs = {}
   for _, h in ipairs(require("flora.pattern_hero").names()) do
     if h ~= "none" then
@@ -270,7 +282,7 @@ local function parse_table(text)
       end
     end
   end
-  return cells
+  return cells, head and { table.unpack(head, 2, #head - 1) } or {}
 end
 
 if opts.from then
@@ -280,7 +292,8 @@ if opts.from then
   if not opts.data then usage_error("--from needs --data: the file it writes") end
   local work = opts.work or "build/settings-effect"
   os.execute("mkdir -p " .. work)
-  write_data(opts.data, parse_table(text), work)
+  local cells, order = parse_table(text)
+  write_data(opts.data, cells, work, order)
   return
 end
 
@@ -337,5 +350,6 @@ if out ~= io.stdout then out:close() end
 if opts.data then
   local work = opts.work or "build/settings-effect"
   os.execute("mkdir -p " .. work)
-  write_data(opts.data, parse_table(table.concat(written)), work)
+  local cells, order = parse_table(table.concat(written))
+  write_data(opts.data, cells, work, order)
 end

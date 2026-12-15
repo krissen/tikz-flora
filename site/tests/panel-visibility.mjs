@@ -1,16 +1,17 @@
-// The mixer's conditions (src/lib/visibility.js) against the measurement
-// they read (src/lib/settings-effect.json), both ways and for completeness.
+// The mixer's controls (src/lib/visibility.js) against the measurement they
+// read (src/lib/settings-effect.json), every context and every key, both
+// ways, and the measurement's completeness.
 //
 //   node site/tests/panel-visibility.mjs
 //
 // It runs in `just test-site`. The data file is written by
 // tools/settings_effect.lua (`just settings-effect --data ...`, minutes for
-// the whole sweep); a pattern, hero or key it lacks shows its control and
-// fails here, asking for the measurement again.
+// the whole sweep; `--patterns NAME` measures one). Exempt are only the keys
+// the panel leaves out on purpose, each with its reason.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { shows, SHOWS, LEFT_OUT } from "../src/lib/visibility.js";
+import { shows, LEFT_OUT } from "../src/lib/visibility.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const catalog = JSON.parse(readFileSync(join(SITE, "public/bake/catalog.json"), "utf8"));
@@ -23,34 +24,39 @@ const patterns = catalog.patterns.map((p) => p.name);
 const heroes = (catalog.settings.find((s) => s.key === "hero")?.values ?? "").split(",").map((v) => v.trim()).filter((v) => v && v !== "none");
 const missing = (where) => `missing from src/lib/settings-effect.json: ${where}: run the measurement again (just settings-effect --data site/src/lib/settings-effect.json)`;
 
+// Only these are left out of the comparison, each with its reason.
+const EXEMPT = new Map([
+  ...[...LEFT_OUT].map((k) => [k, "not in the panel (site/README.md)"]),
+  ["growth", "the beamer-floral theme's key, not the engine's"],
+]);
+
 // A key, a pattern or a hero the file lacks shows the control, and the file
 // must be measured again.
-for (const k of keys) {
-  const known = patterns.some((p) => data.patterns[p]?.[k] !== undefined);
-  if (!known && !LEFT_OUT.has(k)) check(false, missing(`the key ${k}`));
-}
-for (const p of patterns) check(data.patterns[p] !== undefined, missing(`the pattern ${p}`));
+for (const p of patterns) check(data.contexts.some((x) => x.pattern === p), missing(`the pattern ${p}`));
 for (const h of heroes) check(data.heroes[h]?.herogilding !== undefined, missing(`the hero ${h}`));
+for (const k of keys) {
+  if (EXEMPT.has(k)) continue;
+  check(data.contexts.some((x) => x.keys?.[k] !== undefined), missing(`the key ${k}`));
+}
 
-// Both ways, over every pattern and key of the measurement: a measured change
-// has its control, and a control a pattern has is a measured change (so a key
-// the pattern does not take is hidden, not shown and dead).
-const base = { project: "article", expression: "geometry", layout: "left", backdrop: "light", pattern: { name: "", hero: "none" } };
-for (const p of patterns) {
+// Every context of the measurement, every key, both ways: a measured change
+// has its control, and a control has a measured change.
+const ctxOf = (at) => ({ project: at.project, expression: at.expression, layout: at.layout, backdrop: at.backdrop, pattern: { name: at.pattern, hero: at.hero }, randomInk: at.randomInk === 1 });
+for (const at of data.contexts) {
+  const ctx = ctxOf(at);
   for (const k of keys) {
-    const cell = data.patterns[p]?.[k];
+    if (EXEMPT.has(k)) continue;
+    const cell = at.keys?.[k];
     if (cell === undefined) continue;
-    const on = shows(k, { ...base, pattern: { name: p, hero: "none" } }, data);
-    check(!(cell === 1 && !on), `${k}: changes ${p}, but has no control there`);
-    const onlyMode = SHOWS[k] !== undefined;
-    check(!(on && cell === 0 && !onlyMode), `${k}: a control on ${p}, but it changes nothing there`);
+    const on = shows(k, ctx, data);
+    check(on === (cell === 1), `${k} on ${at.name}: control ${on}, measured ${cell}`);
   }
 }
-// The hero's gilding against the hero's own measurement.
+// The hero's gilding against each hero's own measurement.
 for (const h of heroes) {
-  const on = shows("herogilding", { ...base, pattern: { name: "rosette_lattice", hero: h } }, data);
+  const on = shows("herogilding", { project: "article", expression: "geometry", layout: "left", backdrop: "light", pattern: { name: "rosette_lattice", hero: h } }, data);
   check(on === (data.heroes[h]?.herogilding === 1), `herogilding on hero ${h}: control ${on}, measured ${data.heroes[h]?.herogilding}`);
 }
 
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
-console.log(`panel visibility: ok (${patterns.length} patterns, ${heroes.length} heroes, ${keys.length} keys)`);
+console.log(`panel visibility: ok (${data.contexts.length} contexts, ${patterns.length} patterns, ${heroes.length} heroes, ${keys.length} keys)`);
