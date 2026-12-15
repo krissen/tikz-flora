@@ -981,6 +981,27 @@ def test_bodies_compare():
     check(any("removed, not expected: slides other" in p for p in problems), f"bodies-compare: a removed page a bare line names was not named: {problems}")
     counts, problems = run(ref, "^slides [$\n")
     check(any("bad expectation" in p for p in problems), f"bodies-compare: a bad expectation pattern was not named: {problems}")
+    # Every expectation line must meet a page of its kind: a line
+    # meeting nothing, or a + or - line meeting only a page present on
+    # both sides, is against the pairing and is named itself.
+    counts, problems = run(ref, "^slides nosuch$\n")
+    check(any("matches no changed page" in p and "^slides nosuch$" in p for p in problems),
+          f"bodies-compare: an unmatched bare expectation was not named: {problems}")
+    counts, problems = run(ref, "+^slides page$\n")
+    check(any("matches no added page" in p and "+^slides page$" in p for p in problems),
+          f"bodies-compare: a + expectation for a page never added was not named: {problems}")
+    counts, problems = run(ref, "+^slides nosuch$\n")
+    check(any("matches no added page" in p and "+^slides nosuch$" in p for p in problems),
+          f"bodies-compare: an unmatched + expectation was not named: {problems}")
+    counts, problems = run(ref, "-^slides page$\n")
+    check(any("matches no removed page" in p and "-^slides page$" in p for p in problems),
+          f"bodies-compare: a - expectation for a page never removed was not named: {problems}")
+    counts, problems = run(ref, "-^slides nosuch$\n")
+    check(any("matches no removed page" in p and "-^slides nosuch$" in p for p in problems),
+          f"bodies-compare: an unmatched - expectation was not named: {problems}")
+    counts, problems = run(ref, "^slides page$\n")
+    check(any("matches no changed page" in p and "^slides page$" in p for p in problems),
+          f"bodies-compare: a bare expectation meeting only an identical page was not named as unmatched: {problems}")
 
 
 def read_text(path):

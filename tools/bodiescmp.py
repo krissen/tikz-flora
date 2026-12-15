@@ -23,9 +23,12 @@ regular expressions matched against a page's key ("SUITE NAME"). A
 bare line expects pages present on both sides to differ from the
 reference; a line starting with + expects pages only in the new
 listing; a line starting with - expects pages only in the reference.
-Status is 0 when exactly the pages some line expects differ (or are
-added, or are removed) and every other page is identical, and 1, naming
-each page against the expectation, otherwise.
+Every line must meet at least one page of its kind: a line meeting
+none -- a + line for a page that was never added, say -- is itself
+against the pairing, named by problems below. Status is 0 when
+exactly the pages some line expects differ (or are added, or are
+removed) and every other page is identical, and 1, naming each page
+against the expectation, otherwise.
 """
 
 import re
@@ -56,29 +59,30 @@ def parse(text, which):
 
 
 def expectations(text):
-    """An expectation file as (changed, added, removed) compiled patterns."""
-    changed, added, removed = [], [], []
+    """An expectation file as (kind, line, compiled pattern) entries."""
+    entries = []
     problems = []
     for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         if line[0] == "+":
-            pats, pat = added, line[1:]
+            kind, pat = "added", line[1:]
         elif line[0] == "-":
-            pats, pat = removed, line[1:]
+            kind, pat = "removed", line[1:]
         else:
-            pats, pat = changed, line
+            kind, pat = "changed", line
         try:
-            pats.append(re.compile(pat))
+            entries.append((kind, line, re.compile(pat)))
         except re.error as exc:
             problems.append(f"bad expectation {line!r}: {exc}")
-    return (changed, added, removed), problems
+    return entries, problems
 
 
-def _matched(pats, key):
+def _matched(entries, kind, key):
+    """Indices of the expectation entries of `kind` matching `key`."""
     name = key[0] + " " + key[1]
-    return any(p.search(name) for p in pats)
+    return [i for i, (k, _line, p) in enumerate(entries) if k == kind and p.search(name)]
 
 
 def compare(ref_text, new_text, expect_text=None):
@@ -95,11 +99,12 @@ def compare(ref_text, new_text, expect_text=None):
     counts = {"identical": 0, "changed": 0, "added": 0, "removed": 0,
               "changed_as_expected": 0, "added_as_expected": 0, "removed_as_expected": 0}
     changed_keys, added_keys, removed_keys = [], [], []
-    if expect_text is None:
-        changed_pats = added_pats = removed_pats = None
-    else:
-        (changed_pats, added_pats, removed_pats), pat_problems = expectations(expect_text)
+    entries = None
+    hits = []
+    if expect_text is not None:
+        entries, pat_problems = expectations(expect_text)
         problems += pat_problems
+        hits = [0] * len(entries)
     for key, md5 in ref.items():
         name = key[0] + " " + key[1]
         if key not in new:
@@ -107,12 +112,16 @@ def compare(ref_text, new_text, expect_text=None):
             removed_keys.append(key)
             if expect_text is None:
                 problems.append("removed: " + name)
-            elif _matched(removed_pats, key):
-                counts["removed_as_expected"] += 1
             else:
-                problems.append("removed, not expected: " + name)
+                matched = _matched(entries, "removed", key)
+                if matched:
+                    counts["removed_as_expected"] += 1
+                    for i in matched:
+                        hits[i] += 1
+                else:
+                    problems.append("removed, not expected: " + name)
         elif new[key] == md5:
-            if expect_text is not None and _matched(changed_pats, key):
+            if expect_text is not None and _matched(entries, "changed", key):
                 problems.append("expected to differ, identical: " + name)
             else:
                 counts["identical"] += 1
@@ -121,10 +130,14 @@ def compare(ref_text, new_text, expect_text=None):
             changed_keys.append(key)
             if expect_text is None:
                 problems.append("differs: " + name)
-            elif _matched(changed_pats, key):
-                counts["changed_as_expected"] += 1
             else:
-                problems.append("differs, not expected: " + name)
+                matched = _matched(entries, "changed", key)
+                if matched:
+                    counts["changed_as_expected"] += 1
+                    for i in matched:
+                        hits[i] += 1
+                else:
+                    problems.append("differs, not expected: " + name)
     for key in new:
         if key in ref:
             continue
@@ -133,10 +146,17 @@ def compare(ref_text, new_text, expect_text=None):
         added_keys.append(key)
         if expect_text is None:
             continue
-        if _matched(added_pats, key):
+        matched = _matched(entries, "added", key)
+        if matched:
             counts["added_as_expected"] += 1
+            for i in matched:
+                hits[i] += 1
         else:
             problems.append("added, not expected: " + name)
+    if entries is not None:
+        for i, (kind, line, _pat) in enumerate(entries):
+            if not hits[i]:
+                problems.append(f"expectation matches no {kind} page: {line}")
     return {"counts": counts, "changed": changed_keys, "added": added_keys,
             "removed": removed_keys, "problems": problems}
 
