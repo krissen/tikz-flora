@@ -384,8 +384,8 @@ def main():
                 continue
             if parts[0] == 'HEROI':
                 hero_info[parts[1]] = (float(parts[2]), float(parts[3]), float(parts[4]),
-                                       tuple(float(v) for v in parts[5:8]),
-                                       tuple(float(v) for v in parts[8:11]))
+                                       (float(parts[5]), float(parts[6]), float(parts[7])),
+                                       (float(parts[8]), float(parts[9]), float(parts[10])))
             elif parts[0] == 'COLOUR':
                 colours[parts[1]] = (
                     (float(parts[2]), float(parts[3]), float(parts[4])),
@@ -395,7 +395,9 @@ def main():
             elif parts[0] == 'CPT':
                 joints.setdefault(parts[1], []).append((float(parts[2]), float(parts[3]), float(parts[4]), float(parts[5])))
             elif parts[0] == 'PROBE':
-                probes.setdefault(parts[1], []).append(tuple(float(v) for v in parts[2:8]))
+                probes.setdefault(parts[1], []).append(
+                    (float(parts[2]), float(parts[3]), float(parts[4]),
+                     float(parts[5]), float(parts[6]), float(parts[7])))
             elif parts[0] == 'PROBEU':
                 probe_u[parts[1]] = float(parts[2])
         # (variant name, page shift in pt): the light page at three
@@ -513,30 +515,29 @@ def main():
         # (grow: it paints at painted+0.04; progression: its part runs
         # painted..+0.08 in timeline time u, the frame's own u printed
         # by the renderer).
-        def core_bad(name, image, earlier_done, later_pending):
+        def core_bad(name, image, t, earlier_offset, later_offset):
             _band, core_col, _w = colours[name]
             scale = 400 / 72.27
             bad = []
             tried = 0
             for (_jx, _jy, sx, sy, earlier, later) in probes.get(name, []):
-                if earlier_done(earlier) and later_pending(later):
+                if earlier + earlier_offset <= t and later + later_offset > t:
                     tried += 1
                     px, py = round(sx * scale), round((360 - sy) * scale)
-                    if 0 <= px < image.width and 0 <= py < image.height:
-                        if dist(pixel(image, px, py), core_col) < 0.06:
-                            bad.append((round(sx, 1), round(sy, 1)))
+                    if 0 <= px < image.width and 0 <= py < image.height and dist(pixel(image, px, py), core_col) < 0.06:
+                        bad.append((round(sx, 1), round(sy, 1)))
             return tried, bad
 
         for name, g in (('truchet-grow03', 0.3), ('truchet-grow05', 0.5), ('truchet-grow07', 0.7)):
             image = raster(root / f'page-{name}.pdf', 400)
-            tried, bad = core_bad(name, image, lambda e: g >= e + 0.04, lambda l: g < l + 0.04)
+            tried, bad = core_bad(name, image, g, 0.04, 0.04)
             print(f'core probes {name}: {tried} joints with only the earlier cell painted, {len(bad)} cores past the contour')
             if bad:
                 failures.append(f'truchet {name}: {len(bad)} cores past the contour at grow {g} (first {bad[:4]})')
         for i in (1, 2, 3):
             u = probe_u[f'truchet-prog-{i}']
             image = raster(root / f'page-truchet-prog-{i}.pdf', 400)
-            tried, bad = core_bad('truchet-prog', image, lambda e: u >= e + 0.08, lambda l: u < l)
+            tried, bad = core_bad('truchet-prog', image, u, 0.08, 0.0)
             print(f'core probes truchet-prog-{i} (u={u:.3f}): {tried} joints with only the earlier cell painted, {len(bad)} cores past the contour')
             if bad:
                 failures.append(f'truchet progression frame {i} (u={u:.3f}): {len(bad)} cores past the contour (first {bad[:4]})')
