@@ -71,6 +71,14 @@ local MOCKS = {
   { "t-04", "stars_4_6_12", 190 },
   { "t-04__60", "stars_4_6_12", 190, { stars4612_angle = 60 } },
   { "t-04__75", "stars_4_6_12", 190, { stars4612_angle = 75 } },
+  -- The cosmatesque (t-12): as a hero, as a grid of roundels, and in a
+  -- 12 mm band at the size-led depth and forced one level deeper.
+  { "t-12", "hero=cosmatesque", 200 },
+  { "audit-cosmatesque-grid", "cosmatesque", 220 },
+  { "audit-cosmatesque-band", "cosmatesque", 0, nil, "perimeterwidth=12",
+    { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
+  { "audit-cosmatesque-band3", "cosmatesque", 0, { cosmatesque_depth = 3 }, "perimeterwidth=12",
+    { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
   -- Truchet against a text block on a 16:9 page, and in a 12 mm perimeter
   -- band (edge=cell in both): today (cut), closed at the edge (reweave)
   -- and whole bands falling away (units).

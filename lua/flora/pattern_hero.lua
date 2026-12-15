@@ -364,8 +364,91 @@ local function circle_disc(x, y, R, ink)
   }
 end
 
+-- The cosmatesque roundel (mock t-12; pat_cosmatesque.lua's cell is the
+-- same figure): a hexagon of Sierpinski triangles in a ring of
+-- alternating triangles. The hexagon is six sectors; each sector is
+-- subdivided like a Sierpinski gasket to `depth`, its smallest upward
+-- triangles coloured in turn, the holes left the hexagon's dark ground.
+-- Depth is pattern_opts.cosmatesque_depth, or by size where unset: the
+-- smallest triangle's side kept at least about 2.8 pt (1 mm), between 1
+-- and 4 levels, so a hero disc carries four and a roundel in a 12 mm
+-- band two.
+local function cosmatesque(x, y, R, ink, opts)
+  opts = opts or {}
+  local u = R / 80
+  local Rh = 0.78 * R
+  local depth = opts.cosmatesque_depth
+  if depth then
+    depth = math.max(1, math.floor(depth))
+  else
+    depth = math.max(1, math.min(4, math.floor(math.log(math.max(Rh / 2.8, 1)) / math.log(2))))
+  end
+  local hex = {}
+  for k = 0, 5 do
+    local a = pi / 2 + k * pi / 3
+    hex[#hex + 1] = { x + Rh * cos(a), y + Rh * sin(a) }
+  end
+  local palette = { ink.accent, ink.fill[1], ink.fill[2] }
+  local leaves = { {}, {}, {} }
+  local function mid(a, b) return { (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 } end
+  local function sub(a, b, c, d, code)
+    if d == 0 then
+      local ci = depth >= 2 and math.floor(code / 3) % 3 + 1 or code % 3 + 1
+      leaves[ci][#leaves[ci] + 1] = K.path({ a, b, c })
+      return
+    end
+    local ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+    sub(a, ab, ca, d - 1, code * 3)
+    sub(b, bc, ab, d - 1, code * 3 + 1)
+    sub(c, ca, bc, d - 1, code * 3 + 2)
+  end
+  for k = 1, 6 do
+    sub({ x, y }, hex[k], hex[k % 6 + 1], depth, 0)
+  end
+  -- The ring: 36 sectors between the circles at 0.86R and 0.97R, each cut
+  -- on the diagonal into two triangles, coloured alternatingly round it.
+  local r1, r2, NT = 0.86 * R, 0.97 * R, 36
+  local tris = {}
+  for k = 0, NT - 1 do
+    local a0, a1 = 2 * pi * k / NT, 2 * pi * (k + 1) / NT
+    local I0 = { x + r1 * cos(a0), y + r1 * sin(a0) }
+    local I1 = { x + r1 * cos(a1), y + r1 * sin(a1) }
+    local O0 = { x + r2 * cos(a0), y + r2 * sin(a0) }
+    local O1 = { x + r2 * cos(a1), y + r2 * sin(a1) }
+    tris[#tris + 1] = { K.path({ I0, O0, I1 }), k % 2 == 0 and ink.accent or ink.band }
+    tris[#tris + 1] = { K.path({ O0, O1, I1 }), k % 2 == 0 and ink.band or ink.accent }
+  end
+  local spokes = {}
+  for k = 1, 6 do spokes[#spokes + 1] = K.seg({ x, y }, hex[k]) end
+  return {
+    { r = Rh + 0.6 * u,
+      construct = function(pt)
+        pt:stroke(K.path(hex), ink.line, 0.4, 1)
+        pt:stroke(spokes, ink.line, 0.4, 1, { many = true })
+      end,
+      paint = function(pt)
+        K.fill(pt, K.path(hex), ink.band, ink)
+        for ci = 1, 3 do
+          if #leaves[ci] > 0 then K.fill(pt, leaves[ci], palette[ci], ink, { many = true, outline = true }) end
+        end
+        pt:stroke(K.path(hex), ink.band, 1.2 * u, 1)
+      end },
+    { r = R,
+      construct = function(pt)
+        pt:stroke(circle(x, y, r1), ink.line, 0.4, 1)
+        pt:stroke(circle(x, y, r2), ink.line, 0.4, 1)
+      end,
+      paint = function(pt)
+        for _, t in ipairs(tris) do K.fill(pt, t[1], t[2], ink) end
+        pt:stroke(circle(x, y, r2), ink.band, 1.8 * u, 1)
+        pt:stroke(circle(x, y, r1), ink.band, 1.2 * u, 1)
+        pt:stroke(circle(x, y, R), ink.accent, 0.7 * u, 1)
+      end },
+  }
+end
+
 M.motifs = { rosette = rosette, phyllotaxis = phyllotaxis, rose = rose, guilloche = guilloche,
-  turned_circles = turned_circles, circle_disc = circle_disc }
+  turned_circles = turned_circles, circle_disc = circle_disc, cosmatesque = cosmatesque }
 
 -- The roles (pattern.lua's M.roles) each motif paints with.
 M.roles = {
@@ -375,6 +458,7 @@ M.roles = {
   guilloche = { "band", "line", "a", "accent" },
   turned_circles = { "band", "line", "a" },
   circle_disc = { "band", "line", "a", "accent" },
+  cosmatesque = { "band", "line", "a", "b", "accent" },
 }
 
 -- The names hero= accepts, sorted, then none.
