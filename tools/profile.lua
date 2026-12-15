@@ -202,6 +202,7 @@ local function report(ended)
 end
 
 local exit = os.exit
+---@diagnostic disable-next-line: duplicate-set-field
 os.exit = function(code_, ...)
   report("ended by os.exit(" .. tostring(code_ == nil and true or code_) .. ")")
   if write_failed then return exit(2) end
@@ -211,11 +212,13 @@ end
 -- A hook is the thread's own: each coroutine the script makes gets one.
 if opts.sample then
   local create = coroutine.create
+  ---@diagnostic disable-next-line: duplicate-set-field
   coroutine.create = function(f)
     local co = create(f)
     debug.sethook(co, hook, "", opts.period)
     return co
   end
+  ---@diagnostic disable-next-line: duplicate-set-field
   coroutine.wrap = function(f)
     local co = coroutine.create(f)
     return function(...)
