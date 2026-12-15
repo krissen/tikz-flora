@@ -1693,6 +1693,11 @@ function M.paint(spec, pt)
   end
   if opts.reweave == nil then opts.reweave = ends == "closed" end
   if opts.units == nil then opts.units = ends == "whole" end
+  -- The joint key (cosmatesque's cell seams): auto takes the pattern's
+  -- own, and a pattern with none is laid as it is whatever the value.
+  local joint = key(spec, "joint")
+  if joint == "auto" then joint = p.joint end
+  if opts.joint == nil then opts.joint = joint end
   local panels = key(spec, "panels")
   if panels == "auto" then panels = p.panels or "off" end
   if opts.symmetric == nil then opts.symmetric = panels == "on" end

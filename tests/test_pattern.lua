@@ -992,6 +992,240 @@ do
   H.check(bad == 0, "stars_4_6_12: " .. bad .. " star points lie outside their tile (a ray ends free)")
 end
 
+-- Cosmatesque (joint auto, gap, flush, frame; every edge mode; field
+-- and perimeter band; light and dark; scales 1 and 0.5; a reservation):
+-- neighbouring hexagons never overlap; under flush and frame there is
+-- no gap between neighbours; under gap the grout is one width
+-- everywhere (0.07 of a side shrunk a cell, so the paper between
+-- neighbours is 2 * 0.07 * cos(30°) of the full side, in proportion to
+-- the cell). The hero's ring keeps 24 + 24 triangles and the cell's
+-- recursion depth stays at most 2 at any cell size.
+do
+  local cosma = Patterns.by_name.cosmatesque
+  -- A kept cell's painted hexagon: its verts scaled about their
+  -- centroid for the gap joint (a perimeter strip's copy keeps only
+  -- x, y and verts, turned for its side, so the outline is read from
+  -- the verts themselves, never rebuilt from the centre).
+  local function cellpoly(c, joint)
+    local cx, cy = 0, 0
+    for _, v in ipairs(c.verts) do cx, cy = cx + v[1], cy + v[2] end
+    cx, cy = cx / #c.verts, cy / #c.verts
+    local s = joint == "gap" and 0.93 or 1
+    local P = {}
+    for _, v in ipairs(c.verts) do P[#P + 1] = { cx + (v[1] - cx) * s, cy + (v[2] - cy) * s } end
+    return P, cx, cy
+  end
+  local function inside_strict(q, P)
+    for i = 1, #P do
+      local a, b = P[i], P[i % #P + 1]
+      local ex, ey = b[1] - a[1], b[2] - a[2]
+      if (ex * (q[2] - a[2]) - ey * (q[1] - a[1])) / math.sqrt(ex * ex + ey * ey) <= 1e-6 then
+        return false
+      end
+    end
+    return true
+  end
+  local function seg_d(q, a, b)
+    local dx, dy = b[1] - a[1], b[2] - a[2]
+    local l2 = dx * dx + dy * dy
+    local t = l2 > 0 and ((q[1] - a[1]) * dx + (q[2] - a[2]) * dy) / l2 or 0
+    t = math.max(0, math.min(1, t))
+    return math.sqrt((q[1] - a[1] - t * dx) ^ 2 + (q[2] - a[2] - t * dy) ^ 2)
+  end
+  local function seg_seg(a, b, c, d)
+    local function cross(o, p, q) return (p[1] - o[1]) * (q[2] - o[2]) - (p[2] - o[2]) * (q[1] - o[1]) end
+    -- Signs with an epsilon: segments that only meet at an end have a
+    -- cross product of float dust there, not a sign.
+    local function sgn(v) return v > 1e-9 and 1 or v < -1e-9 and -1 or 0 end
+    local d1, d2, d3, d4 = sgn(cross(c, d, a)), sgn(cross(c, d, b)), sgn(cross(a, b, c)), sgn(cross(a, b, d))
+    if d1 * d2 < 0 and d3 * d4 < 0 then return true end
+    return math.min(seg_d(a, c, d), seg_d(b, c, d), seg_d(c, a, b), seg_d(d, a, b))
+  end
+  -- Neighbour pairs of the kept cells and what lies between their
+  -- hexagons: overlap (a vertex strictly inside the other, or edges
+  -- crossing) and the least distance between the polygons. Pairs are
+  -- compared only within one turning of the hexagon (its first vertex's
+  -- direction modulo a sixth of a turn), so a band of whole rows is
+  -- checked strip by strip, not across its mitres.
+  local function neighbours(kept, joint)
+    local cells = {}
+    for _, k in ipairs(kept) do
+      local c = k.cell
+      local P, cx, cy = cellpoly(c, joint)
+      local Rc = math.sqrt((c.verts[1][1] - cx) ^ 2 + (c.verts[1][2] - cy) ^ 2)
+      local ang = math.floor((math.atan(c.verts[1][2] - cy, c.verts[1][1] - cx) % (math.pi / 3)) / (math.pi / 12) + 0.5) % 4
+      cells[#cells + 1] = { x = cx, y = cy, P = P, Rc = Rc, ang = ang }
+    end
+    local R = cells[1] and cells[1].Rc or 1
+    local buckets = {}
+    for i, c in ipairs(cells) do
+      local bk = math.floor(c.x / (2 * R)) .. "," .. math.floor(c.y / (2 * R))
+      buckets[bk] = buckets[bk] or {}
+      buckets[bk][#buckets[bk] + 1] = i
+    end
+    local overlap, worst_gap, pairs_n, seen = 0, 0, 0, {}
+    for i, c in ipairs(cells) do
+      local P, cx, cy = c.P, math.floor(c.x / (2 * R)), math.floor(c.y / (2 * R))
+      for ix = cx - 1, cx + 1 do
+        for iy = cy - 1, cy + 1 do
+          for _, j in ipairs(buckets[ix .. "," .. iy] or {}) do
+            if j > i and not seen[i .. "|" .. j] then
+              local o = cells[j]
+              local d = math.sqrt((o.x - c.x) ^ 2 + (o.y - c.y) ^ 2)
+              if d < 2.6 * R and o.ang == c.ang then
+                seen[i .. "|" .. j] = true
+                pairs_n = pairs_n + 1
+                local Q, bad, crossed = o.P, false, false
+                for _, q in ipairs(P) do if inside_strict(q, Q) then bad = true end end
+                for _, q in ipairs(Q) do if inside_strict(q, P) then bad = true end end
+                local dmin = math.huge
+                for a = 1, #P do
+                  for b = 1, #Q do
+                    local dd = seg_seg(P[a], P[a % #P + 1], Q[b], Q[b % #Q + 1])
+                    if dd == true then crossed = true; dd = 0 end
+                    dmin = math.min(dmin, dd)
+                  end
+                end
+                -- A shared edge touches at distance 0 without overlapping;
+                -- a vertex strictly inside, or edges properly crossing, is.
+                if bad or crossed then overlap = overlap + 1 end
+                worst_gap = math.max(worst_gap, dmin)
+              end
+            end
+          end
+        end
+      end
+    end
+    return overlap, worst_gap, pairs_n
+  end
+  local function cosma_check(case)
+    local label = "cosmatesque joint=" .. (case.pattern_joint or "auto") .. " edge=" .. case.pattern_edge
+      .. " " .. case.layout .. (case.backdrop and " " .. case.backdrop or "")
+      .. " scale " .. (case.pattern_scale or 1)
+    local c = { pattern = { cosmatesque = 1 }, seed = 7, reserve = { { 150, 238, 230, 262 } } }
+    for k, v in pairs(case) do c[k] = v end
+    local pt2 = page(c)
+    H.check(#pt2.pattern.kept > 0, label .. ": no cell kept")
+    local joint = case.pattern_joint or "auto"
+    if joint == "auto" then joint = "gap" end
+    local overlap, gap, npairs = neighbours(pt2.pattern.kept, joint)
+    H.check(npairs > 0, label .. ": no neighbour pairs")
+    H.check(overlap == 0, label .. ": " .. overlap .. " neighbouring hexagons overlap")
+    if joint == "gap" then
+      local c0 = pt2.pattern.kept[1].cell
+      local Rc = math.sqrt((c0.verts[1][1] - c0.x) ^ 2 + (c0.verts[1][2] - c0.y) ^ 2)
+      local want = 2 * (Rc - Rc * 0.93) * math.cos(math.pi / 6)
+      H.check(math.abs(gap - want) < 0.15,
+        string.format("%s: grout %.2f pt between neighbours, not the one width %.2f", label, gap, want))
+    else
+      H.check(gap <= 1e-6, string.format("%s: %.2f pt of daylight between neighbouring hexagons under joint=%s", label, gap, joint))
+    end
+    return pt2
+  end
+  for _, joint in ipairs({ "auto", "gap", "flush", "frame" }) do
+    for _, edge in ipairs({ "dissolve", "cell", "fade", "border", "guilloche" }) do
+      cosma_check({ layout = "surround", pattern_edge = edge, pattern_joint = joint })
+    end
+    for _, edge in ipairs({ "cell", "border", "fade", "dissolve", "rows" }) do
+      cosma_check({ layout = "perimeter", pattern_edge = edge, pattern_joint = joint, perimeter_width = 12,
+        text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } })
+    end
+    cosma_check({ layout = "surround", pattern_edge = "cell", pattern_joint = joint, pattern_scale = 0.5 })
+    cosma_check({ layout = "perimeter", pattern_edge = "cell", pattern_joint = joint, pattern_scale = 0.5,
+      perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } })
+  end
+  cosma_check({ layout = "surround", pattern_edge = "cell", pattern_joint = "auto", backdrop = "dark" })
+  cosma_check({ layout = "surround", pattern_edge = "cell", pattern_joint = "flush", backdrop = "dark" })
+  -- Mutations: a cell shifted into its neighbour overlaps and breaks
+  -- the grout's one width; a shrunk cell under flush opens daylight.
+  do
+    local orig_cells = cosma.cells
+    cosma.cells = function(env)
+      local cs = orig_cells(env)
+      if #cs > 10 then
+        cs[5].x = cs[5].x + 3
+        for _, v in ipairs(cs[5].verts) do v[1] = v[1] + 3 end
+      end
+      return cs
+    end
+    local mpt = page({ pattern = { cosmatesque = 1 }, pattern_joint = "gap", layout = "surround", pattern_edge = "cell" })
+    cosma.cells = orig_cells
+    local moverlap, mgap = neighbours(mpt.pattern.kept, "gap")
+    H.check(moverlap > 0 or mgap > 0.2, "mutation (a cosmatesque cell shifted): overlap/grout faults not caught")
+  end
+  -- Depth cap and the hero's ring, by counting painted paths.
+  do
+    local spec = { width = 360, height = 270, seed = 7, layout = "left", pattern = { cosmatesque = 1 } }
+    Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse("colourway=tsuki-mi")), spec)
+    local base = Pattern.role_inks(Rng.new(7):fork("pattern inks"), cosma, spec)
+    local ink = Pattern.band_ink(Pattern.cell_inks(base, 1), cosma, spec, 1, 1)
+    local function count_paths(paintfn, cell)
+      local n, by_rgb = 0, {}
+      local fake = { metal = 0,
+        fill = function(_, path, rgb, _, opt)
+          local m = opt and opt.many
+          local cnt = m and #path or 1
+          n = n + cnt
+          by_rgb[rgb] = (by_rgb[rgb] or 0) + cnt
+        end,
+        stroke = function() end }
+      paintfn(fake, cell, ink)
+      return n, by_rgb
+    end
+    local big = cosma.cells({ x0 = 0, y0 = 0, x1 = 300, y1 = 300, size = 240, rng = Rng.new(1) })[1]
+    local n_cell = count_paths(big.paint, big)
+    H.check(n_cell == 73, "cosmatesque cell: " .. n_cell .. " painted paths at a large size, not depth 2's 73 (the cap is gone)")
+    local Hero = require("flora.pattern_hero")
+    local rings = Hero.motifs.cosmatesque(0, 0, 180, ink, {})
+    local n_ring, by_rgb = 0, {}
+    local fake = { metal = 0,
+      fill = function(_, path, rgb, _, opt)
+        if opt and opt.many then
+          n_ring = n_ring + #path
+          by_rgb[rgb] = (by_rgb[rgb] or 0) + #path
+        end
+      end,
+      stroke = function() end }
+    rings[2].paint(fake)
+    local kinds = 0
+    for _ in pairs(by_rgb) do kinds = kinds + 1 end
+    H.check(n_ring == 48 and kinds == 2, "cosmatesque hero ring: " .. n_ring .. " triangles in " .. kinds .. " colours, not 24 + 24")
+  end
+  -- Growth and touches for the pattern and the hero.
+  do
+    local function grow2(label, opts)
+      local sizes = {}
+      for _, g in ipairs({ 0, 0.3, 0.6, 0.9, 1 }) do
+        local o = { grow = g }
+        for k, v in pairs(opts) do o[k] = v end
+        sizes[#sizes + 1] = painted(page(o):body())
+      end
+      H.check(sizes[1] < sizes[2] and sizes[2] < sizes[3] and sizes[3] < sizes[4],
+        label .. ": spec.grow frames do not grow")
+      local grown = { grow = 1 }
+      for k, v in pairs(opts) do grown[k] = v end
+      H.check(page(grown):body() == page(opts):body(), label .. ": spec.grow = 1 differs from the page")
+    end
+    grow2("cosmatesque pattern", { pattern = { cosmatesque = 1 }, layout = "surround", pattern_edge = "cell" })
+    grow2("cosmatesque hero", { pattern_hero = "cosmatesque" })
+    for _, tcase in ipairs({
+      { pattern_glint = "on" }, { pattern_glint = "cells" }, { pattern_glint = "knobs" },
+      { pattern_deviant = "on" }, { pattern_stray = "on" },
+    }) do
+      tcase.pattern = { cosmatesque = 1 }
+      tcase.layout = "surround"
+      local pt2 = page(tcase)
+      local rep = pt2.pattern.touches or {}
+      local laid = (rep.places or 0) > 0 or (rep.deviants and #rep.deviants > 0) or rep.stray ~= nil
+      H.check(laid, "cosmatesque touches: nothing laid for " .. (tcase.pattern_glint or tcase.pattern_deviant or tcase.pattern_stray or "?"))
+    end
+    -- joint on a pattern with no joint changes nothing.
+    local plain = page({ pattern = { truchet = 1 }, layout = "surround", pattern_edge = "cell" })
+    local jointed = page({ pattern = { truchet = 1 }, layout = "surround", pattern_edge = "cell", pattern_joint = "frame" })
+    H.check(plain:body() == jointed:body(), "joint=frame changed a truchet page")
+  end
+end
+
 -- Phyllotaxis: 840 seeds, filled, with no stroke round them.
 do
   local Hero = require("flora.pattern_hero")

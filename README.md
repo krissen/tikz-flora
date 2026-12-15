@@ -98,6 +98,7 @@ compile with a message naming the key.
 | `perimeterflora` | `vine` (default), `pinwheel`, `corners` | The form of flora in the perimeter band: one vine round the page, two plants turning round it, or a plant in each corner with a sparser vine between |
 | `hero` | `rosette`, `phyllotaxis`, `rose`, `guilloche`, `turned_circles`, `circle_disc`, `cosmatesque`, `none` (default) | One large radial motif at a top corner of a pattern page |
 | `outer` | `bleed` (default), `margin` | How a pattern meets the paper's edge |
+| `joint` | `auto` (default), `gap`, `flush`, `frame` | How cosmatesque's hexagons meet their neighbours: a paper grout, edge to edge, or a shared dark frame line |
 | `scale` | 0.25 to 4 | The size of a pattern's cells, as a factor of their size for the field |
 | `cache` | `true` (default), `false` | Keeps each page's flora in a folder `<jobname>-flora/` beside the PDF so a later compile reuses it (see Long documents) |
 
@@ -266,10 +267,11 @@ Each `pattern` setting replaces the one before it, and
   the points of a square grid and larger twelve-petalled ones in its
   squares, joined by a strap grid. Groups: `rosette`, `quincunx`,
   `lattice`, `square`.
-- `cosmatesque`: cosmatesque hexagons edge to edge in a honeycomb,
-  without the hero's ring: Sierpinski triangles in a hexagon (the
-  recursion depth follows the hexagon's size, so the smallest triangles
-  stay readable) on a dark ground, the smallest holes the paper.
+- `cosmatesque`: cosmatesque hexagons in a honeycomb, without the
+  hero's ring: Sierpinski triangles in a hexagon (the recursion depth
+  follows the hexagon's size, at most 2, so the smallest triangles stay
+  readable) on a dark ground, the smallest holes the paper. The
+  `joint` key sets how neighbours meet (a paper grout by default).
   Groups: `cosmati`, `italian`, `triangular`, `roundels`.
 
 `density` sets how close to the text the field comes and how sharply it
@@ -292,6 +294,7 @@ What each key and value does in each pattern, from a run of `just pattern-touche
 |---|---|---|---|---|---|---|---|
 | asanoha | lays | bandwidth=3 | lays | lays | lays | lays | lays |
 | celtic_knot | no | lays | no | no | lays | no | no |
+| cosmatesque | lays | no core drawn | lays | lays | lays | lays | lays |
 | greek_crosses | lays | no core drawn | lays | lays | lays | lays | lays |
 | hexagram_lattice | lays | no core drawn | lays | lays | lays | lays | lays |
 | khatam | lays | no core drawn | lays | lays | lays | lays | lays |
@@ -302,6 +305,7 @@ What each key and value does in each pattern, from a run of `just pattern-touche
 | seigaiha | lays | no core drawn | lays | lays | lays | lays | lays |
 | shippo | lays | bandwidth=3 | lays | lays | lays | lays | lays |
 | sikku_kolam | no | bandwidth=3 | no | no | lays | no | no |
+| stars_4_6_12 | lays | lays | lays | lays | lays | lays | lays |
 | stars_8_4 | lays | lays | lays | lays | lays | lays | lays |
 | truchet | no | lays | lays | lays | lays | lays | lays |
 

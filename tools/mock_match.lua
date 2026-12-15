@@ -59,22 +59,18 @@ local MOCKS = {
   -- The cosmatesque (t-12): as a hero, as a grid of roundels, and in a
   -- 12 mm band at the size-led depth and forced one level deeper.
   { "t-12", "hero=cosmatesque", 200 },
-  { "t-12__todaydark", "hero=cosmatesque", 200, { cosmatesque_today_dark = true } },
   { "audit-cosmatesque-hero169", "hero=cosmatesque", 0, nil, nil,
     { 640, 360, { 60, 60, 420, 300 }, "right" } },
   { "audit-cosmatesque-field169", "cosmatesque", 0, nil, nil,
     { 640, 360, { 190, 110, 450, 250 }, "surround" } },
-  { "audit-cosma-cell-direct", "cosmatesque", 240 },
-  { "audit-cosma-cell-frame", "cosmatesque", 240, { cosmatesque_joint = "frame" } },
-  { "audit-cosma-cell-grout", "cosmatesque", 240, { cosmatesque_joint = "grout" } },
-  { "audit-cosma-cell-direct3", "cosmatesque", 240, { cosmatesque_depth = 3 } },
-  { "audit-cosma-cell-frame3", "cosmatesque", 240, { cosmatesque_joint = "frame", cosmatesque_depth = 3 } },
-  { "audit-cosma-cell-grout3", "cosmatesque", 240, { cosmatesque_joint = "grout", cosmatesque_depth = 3 } },
-  { "audit-cosma-band", "cosmatesque", 0, nil, "perimeterwidth=12",
+  { "audit-cosma-cell-flush", "cosmatesque", 240, nil, "joint=flush" },
+  { "audit-cosma-cell-frame", "cosmatesque", 240, nil, "joint=frame" },
+  { "audit-cosma-cell-gap", "cosmatesque", 240 },
+  { "audit-cosma-band", "cosmatesque", 0, nil, "perimeterwidth=12, joint=flush",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-cosma-bandframe", "cosmatesque", 0, { cosmatesque_joint = "frame" }, "perimeterwidth=12",
+  { "audit-cosma-bandframe", "cosmatesque", 0, nil, "perimeterwidth=12, joint=frame",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-cosma-bandgrout", "cosmatesque", 0, { cosmatesque_joint = "grout" }, "perimeterwidth=12",
+  { "audit-cosma-bandgap", "cosmatesque", 0, nil, "perimeterwidth=12",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
   -- Truchet against a text block on a 16:9 page, and in a 12 mm perimeter
   -- band (edge=cell in both): cut, closed (the default) and whole bands

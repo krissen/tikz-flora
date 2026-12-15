@@ -16,7 +16,10 @@ local WEIGHTS = {
   { "pattern:asanoha", 5 }, { "pattern:celtic_knot", 5 }, { "pattern:greek_crosses", 3 }, { "pattern:hexagram_lattice", 4 },
   { "pattern:khatam", 3 }, { "pattern:kikko", 3 }, { "pattern:overlapping_circles", 3 }, { "pattern:penrose_rhombs", 5 },
   { "pattern:rosette_lattice", 12 }, { "pattern:seigaiha", 3 }, { "pattern:shippo", 3 }, { "pattern:sikku_kolam", 12 },
-  { "pattern:stars_8_4", 6 }, { "pattern:truchet", 3 },
+  { "pattern:stars_8_4", 6 }, { "pattern:truchet", 5 },
+  -- The audit's patterns, weighed by estimate from their page CPU times
+  -- (cosmatesque paints many small triangles) until test-times reweighs.
+  { "pattern:stars_4_6_12", 5 }, { "pattern:cosmatesque", 10 },
   { "caught:roles on stars_8_4", 7 }, { "caught:order on asanoha", 6 }, { "caught:ground on asanoha", 5 }, { "caught:nofill on kikko", 3 },
   { "caught:fields on kikko", 3 }, { "caught:contrast on truchet", 3 }, { "caught:saturation on kikko", 3 },
   { "caught:contrast on rosette_lattice", 11 }, { "caught:vanish on rosette_lattice", 12 }, { "caught:edge on rosette_lattice", 13 },

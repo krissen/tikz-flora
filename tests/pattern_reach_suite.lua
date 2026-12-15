@@ -18,7 +18,8 @@ local WEIGHTS = {
   { "pattern:asanoha", 30 }, { "pattern:celtic_knot", 18 }, { "pattern:greek_crosses", 25 }, { "pattern:hexagram_lattice", 22 },
   { "pattern:khatam", 21 }, { "pattern:kikko", 18 }, { "pattern:overlapping_circles", 7 }, { "pattern:penrose_rhombs", 24 },
   { "pattern:rosette_lattice", 44 }, { "pattern:seigaiha", 7 }, { "pattern:shippo", 8 }, { "pattern:sikku_kolam", 69 },
-  { "pattern:stars_8_4", 41 }, { "pattern:truchet", 16 },
+  { "pattern:stars_8_4", 41 }, { "pattern:truchet", 24 },
+  { "pattern:stars_4_6_12", 35 }, { "pattern:cosmatesque", 50 },
   { "mutant:outline-only", 99 }, { "mutant:panel-edge-to-edge", 26 },
 }
 for _, g in ipairs(GROUNDS) do WEIGHTS[#WEIGHTS + 1] = { "mutant:ground larger:" .. g, 19 } end

@@ -2,16 +2,17 @@
 -- hexagon of pattern_hero.lua's cosmatesque motif -- Sierpinski
 -- triangles on a dark ground, the smallest holes the paper -- as a cell
 -- in a honeycomb tiling the field edge to edge. The recursion depth
--- follows the hexagon's size (pattern_hero.lua), or
--- pattern_opts.cosmatesque_depth where set.
+-- follows the hexagon's size (pattern_hero.lua), at most 2 here.
 --
--- The joint between neighbours, pattern_opts.cosmatesque_joint:
---   direct (the default) the hexagons meet edge to edge, a hairline
---         outline on the shared edge;
+-- The joint between neighbours, by the joint setting (auto takes this
+-- pattern's gap):
+--   flush   the hexagons meet edge to edge, a hairline outline on the
+--         shared edge;
 --   frame   a dark frame line along every edge, the stroke centred on
 --         the edge so neighbouring cells share it;
---   grout   each hexagon shrunk a little, leaving a narrow paper grout
---         between neighbours.
+--   gap     each hexagon shrunk a little (its side by 7%, so the paper
+--         grout between neighbours is about 0,12 of a side wide at any
+--         cell size), leaving a narrow paper grout.
 
 local K = require("flora.pat_kit")
 local Hero = require("flora.pattern_hero")
@@ -20,13 +21,13 @@ local pi, cos, sin = math.pi, math.cos, math.sin
 local function hexring(c, ink)
   if c._rings and c._ink == ink then return c._rings end
   local R = c.R / 0.74
-  local r = Hero.motifs.cosmatesque(c.x, c.y, R, ink, c.opts)
+  local r = Hero.motifs.cosmatesque(c.x, c.y, R, ink, 2)
   c._rings, c._ink = r, ink
   return r
 end
 
 local function paint(pt, c, ink)
-  local wrapped = not ink.lines and not (c.opts and c.opts.cosmatesque_today_dark)
+  local wrapped = not ink.lines
   if wrapped then pt.metal = pt.metal + 1 end
   local ok, err = pcall(function()
     hexring(c, ink)[1].paint(pt)
@@ -48,6 +49,7 @@ return {
   tags = { "cosmati", "italian", "triangular", "roundels" },
   roles = { "band", "a", "b", "accent", "paper" },
   surface = true,
+  joint = "gap",
   scale = 26,
   -- No core is drawn (the figure's strokes are set by its own radii);
   -- width and core keep core_shows false, so glint=core says so.
@@ -59,9 +61,9 @@ return {
     -- side units: dx = sqrt(3) * Rc, dy = 1.5 * Rc.
     local Rc = env.size / math.sqrt(3)
     local dx, dy = env.size, 1.5 * Rc
-    local joint = (env.opts and env.opts.cosmatesque_joint) or "direct"
+    local joint = (env.opts and env.opts.joint) or "gap"
     local function radius()
-      if joint == "grout" then return math.max(1, Rc - 1.4) end
+      if joint == "gap" then return math.max(1, Rc * 0.93) end
       return Rc
     end
     local out = {}

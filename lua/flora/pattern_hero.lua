@@ -372,22 +372,16 @@ end
 --
 -- The grounds (hexagon and ring) are the dark role, painted as-is on
 -- any backdrop (the rose window's way, below), so the figure does not
--- turn inside out on a dark page; pattern_opts.cosmatesque_today_dark
--- keeps the band role there instead, for comparison. Depth is
--- pattern_opts.cosmatesque_depth, or by size where unset: the smallest
--- triangle's side kept at least about 2.8 pt (1 mm), between 1 and 4
--- levels, so a hero disc carries four and a roundel in a 12 mm band two.
-local function cosmatesque(x, y, R, ink, opts)
-  opts = opts or {}
+-- turn inside out on a dark page. Depth follows the size: the smallest
+-- triangle's side kept at least about 2.8 pt (1 mm), between 1 level
+-- and `cap` (4 for the hero disc, 2 for pat_cosmatesque.lua's cell).
+local function cosmatesque(x, y, R, ink, cap)
+  cap = tonumber(cap) or 4
   local u = R / 80
   local Rh = 0.74 * R
-  local depth = opts.cosmatesque_depth
-  if depth then
-    depth = math.max(1, math.floor(depth))
-  else
-    depth = math.max(1, math.min(4, math.floor(math.log(math.max(Rh / 2.8, 1)) / math.log(2))))
-  end
-  local ground = opts.cosmatesque_today_dark and ink.band or (ink.dark or ink.band)
+  local depth = math.max(1, math.min(cap,
+    math.floor(math.log(math.max(Rh / 2.8, 1)) / math.log(2))))
+  local ground = ink.dark or ink.band
   local hex = {}
   for k = 0, 5 do
     local a = pi / 2 + k * pi / 3
@@ -457,7 +451,7 @@ local function cosmatesque(x, y, R, ink, opts)
         pt:stroke(circle(x, y, r1 - 0.02 * R), ink.band, 0.9 * u, 1)
       end },
   }
-  if not ink.lines and not opts.cosmatesque_today_dark then
+  if not ink.lines then
     for _, ring in ipairs(rings) do
       for _, k in ipairs({ "paint", "construct" }) do
         local f = ring[k]
