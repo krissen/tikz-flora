@@ -132,18 +132,22 @@ function M.truchet(kept, box, deep, bw)
     local gx, gy = math.floor(q[1]), math.floor(q[2])
     for ix = gx - 1, gx + 1 do
       for iy = gy - 1, gy + 1 do
-        for _, j in ipairs(egrid[ix .. "," .. iy] or {}) do
-          local o = epts[j]
-          if math.abs(o[1] - q[1]) < 0.2 and math.abs(o[2] - q[2]) < 0.2 then
-            local ri, rj = root(i), root(j)
-            if ri ~= rj then parent[rj] = ri end
+        local lst = egrid[ix * 100003 + iy]
+        if lst then
+          for _, j in ipairs(lst) do
+            local o = epts[j]
+            if math.abs(o[1] - q[1]) < 0.2 and math.abs(o[2] - q[2]) < 0.2 then
+              local ri, rj = root(i), root(j)
+              if ri ~= rj then parent[rj] = ri end
+            end
           end
         end
       end
     end
-    local bk = gx .. "," .. gy
-    egrid[bk] = egrid[bk] or {}
-    egrid[bk][#egrid[bk] + 1] = i
+    local bk = gx * 100003 + gy
+    local lst = egrid[bk]
+    if not lst then lst = {}; egrid[bk] = lst end
+    lst[#lst + 1] = i
   end
   local clusters = {}
   for i, q in ipairs(epts) do
@@ -176,71 +180,99 @@ function M.truchet(kept, box, deep, bw)
     for i = 1, #pts - 1 do
       local a, b = pts[i], pts[i + 1]
       local id = #segs + 1
-      segs[id] = { a, b, pi_ }
-      for ix = math.floor(math.min(a[1], b[1]) / BS), math.floor(math.max(a[1], b[1]) / BS) do
-        for iy = math.floor(math.min(a[2], b[2]) / BS), math.floor(math.max(a[2], b[2]) / BS) do
-          local bk = ix .. "," .. iy
-          buckets[bk] = buckets[bk] or {}
-          buckets[bk][#buckets[bk] + 1] = id
+      segs[id] = { a, b, pi_,
+        math.min(a[1], b[1]), math.max(a[1], b[1]), math.min(a[2], b[2]), math.max(a[2], b[2]) }
+      for ix = math.floor(segs[id][4] / BS), math.floor(segs[id][5] / BS) do
+        for iy = math.floor(segs[id][6] / BS), math.floor(segs[id][7] / BS) do
+          local bk = ix * 100003 + iy
+          local lst = buckets[bk]
+          if not lst then lst = {}; buckets[bk] = lst end
+          lst[#lst + 1] = id
         end
       end
     end
   end
-  local function near(p, q) return math.abs(p[1] - q[1]) < 1e-6 and math.abs(p[2] - q[2]) < 1e-6 end
-  local function at_end(p, piece)
-    local e = piece_ends[piece]
-    return e and (near(p, e[1]) or near(p, e[2]))
-  end
-  local function cross(o, a, b) return (a[1] - o[1]) * (b[2] - o[2]) - (a[2] - o[2]) * (b[1] - o[1]) end
   local EPS = 1e-7
-  local function on(p, q, r)
-    return math.abs(cross(p, q, r)) < EPS and r[1] >= math.min(p[1], q[1]) - 1e-6
-      and r[1] <= math.max(p[1], q[1]) + 1e-6 and r[2] >= math.min(p[2], q[2]) - 1e-6
-      and r[2] <= math.max(p[2], q[2]) + 1e-6
-  end
-  local function hits(s1, s2)
-    if s1[3] == s2[3] then return false end
-    local a, b, c, d = s1[1], s1[2], s2[1], s2[2]
+  -- Whether segments a-b and c-d cross, coincide over a length, or
+  -- touch at an end on the other -- except a touch at a point ending
+  -- both pieces, where two bands join. Scalar arithmetic throughout
+  -- (the crosses the old nested helpers recomputed are taken once),
+  -- with the same values and comparisons as the helpers it replaces.
+  local function hits(ax, ay, bx, by, cx, cy, dx, dy, e1, e2)
+    local dabc = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    local dabd = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
     -- Coincident segments: collinear, with a positive length in common
     -- (identical segments are the whole of it). A collinear meeting at
     -- a point only is judged by the touches below.
-    if math.abs(cross(a, b, c)) < EPS and math.abs(cross(a, b, d)) < EPS then
-      local ax = math.abs(b[1] - a[1]) >= math.abs(b[2] - a[2]) and 1 or 2
-      local lo = math.max(math.min(a[ax], b[ax]), math.min(c[ax], d[ax]))
-      local hi = math.min(math.max(a[ax], b[ax]), math.max(c[ax], d[ax]))
+    if math.abs(dabc) < EPS and math.abs(dabd) < EPS then
+      local lo, hi
+      if math.abs(bx - ax) >= math.abs(by - ay) then
+        lo = math.max(math.min(ax, bx), math.min(cx, dx))
+        hi = math.min(math.max(ax, bx), math.max(cx, dx))
+      else
+        lo = math.max(math.min(ay, by), math.min(cy, dy))
+        hi = math.min(math.max(ay, by), math.max(cy, dy))
+      end
       if hi - lo > 1e-6 then return true end
     end
-    local d1, d2, d3, d4 = cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d)
-    if ((d1 > EPS and d2 < -EPS) or (d1 < -EPS and d2 > EPS)) and ((d3 > EPS and d4 < -EPS) or (d3 < -EPS and d4 > EPS)) then
+    local dcda = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx)
+    local dcdb = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
+    if ((dcda > EPS and dcdb < -EPS) or (dcda < -EPS and dcdb > EPS))
+      and ((dabc > EPS and dabd < -EPS) or (dabc < -EPS and dabd > EPS)) then
       return true
     end
-    -- A touch: an end of one segment on the other, endpoints included.
-    -- Not a hit only where the point ends both pieces: two bands
-    -- joining there.
-    local function touch(p, q, r)
-      return on(q, r, p) and not (at_end(p, s1[3]) and at_end(p, s2[3]))
+    -- A touch: an end of one segment on the other (collinear within
+    -- EPS and inside its box expanded by 1e-6), endpoints included,
+    -- unless the point ends both pieces.
+    local function at_end(px, py, e)
+      return (math.abs(px - e[1][1]) < 1e-6 and math.abs(py - e[1][2]) < 1e-6)
+        or (math.abs(px - e[2][1]) < 1e-6 and math.abs(py - e[2][2]) < 1e-6)
     end
-    if touch(a, c, d) or touch(b, c, d) then return true end
-    if touch(c, a, b) or touch(d, a, b) then return true end
+    local function touch(px, py, qx, qy, rx, ry, cr)
+      return math.abs(cr) < EPS
+        and px >= math.min(qx, rx) - 1e-6 and px <= math.max(qx, rx) + 1e-6
+        and py >= math.min(qy, ry) - 1e-6 and py <= math.max(qy, ry) + 1e-6
+        and not (at_end(px, py, e1) and at_end(px, py, e2))
+    end
+    if touch(ax, ay, cx, cy, dx, dy, dcda) then return true end
+    if touch(bx, by, cx, cy, dx, dy, dcdb) then return true end
+    if touch(cx, cy, ax, ay, bx, by, dabc) then return true end
+    if touch(dx, dy, ax, ay, bx, by, dabd) then return true end
     return false
   end
   local crossings, seen = 0, {}
+  local nsegs = #segs
   for _, list in pairs(buckets) do
     for i = 1, #list do
       for j = i + 1, #list do
         local a, b = list[i], list[j]
-        if a ~= b and not seen[a .. "|" .. b] then
-          seen[a .. "|" .. b] = true
-          if hits(segs[a], segs[b]) then crossings = crossings + 1 end
+        if a ~= b then
+          local sa, sb = segs[a], segs[b]
+          -- Segment boxes more than the touch tolerance apart cannot
+          -- cross, coincide or touch; same-piece segments never hit.
+          if sa[3] ~= sb[3]
+            and not (sa[5] + 2e-6 < sb[4] or sb[5] + 2e-6 < sa[4]
+              or sa[7] + 2e-6 < sb[6] or sb[7] + 2e-6 < sa[6]) then
+            local key = a * (nsegs + 1) + b
+            if not seen[key] then
+              seen[key] = true
+              if hits(sa[1][1], sa[1][2], sa[2][1], sa[2][2], sb[1][1], sb[1][2], sb[2][1], sb[2][2],
+                  piece_ends[sa[3]], piece_ends[sb[3]]) then
+                crossings = crossings + 1
+              end
+            end
+          end
         end
       end
     end
   end
   local mind = math.huge
   if bw and bw > 0 then
+    local function near(p, q) return math.abs(p[1] - q[1]) < 1e-6 and math.abs(p[2] - q[2]) < 1e-6 end
     local joined = {}
+    local npieces = #piece_ends
     local function is_joined(i, j)
-      local k = i .. "|" .. j
+      local k = i * (npieces + 1) + j
       if joined[k] == nil then
         local jn = false
         for _, p in ipairs(piece_ends[i]) do
@@ -253,26 +285,34 @@ function M.truchet(kept, box, deep, bw)
     local grid = {}
     for pi_, pts in ipairs(piece_pts) do
       for _, q in ipairs(pts) do
-        local bk = math.floor(q[1] / bw) .. "," .. math.floor(q[2] / bw)
-        grid[bk] = grid[bk] or {}
-        grid[bk][#grid[bk] + 1] = { q, pi_ }
+        local bk = math.floor(q[1] / bw) * 100003 + math.floor(q[2] / bw)
+        local lst = grid[bk]
+        if not lst then lst = {}; grid[bk] = lst end
+        lst[#lst + 1] = { q, pi_ }
       end
     end
+    -- Squared distances throughout: the least distance is the square
+    -- root of the least squared distance.
+    local best2 = math.huge
     for pi_, pts in ipairs(piece_pts) do
       for _, q in ipairs(pts) do
         local gx, gy = math.floor(q[1] / bw), math.floor(q[2] / bw)
         for ix = gx - 1, gx + 1 do
           for iy = gy - 1, gy + 1 do
-            for _, o in ipairs(grid[ix .. "," .. iy] or {}) do
-              if o[2] > pi_ and not is_joined(pi_, o[2]) then
-                local d = math.sqrt((o[1][1] - q[1]) ^ 2 + (o[1][2] - q[2]) ^ 2)
-                if d < mind then mind = d end
+            local lst = grid[ix * 100003 + iy]
+            if lst then
+              for _, o in ipairs(lst) do
+                if o[2] > pi_ and not is_joined(pi_, o[2]) then
+                  local d2 = (o[1][1] - q[1]) ^ 2 + (o[1][2] - q[2]) ^ 2
+                  if d2 < best2 then best2 = d2 end
+                end
               end
             end
           end
         end
       end
     end
+    mind = math.sqrt(best2)
   end
   return open, crossings, mind
 end
@@ -294,37 +334,51 @@ function M.clearance(kept, rects)
     t = math.max(0, math.min(1, t))
     return math.sqrt((q[1] - a[1] - t * dx) ^ 2 + (q[2] - a[2] - t * dy) ^ 2)
   end
-  local function seg_rect(a, b, r)
-    local function inrect(q) return q[1] >= r[1] and q[1] <= r[3] and q[2] >= r[2] and q[2] <= r[4] end
-    if inrect(a) or inrect(b) then return 0 end
-    local function cross(o, p, q) return (p[1] - o[1]) * (q[2] - o[2]) - (p[2] - o[2]) * (q[1] - o[1]) end
-    local function hits(c, d)
-      local d1, d2, d3, d4 = cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d)
-      return ((d1 > 0 and d2 <= 0) or (d1 < 0 and d2 >= 0) or d1 == 0 or d2 == 0)
-        and ((d3 > 0 and d4 <= 0) or (d3 < 0 and d4 >= 0) or d3 == 0 or d4 == 0)
-        and math.min(a[1], b[1]) <= math.max(c[1], d[1]) and math.max(a[1], b[1]) >= math.min(c[1], d[1])
-        and math.min(a[2], b[2]) <= math.max(c[2], d[2]) and math.max(a[2], b[2]) >= math.min(c[2], d[2])
-    end
-    local corners = { { r[1], r[2] }, { r[3], r[2] }, { r[3], r[4] }, { r[1], r[4] } }
-    for i = 1, 4 do
-      if hits(corners[i], corners[i % 4 + 1]) then return 0 end
-    end
-    local best = math.min(point_d(a, r), point_d(b, r))
-    for _, c in ipairs(corners) do best = math.min(best, seg_d(c, a, b)) end
-    return best
-  end
+  -- One rectangle at a time, its corners taken once: a segment in or
+  -- crossing the rectangle settles the whole measure at 0, as the
+  -- per-segment measure's minimum did.
   local best = math.huge
-  for _, k in ipairs(kept) do
-    for _, p in ipairs(k.cell.arcs or {}) do
-      local pts = polyline(p)
-      for i = 1, #pts - 1 do
-        for _, r in ipairs(rects) do
-          local d = seg_rect(pts[i], pts[i + 1], r)
-          if d < best then best = d end
+  for _, r in ipairs(rects) do
+    local rx0, ry0, rx1, ry1 = r[1], r[2], r[3], r[4]
+    local c1x, c1y, c2x, c2y, c3x, c3y, c4x, c4y = rx0, ry0, rx1, ry0, rx1, ry1, rx0, ry1
+    local function seg_hits(ax, ay, bx, by)
+      -- Segment a-b against the rectangle's four edges, as the old
+      -- per-segment hits judged them (crosses and box overlaps).
+      local edges = { c1x, c1y, c2x, c2y, c2x, c2y, c3x, c3y, c3x, c3y, c4x, c4y, c4x, c4y, c1x, c1y }
+      for e = 1, 7, 2 do
+        local cx, cy, dx, dy = edges[e], edges[e + 1], edges[e + 2], edges[e + 3]
+        local d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx)
+        local d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
+        local d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        local d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
+        if (((d1 > 0 and d2 <= 0) or (d1 < 0 and d2 >= 0) or d1 == 0 or d2 == 0)
+          and ((d3 > 0 and d4 <= 0) or (d3 < 0 and d4 >= 0) or d3 == 0 or d4 == 0)
+          and math.min(ax, bx) <= math.max(cx, dx) and math.max(ax, bx) >= math.min(cx, dx)
+          and math.min(ay, by) <= math.max(cy, dy) and math.max(ay, by) >= math.min(cy, dy)) then
+          return true
         end
       end
-      if #pts == 1 then
-        for _, r in ipairs(rects) do best = math.min(best, point_d(pts[1], r)) end
+      return false
+    end
+    for _, k in ipairs(kept) do
+      for _, p in ipairs(k.cell.arcs or {}) do
+        local pts = polyline(p)
+        if #pts == 1 then
+          local d = point_d(pts[1], r)
+          if d < best then best = d end
+        end
+        for i = 1, #pts - 1 do
+          local a, b = pts[i], pts[i + 1]
+          if (a[1] >= rx0 and a[1] <= rx1 and a[2] >= ry0 and a[2] <= ry1)
+            or (b[1] >= rx0 and b[1] <= rx1 and b[2] >= ry0 and b[2] <= ry1)
+            or seg_hits(a[1], a[2], b[1], b[2]) then
+            return 0
+          end
+          local d = math.min(point_d(a, r), point_d(b, r),
+            seg_d({ c1x, c1y }, a, b), seg_d({ c2x, c2y }, a, b),
+            seg_d({ c3x, c3y }, a, b), seg_d({ c4x, c4y }, a, b))
+          if d < best then best = d end
+        end
       end
     end
   end
