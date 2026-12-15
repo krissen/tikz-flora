@@ -981,8 +981,14 @@ do
     local dev = hairpin_deviation(pt2)
     H.check(dev < 0.02 * s, "truchet hairpins scale " .. scale .. ": a hairpin stands up to " .. string.format("%.3f", dev)
       .. " pt off its circle (radius " .. string.format("%.2f", s / 2) .. ")")
-    local body = pt2:body()
-    H.check(body:find(" 0 J", 1, true) ~= nil, "truchet hairpins scale " .. scale .. ": no butt-capped band stroke (the core streak is back)")
+  end
+  -- The pgf backend ends the bands butt too (paint.lua's cap in both
+  -- branches); the painted joints themselves are measured in pixels
+  -- in tests/test_pattern_raster.py.
+  do
+    local pgfpt = page({ pattern = { truchet = 1 }, layout = "surround", pattern_edge = "cell", backend = "pgf" })
+    H.check(pgfpt:body():find("\\pgfsetbuttcap", 1, true) ~= nil,
+      "truchet pgf: no butt-capped band stroke (the core streak is back in pgf)")
   end
   -- Mutations: each invariant fails when its fault is put back.
   do
@@ -1041,9 +1047,9 @@ do
       end
       return cs
     end
-    local cpt = page(truchet_case({ layout = "surround", pattern_edge = "cell", pattern_ends = "closed" }))
+    local cpt = page({ pattern = { truchet = 1 }, layout = "surround", pattern_edge = "cell", backend = "pgf" })
     truchet.cells = orig_cells
-    H.check(cpt:body():find(" 0 J", 1, true) == nil, "mutation (truchet bands with round caps): the butt-cap check not caught")
+    H.check(cpt:body():find("\\pgfsetbuttcap", 1, true) == nil, "mutation (truchet bands with round caps): the pgf butt-cap check not caught")
   end
   -- Growth: truchet's turns and the phyllotaxis hero (840 seeds, no
   -- contour) grow frame by frame and end at the finished page.

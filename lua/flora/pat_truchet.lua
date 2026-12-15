@@ -25,13 +25,49 @@
 local K = require("flora.pat_kit")
 local pi = math.pi
 local SCALE, WIDTH = 18, 3
+-- How far past a cell's edge a band is painted flat: enough that the
+-- next cell's core covers the joint however the shared point was
+-- computed, at any rendering resolution.
+local EXT = 0.4
+
+-- Each arc lengthened by EXT at both ends along its end tangents, the
+-- ends kept flat (cap = 0 below): a band here continues from cell to
+-- cell, and two flat ends meeting exactly at a joint leave a light
+-- hairline where they were rounded (a raster no-man's-land a few
+-- hundredths wide), while a round cap at a cell's first point paints
+-- over the previous cell's core, a dark streak across the band.
+-- Painted a little past the joint, contour and core alike, the next
+-- cell's core covers its own contour's extension and the end lies on
+-- the same colour in the neighbour: the band runs through.
+local function extended(arcs)
+  local out = {}
+  for _, p in ipairs(arcs) do
+    local A = { p[1][2], p[1][3] }
+    local last = p[#p]
+    local B = { last[#last - 1], last[#last] }
+    local function dir(from, to)
+      local dx, dy = to[1] - from[1], to[2] - from[2]
+      local l = math.sqrt(dx * dx + dy * dy)
+      return l > 0 and { dx / l, dy / l } or { 0, 0 }
+    end
+    local c2 = p[2]
+    local tA = dir(A, { c2[2], c2[3] })
+    local prev = p[#p - 1]
+    local tB = dir({ prev[#prev - 1], prev[#prev] }, B)
+    if p[#p] and p[#p][1] == "c" then
+      local lc = p[#p]
+      tB = dir({ lc[4], lc[5] }, B)
+    end
+    local q = { { "m", A[1] - tA[1] * EXT, A[2] - tA[2] * EXT }, { "l", A[1], A[2] } }
+    for i = 2, #p do q[#q + 1] = p[i] end
+    q[#q + 1] = { "l", B[1] + tB[1] * EXT, B[2] + tB[2] * EXT }
+    out[#out + 1] = q
+  end
+  return out
+end
 
 local function paint(pt, c, ink)
-  -- Butt caps (cap = 0): a band here continues from cell to cell, and
-  -- a round cap at a cell's first point is painted over the previous
-  -- cell's core at every joint, a dark streak across the band. Flat
-  -- ends meet at the joint and nothing covers the core.
-  K.band(pt, c.arcs, ink, { many = true, core = "accent", cap = 0 })
+  K.band(pt, extended(c.arcs), ink, { many = true, core = "accent", cap = 0 })
 end
 
 local function construct(pt, c, ink)
@@ -118,7 +154,7 @@ local function whole_cells(env)
   for _, a in ipairs(arcs) do
     -- fixed: an arc is never thinned toward the text nor left out as a
     -- lone cell; its band falls whole by the group's verdict (above).
-    out[#out + 1] = { x = a.mid[1], y = a.mid[2], group = "band " .. band[a], fixed = true,
+    out[#out + 1] = { x = a.mid[1], y = a.mid[2], group = "band " .. band[a], fixed = true, pad = EXT,
       verts = { a.p, a.mid, a.q }, arcs = { a.path }, paint = paint, construct = construct }
   end
   return out
@@ -459,7 +495,7 @@ local function closed_cells(env)
       -- its arc's control points a little further (a quarter-turn
       -- cubic's control point stands 1.14 radii out): its pad says so
       -- to the judge (see the header).
-      out[#out + 1] = tile_cell(t, s, arcs, extra[t] and r * 1.15 or nil)
+      out[#out + 1] = tile_cell(t, s, arcs, extra[t] and r * 1.15 or EXT)
     end
   end
   return out
@@ -485,7 +521,7 @@ return {
     local list, s = tiles(env)
     local out = {}
     for _, t in ipairs(list) do
-      out[#out + 1] = tile_cell(t, s, { t.arcs[1].path, t.arcs[2].path })
+      out[#out + 1] = tile_cell(t, s, { t.arcs[1].path, t.arcs[2].path }, EXT)
     end
     return out
   end,
