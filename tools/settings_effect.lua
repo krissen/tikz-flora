@@ -33,7 +33,8 @@
 --   --seed S         the sample's seed (default 1)
 --   --zeros FILE     remeasure every 0 and ? of an earlier table under the
 --                     current rule (every entry, three seeds for a zero);
---                     its ones stand unpainted. Needs a different --out
+--                     its ones stand unpainted. Needs a different --out;
+--                     a rerun skips the rows --out's parts already hold
 --   --keys LIST      only these setting keys (default: all)
 --   --patterns LIST  only these patterns (default: all)
 --   --contexts LIST  only these contexts, by name (default: all)
@@ -231,7 +232,7 @@ if opts.reference and (opts.jobs or 1) > 1 and not opts.row then
   local todo = {}
   for _, c in ipairs(CONTEXTS) do
     local f = io.open(part_of(c.name))
-    if opts.zeros or not f then todo[#todo + 1] = c.name end
+    if not f then todo[#todo + 1] = c.name end
     if f then f:close() end
   end
   local at = 1
@@ -623,8 +624,14 @@ for _, row in ipairs(Settings.about) do
     local t0, cells = os.clock(), { key }
     for _, c in ipairs(ctxs) do
       local changed, failed = false, false
+      -- A flora reference row paints no pattern, and the pattern keys are
+      -- read only by pattern.lua, which a page reaches only with a pattern
+      -- set (compose.lua): they change nothing there and are written 0
+      -- unpainted — edge and the perimeter keys excepted, which the band
+      -- reads for flora too and which are measured.
+      local shortcut = opts.reference and c.name:find("^ref/flora/", 1) and Settings.PATTERN[key] ~= nil and key ~= "edge"
       -- A one measured under an older rule is still a one: kept, not painted.
-      local kept = earlier and earlier[c.name] and earlier[c.name][key] == "1"
+      local kept = not shortcut and earlier and earlier[c.name] and earlier[c.name][key] == "1"
       -- A one needs one value and one seed; a zero needs every value, and
       -- three seeds: what depends on the page's seed must hold for all.
       local function base_for(sv)
@@ -640,7 +647,7 @@ for _, row in ipairs(Settings.about) do
         vals = { hit[key] }
         for _, v in ipairs(values) do if v ~= hit[key] then vals[#vals + 1] = v end end
       end
-      for _, v in ipairs(kept and {} or vals) do
+      for _, v in ipairs((kept or shortcut) and {} or vals) do
         for _, sv in ipairs({ 0, 1, 2, 3 }) do
           local set = (c.set ~= "" and (c.set .. ", ") or "") .. v
           if sv ~= 0 then set = set .. ", seed=" .. sv end
@@ -656,7 +663,7 @@ for _, row in ipairs(Settings.about) do
         end
         if changed then break end
       end
-      cells[#cells + 1] = (kept or changed) and "1" or (failed and "E" or "0")
+      cells[#cells + 1] = shortcut and "0" or ((kept or changed) and "1" or (failed and "E" or "0"))
     end
     io.stderr:write(key, " ", string.format("%.1f", os.clock() - t0), " s\n")
     cells[#cells + 1] = string.format("%.2f", os.clock() - t0)

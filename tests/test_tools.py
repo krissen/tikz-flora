@@ -317,6 +317,25 @@ def test_settings_effect(d):
     check(p.returncode == 0 and rows.get("visitors") == "0" and rows.get("ornaments") == "0" and rows.get("seed") == "1",
           f"settings_effect: three-seed zeros on a pattern page read {rows} (rc {p.returncode})")
 
+    # On a flora row the pattern keys are written 0 unpainted (pattern.lua,
+    # the only reader of the pattern_* fields, is reached only with a
+    # pattern set): the seconds read 0.00. edge and the perimeter keys are
+    # still measured there — the band reads them for flora too — so their
+    # seconds are the paints they took, above zero.
+    out = os.path.join(d, "flora.tsv")
+    p = toolproc.run(["texlua", tool, "--reference", "--row", "ref/flora/A4/left",
+                      "--keys", "scale,edge,perimeterwidth", "--scale", "0.5", "--out", out],
+                     cwd=ROOT, capture_output=True, text=True, check=False)
+    rows = {}
+    if os.path.exists(out):
+        for line in read_text(out).splitlines():
+            k, cell, sec = line.split("\t")
+            rows[k] = (cell, sec)
+    check(p.returncode == 0 and rows.get("scale") == ("0", "0.00"),
+          f"settings_effect: a pattern key on a flora row is not the unpainted 0: {rows}")
+    check(rows.get("edge", ("", "0.00"))[1] != "0.00" and rows.get("perimeterwidth", ("", "0.00"))[1] != "0.00",
+          f"settings_effect: edge or perimeterwidth was not measured on a flora row: {rows}")
+
 
 FAKE_TESTS = {
     "ok": 'print("ok: ok")\n',
