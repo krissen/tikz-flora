@@ -17,7 +17,7 @@ local WEIGHTS = {
   { "pattern:khatam", 3 }, { "pattern:kikko", 3 }, { "pattern:overlapping_circles", 3 }, { "pattern:penrose_rhombs", 5 },
   { "pattern:rosette_lattice", 12 }, { "pattern:seigaiha", 3 }, { "pattern:shippo", 3 }, { "pattern:sikku_kolam", 12 },
   { "pattern:stars_8_4", 6 }, { "pattern:truchet", 5 },
-  -- The audit's patterns, weighed by estimate from their page CPU times
+  -- The newest patterns, weighed by estimate from their page CPU times
   -- (cosmatesque paints many small triangles) until test-times reweighs.
   { "pattern:stars_4_6_12", 5 }, { "pattern:cosmatesque", 10 },
   { "caught:roles on stars_8_4", 7 }, { "caught:order on asanoha", 6 }, { "caught:ground on asanoha", 5 }, { "caught:nofill on kikko", 3 },
@@ -44,7 +44,7 @@ local S = dofile("tests/split.lua").new(part, parts, WEIGHTS)
 -- and clear below the lowest composition approved as seen (0.105,
 -- tsuki-mi's contour on its green field on the dark backdrop).
 -- No kept cell stands alone in any cell of the matrix (measured: 0 % for
--- every pattern, ORDER #10 of the geometry work), so none may.
+-- every pattern), so none may.
 local FLOORS = { band = 0.15, fields = 0.06, band_any = 0.08, isolated = 0 }
 
 local mine, nmine = {}, 0

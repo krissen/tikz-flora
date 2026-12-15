@@ -41,7 +41,7 @@ jobs:
         # (docs/testing.md). The heavy pattern and flora band tests are
         # split in parts (tests/split.lua) so that none is more than a
         # group's share. tools_matrix has the job below.
-        # Exception measured 2026-12-15 (order #13 H, /usr/bin/time -p
+        # Exception measured 2026-12-15 (/usr/bin/time -p
         # user+sys, each test alone): pattern takes 403 s by itself
         # (86 s on f046076), over a group's share as one file, so it has
         # its own line; perimeter_flora_2 (116 s) and

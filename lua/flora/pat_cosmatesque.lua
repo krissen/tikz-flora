@@ -1,4 +1,4 @@
--- Cosmatesque hexagons (mock t-12's hexagon, without its ring): the
+-- Cosmatesque hexagons (the hexagon without its ring): the
 -- hexagon of pattern_hero.lua's cosmatesque motif -- Sierpinski
 -- triangles on a dark ground, the smallest holes the paper -- as a cell
 -- in a honeycomb tiling the field edge to edge. The recursion depth

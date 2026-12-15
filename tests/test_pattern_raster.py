@@ -474,7 +474,7 @@ def main():
             if changed < 50:
                 failures.append(f'herogilding {hero}: only {changed} pixels changed at 100 dpi')
 
-        # Which surfaces may turn gold (ORDER #13 A), counted in the hero
+        # Which surfaces may turn gold, counted in the hero
         # disc at 100 dpi: the cosmatesque hero's holes are paper and
         # stay paper (only its gilded lines add gold, ~300 px; gilding
         # the holes added ~1240 and took ~720 paper px away), while the
@@ -506,8 +506,8 @@ def main():
             rg_on, _ = disc_counts(f'rose-{bd}-on')
             if rg_on - rg_off < 2000:
                 failures.append(f'herogilding rose {bd}: gold grew by only {rg_on - rg_off} px in the hero disc (its tracery not gilded)')
-        # Core past the contour while the neighbour is unpainted
-        # (ORDER #13 C): at 400 dpi, a probe 0.6 pt past a joint along
+        # Core past the contour while the neighbour is unpainted:
+        # at 400 dpi, a probe 0.6 pt past a joint along
         # the earlier cell's band must not be pure core colour (within
         # 0.06, as the finished page's centreline is; a construction
         # line along the same centreline is a different colour further

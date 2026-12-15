@@ -144,7 +144,7 @@ M.colourway_about = {
   plum = "Plum and jade. For patterns: shimbashi-iro bands, yama-budo and chiku-rin fields, an edo-murasaki ground.",
   rose = "Rose and slate. For patterns: take-sumi bands, hana-ikada and fukagawa-nezu fields, a tsuki-yo ground.",
   ["usu-zumi"] = "Usu-zumi (薄墨), thin or diluted ink: greys muted to a third of their colour, with gold. For patterns: take-sumi bands, a field of the grey group (take-sumi, fuyu-syogun, kiri-same) and one of fuyu-syogun, a take-sumi ground.",
-  ["tsuki-mi"] = "Tsuki-mi (月見), moon viewing: ochre, green earth and earth red under a night blue, the colours of the geometry study's sketches. For patterns: chiku-rin bands, ina-ho and sui-gyoku fields, fuyu-gaki accents, a tsuki-yo ground.",
+  ["tsuki-mi"] = "Tsuki-mi (月見), moon viewing: ochre, green earth and earth red under a night blue. For patterns: chiku-rin bands, ina-ho and sui-gyoku fields, fuyu-gaki accents, a tsuki-yo ground.",
 }
 
 -- Colourway `name`'s pattern roles, as patternpalette={...} takes them.

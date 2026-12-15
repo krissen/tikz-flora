@@ -60,55 +60,55 @@ local MOCKS = {
   -- of ringless hexagons, and in a 12 mm band at the size-led depth
   -- (1 there, the smallest triangles the band can carry).
   { "t-12", "hero=cosmatesque", 200 },
-  { "audit-cosmatesque-hero169", "hero=cosmatesque", 0, nil, nil,
+  { "cosmatesque-hero169", "hero=cosmatesque", 0, nil, nil,
     { 640, 360, { 60, 60, 420, 300 }, "right" } },
-  { "audit-cosmatesque-field169", "cosmatesque", 0, nil, nil,
+  { "cosmatesque-field169", "cosmatesque", 0, nil, nil,
     { 640, 360, { 190, 110, 450, 250 }, "surround" } },
-  { "audit-cosma-cell-flush", "cosmatesque", 240, nil, "joint=flush" },
-  { "audit-cosma-cell-frame", "cosmatesque", 240, nil, "joint=frame" },
-  { "audit-cosma-cell-gap", "cosmatesque", 240 },
-  { "audit-cosma-band", "cosmatesque", 0, nil, "perimeterwidth=12, joint=flush",
+  { "cosma-cell-flush", "cosmatesque", 240, nil, "joint=flush" },
+  { "cosma-cell-frame", "cosmatesque", 240, nil, "joint=frame" },
+  { "cosma-cell-gap", "cosmatesque", 240 },
+  { "cosma-band", "cosmatesque", 0, nil, "perimeterwidth=12, joint=flush",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-cosma-bandframe", "cosmatesque", 0, nil, "perimeterwidth=12, joint=frame",
+  { "cosma-bandframe", "cosmatesque", 0, nil, "perimeterwidth=12, joint=frame",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-cosma-bandgap", "cosmatesque", 0, nil, "perimeterwidth=12",
+  { "cosma-bandgap", "cosmatesque", 0, nil, "perimeterwidth=12",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
   -- The same three bands with cellcolour=varied (also the default):
   -- at depth 1 the small cells cycle through the three leaf colours,
   -- no two neighbours alike. cellcolour=single is the one-colour band
-  -- above (audit-cosma-band*).
-  { "audit-cosma-bandcol-flush", "cosmatesque", 0, nil,
+  -- above (cosma-band*).
+  { "cosma-bandcol-flush", "cosmatesque", 0, nil,
     "cellcolour=varied, perimeterwidth=12, joint=flush", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-cosma-bandcol-frame", "cosmatesque", 0, nil,
+  { "cosma-bandcol-frame", "cosmatesque", 0, nil,
     "cellcolour=varied, perimeterwidth=12, joint=frame", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-cosma-bandcol-gap", "cosmatesque", 0, nil,
+  { "cosma-bandcol-gap", "cosmatesque", 0, nil,
     "cellcolour=varied, perimeterwidth=12", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
   -- A field at scale 0.5, where the cells are at depth 1: one colour
   -- (cellcolour=single) beside the varied neighbours (joint=gap, both).
-  { "audit-cosma-field05", "cosmatesque", 240, nil, "scale=0.5, cellcolour=single" },
-  { "audit-cosma-field05col", "cosmatesque", 240, nil, "scale=0.5, cellcolour=varied" },
+  { "cosma-field05", "cosmatesque", 240, nil, "scale=0.5, cellcolour=single" },
+  { "cosma-field05col", "cosmatesque", 240, nil, "scale=0.5, cellcolour=varied" },
   -- Truchet against a text block on a 16:9 page, and in a 12 mm perimeter
   -- band (edge=cell in both): cut, closed (the default) and whole bands
   -- falling away, by the ends key.
-  { "audit-truchet-field-cut", "truchet", 0, nil, "ends=cut",
+  { "truchet-field-cut", "truchet", 0, nil, "ends=cut",
     { 640, 360, { 190, 110, 450, 250 }, "surround" } },
-  { "audit-truchet-field-closed", "truchet", 0, nil, nil,
+  { "truchet-field-closed", "truchet", 0, nil, nil,
     { 640, 360, { 190, 110, 450, 250 }, "surround" } },
-  { "audit-truchet-field-whole", "truchet", 0, nil, "ends=whole",
+  { "truchet-field-whole", "truchet", 0, nil, "ends=whole",
     { 640, 360, { 190, 110, 450, 250 }, "surround" } },
-  { "audit-truchet-band-cut", "truchet", 0, nil, "perimeterwidth=12, ends=cut",
+  { "truchet-band-cut", "truchet", 0, nil, "perimeterwidth=12, ends=cut",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-truchet-band-closed", "truchet", 0, nil, "perimeterwidth=12",
+  { "truchet-band-closed", "truchet", 0, nil, "perimeterwidth=12",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "audit-truchet-band-whole", "truchet", 0, nil, "perimeterwidth=12, ends=whole",
+  { "truchet-band-whole", "truchet", 0, nil, "perimeterwidth=12, ends=whole",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  -- Truchet before and after the hairpin meeting fix (ORDER #7):
+  -- Truchet before and after the hairpin meeting fix:
   -- 640x360 surround and right, and 595x842 surround, all at seed 7.
-  { "audit-truchet-fix-surround", "truchet", 0, nil, nil,
+  { "truchet-fix-surround", "truchet", 0, nil, nil,
     { 640, 360, { 190, 110, 450, 250 }, "surround" } },
-  { "audit-truchet-fix-right", "truchet", 0, nil, nil,
+  { "truchet-fix-right", "truchet", 0, nil, nil,
     { 640, 360, { 60, 60, 420, 300 }, "right" } },
-  { "audit-truchet-fix-a4", "truchet", 0, nil, nil,
+  { "truchet-fix-a4", "truchet", 0, nil, nil,
     { 595, 842, { 150, 200, 445, 650 }, "surround" } },
 }
 for _, m in ipairs(MOCKS) do

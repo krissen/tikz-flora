@@ -1,4 +1,4 @@
--- The variants of ORDER #15's sheets (tools/edge15-sheets.sh): the knot
+-- The variants (tools/edge15-sheets.sh): the knot
 -- field running off the paper (ends=bleed) or closing inside it
 -- (ends=closed) in every layout; the ground as cells and as a panel; khatam's and hexagram's defaults and
 -- keys; gold on a ground; and tsuki-mi's contour on the dark backdrop at

@@ -89,8 +89,7 @@ table.sort(M.list, function(a, b) return a.name < b.name end)
 -- Names kept for patterns that became another: each picks the pattern it
 -- names, paints it pixel for pixel as that one, and is listed nowhere
 -- (not in M.list, the catalog or the mixer). celtic_panels' knot panels
--- became celtic_knot's one closed panel per field (the geometry work's
--- ORDER #18).
+-- became celtic_knot's one closed panel per field.
 M.aliases = { celtic_panels = "celtic_knot" }
 for alias, target in pairs(M.aliases) do M.by_name[alias] = M.by_name[target] end
 

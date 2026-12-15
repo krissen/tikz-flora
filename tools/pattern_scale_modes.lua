@@ -1,5 +1,5 @@
 -- Runs a test file with the pattern drawn at another size, to compare the
--- field scale with the scale key (the field scale's ORDER-style study of
+-- field scale with the scale key (the field scale study of
 -- the invariants; tools/pattern-scale-modes.sh runs it over the tests).
 --
 --   texlua tools/pattern_scale_modes.lua MODE TESTFILE

@@ -84,7 +84,7 @@ end
 
 -- Seeds set as a sunflower sets them: the k-th at radius c sqrt(k) and
 -- k golden angles round, in bands of colour from the gold centre to the
--- red rim. 840 seeds (mock t-07), each seed's radius a share of R that
+-- red rim. 840 seeds, each seed's radius a share of R that
 -- grows from 0.010 at the centre to 0.034 at the rim (0.010 + 0.024
 -- t^0.65 for the k-th of N, t = k/N; measured on the mock), so the seeds
 -- are very small at the centre and almost touching at the rim. No
@@ -266,7 +266,7 @@ local function guilloche(x, y, R, ink)
   return rings
 end
 
--- Turned circles (ORDER #12, after the study's sketch t-09): forty equal
+-- Turned circles: forty equal
 -- circles whose centres stand on a circle, turned evenly about the
 -- centre, so that together they fill a ring from a third of the radius
 -- to the whole; each circle a narrow band of fine lines. Not the
@@ -293,8 +293,8 @@ local function turned_circles(x, y, R, ink)
     end } }
 end
 
--- A disc of overlapping circles (ORDER #12, after the study's sketch
--- t-01): the circles of the overlapping-circles lattice, each through its
+-- A disc of overlapping circles: the circles of the
+-- overlapping-circles lattice, each through its
 -- six neighbours' centres, cut to a disc of three of their radii, inside a rim of two rings; the seven middle circles in
 -- the accent. A finite figure: the pattern overlapping_circles is the
 -- lattice without end.
@@ -360,8 +360,8 @@ local function circle_disc(x, y, R, ink)
   }
 end
 
--- The cosmatesque roundel (mock t-12; pat_cosmatesque.lua's cell is the
--- same figure): a hexagon of Sierpinski triangles in a ring of pointed
+-- The cosmatesque roundel (pat_cosmatesque.lua's cell is the same
+-- figure without the ring): a hexagon of Sierpinski triangles in a ring of pointed
 -- triangles on a dark ground. The hexagon is six sectors; each sector is
 -- subdivided like a Sierpinski gasket to `depth`, its smallest upward
 -- triangles coloured in turn. The holes keep the hexagon's dark ground
@@ -414,7 +414,7 @@ local function cosmatesque(x, y, R, ink, cap, shift)
     sub({ x, y }, hex[k], hex[k % 6 + 1], depth, 0)
   end
   -- The ring: one dark annulus with 48 pointed triangles on it (measured
-  -- on mock t-12: 24 red and 24 gold), their bases on its inner edge
+  -- on the mock: 24 red and 24 gold), their bases on its inner edge
   -- covering 82% of the turn, their points outward to the rim,
   -- alternating red and gold.
   local r1, r2, NT = 0.88 * R, 0.98 * R, 48

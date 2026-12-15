@@ -953,7 +953,7 @@ do
       perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } }, true)
     truchet_check({ layout = "left", pattern_edge = "cell", pattern_ends = ends }, true)
   end
-  -- The hairpin meetings (ORDER #7 findings 1-2, #8, #9): round
+  -- The hairpin meetings: round
   -- hairpins, and a tile dropped wherever two bands would meet in the
   -- paint, across layouts, scales and seeds under the default edge
   -- (dissolve, where the walls are thinnest), and every edge and outer
@@ -973,7 +973,7 @@ do
       end
     end
   end
-  -- The narrow margin (ORDER #13 B): on a 360x270 surround page whose
+  -- The narrow margin: on a 360x270 surround page whose
   -- text leaves only a thin field at scale 0.5, the field is almost
   -- all edge, so the meeting drops take a far larger share than on
   -- open pages -- measured 5.7-7.7% of the tiles the field kept (of
@@ -1028,7 +1028,7 @@ do
       "truchet pgf: no butt-capped band stroke (the core streak is back in pgf)")
   end
   -- The closed field's cost stays in the meeting search's segment
-  -- tests (ORDER #12): one whole-field search, then each trial drop
+  -- tests: one whole-field search, then each trial drop
   -- rescores only the tile pairs its changed tiles touch, instead of
   -- searching the whole field per candidate. Counted, not timed, so
   -- the bound holds on any machine; before the optimisation the same

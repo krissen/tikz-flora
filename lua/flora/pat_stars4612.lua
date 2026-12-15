@@ -11,7 +11,7 @@
 -- a tile's neighbours alternate between the other two kinds round it, so
 -- a neighbour's kind and turning follow from the edge it shares.
 --
--- The contact angle is fixed at 44 degrees, the mock t-04's; its tags
+-- The contact angle is fixed at 44 degrees, the mock's; its tags
 -- group it with stars_8_4, so it joins pattern={star=1} picks.
 
 local sin, cos, pi, sqrt = math.sin, math.cos, math.pi, math.sqrt

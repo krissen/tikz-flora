@@ -624,8 +624,8 @@ local function closed_cells(env)
       -- its arc's control points a little further (a quarter-turn
       -- cubic's control point stands 1.14 radii out): its pad says so
       -- to the judge (see the header). Measuring the hairpins as
-      -- footprint shapes instead of this pad was tried (ORDER #7
-      -- point 6): it gains one cell in one of twenty thin-field cases
+      -- footprint shapes instead of this pad was tried and measured:
+      -- it gains one cell in one of twenty thin-field cases
       -- and none under outer=margin, the binding reach being the
       -- hairpin's own, so the pad stays.
       out[#out + 1] = tile_cell(t, s, arcs, extra[t] and r * 1.15 or EXT)

@@ -1,4 +1,4 @@
--- The variants of ORDER #18's sheets (tools/edge18-sheets.sh): every value
+-- The variants (tools/edge18-sheets.sh): every value
 -- of ground on the patterns that have one; celtic_knot's field panel under
 -- ends=closed (the default) and ends=bleed in every layout; and
 -- finish=lacquer in three colourways. Each a \florasetup line, on the A4
