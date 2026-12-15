@@ -1104,14 +1104,18 @@ end
 do
   local cosma = Patterns.by_name.cosmatesque
   -- A kept cell's painted hexagon: its verts scaled about their
-  -- centroid for the gap joint (a perimeter strip's copy keeps only
-  -- x, y and verts, turned for its side, so the outline is read from
-  -- the verts themselves, never rebuilt from the centre).
-  local function cellpoly(c, joint)
+  -- centroid to the radius the cell paints with (c.R, which the gap
+  -- joint shrinks and flush/frame leave at the full side), never
+  -- rebuilt from the centre and never recomputed from the joint:
+  -- a perimeter strip's copy carries R with it (pattern.lua), turned
+  -- for its side, so the outline is read from the verts themselves
+  -- at the painted radius.
+  local function cellpoly(c)
     local cx, cy = 0, 0
     for _, v in ipairs(c.verts) do cx, cy = cx + v[1], cy + v[2] end
     cx, cy = cx / #c.verts, cy / #c.verts
-    local s = joint == "gap" and 0.93 or 1
+    local Rc = math.sqrt((c.verts[1][1] - cx) ^ 2 + (c.verts[1][2] - cy) ^ 2)
+    local s = (c.R or Rc) / Rc
     local P = {}
     for _, v in ipairs(c.verts) do P[#P + 1] = { cx + (v[1] - cx) * s, cy + (v[2] - cy) * s } end
     return P, cx, cy
@@ -1148,11 +1152,11 @@ do
   -- compared only within one turning of the hexagon (its first vertex's
   -- direction modulo a sixth of a turn), so a band of whole rows is
   -- checked strip by strip, not across its mitres.
-  local function neighbours(kept, joint)
+  local function neighbours(kept)
     local cells = {}
     for _, k in ipairs(kept) do
       local c = k.cell
-      local P, cx, cy = cellpoly(c, joint)
+      local P, cx, cy = cellpoly(c)
       local Rc = math.sqrt((c.verts[1][1] - cx) ^ 2 + (c.verts[1][2] - cy) ^ 2)
       local ang = math.floor((math.atan(c.verts[1][2] - cy, c.verts[1][1] - cx) % (math.pi / 3)) / (math.pi / 12) + 0.5) % 4
       cells[#cells + 1] = { x = cx, y = cy, P = P, Rc = Rc, ang = ang }
@@ -1209,7 +1213,7 @@ do
     H.check(#pt2.pattern.kept > 0, label .. ": no cell kept")
     local joint = case.pattern_joint or "auto"
     if joint == "auto" then joint = "gap" end
-    local overlap, gap, npairs = neighbours(pt2.pattern.kept, joint)
+    local overlap, gap, npairs = neighbours(pt2.pattern.kept)
     H.check(npairs > 0, label .. ": no neighbour pairs")
     H.check(overlap == 0, label .. ": " .. overlap .. " neighbouring hexagons overlap")
     if joint == "gap" then
@@ -1237,10 +1241,24 @@ do
   end
   cosma_check({ layout = "surround", pattern_edge = "cell", pattern_joint = "auto", backdrop = "dark" })
   cosma_check({ layout = "surround", pattern_edge = "cell", pattern_joint = "flush", backdrop = "dark" })
-  -- Mutations: a cell shifted into its neighbour overlaps and breaks
-  -- the grout's one width; a shrunk cell under flush opens daylight.
+  -- Mutations, each self-checked: the same page unmutated passes the
+  -- measure, the mutated page fails it. A cell shifted into its
+  -- neighbour overlaps and breaks the grout's one width against the
+  -- unmutated page's own gap; a painted radius changed at runtime
+  -- (the gap shrink made deeper, flush hexagons grown past their
+  -- side) moves the measured grout off the specified width and into
+  -- overlap, which is what the painted-R measurement above is for.
   do
     local orig_cells = cosma.cells
+    local function grout_want(pt2)
+      local c0 = pt2.pattern.kept[1].cell
+      local Rc = math.sqrt((c0.verts[1][1] - c0.x) ^ 2 + (c0.verts[1][2] - c0.y) ^ 2)
+      return 2 * (Rc - Rc * 0.93) * math.cos(math.pi / 6)
+    end
+    local basept = page({ pattern = { cosmatesque = 1 }, pattern_joint = "gap", layout = "surround", pattern_edge = "cell" })
+    local boverlap, bgap = neighbours(basept.pattern.kept)
+    H.check(boverlap == 0 and math.abs(bgap - grout_want(basept)) < 0.15,
+      "mutation baseline (cosmatesque gap): the unmutated page does not pass its own measure")
     cosma.cells = function(env)
       local cs = orig_cells(env)
       if #cs > 10 then
@@ -1251,8 +1269,25 @@ do
     end
     local mpt = page({ pattern = { cosmatesque = 1 }, pattern_joint = "gap", layout = "surround", pattern_edge = "cell" })
     cosma.cells = orig_cells
-    local moverlap, mgap = neighbours(mpt.pattern.kept, "gap")
-    H.check(moverlap > 0 or mgap > 0.2, "mutation (a cosmatesque cell shifted): overlap/grout faults not caught")
+    local moverlap, mgap = neighbours(mpt.pattern.kept)
+    H.check(moverlap > 0 or math.abs(mgap - bgap) > 0.5,
+      "mutation (a cosmatesque cell shifted): overlap/grout faults not caught against the baseline")
+    local function radius_mutation(joint, factor)
+      cosma.cells = function(env)
+        local cs = orig_cells(env)
+        for _, c in ipairs(cs) do if c.R then c.R = c.R * factor end end
+        return cs
+      end
+      local m = page({ pattern = { cosmatesque = 1 }, pattern_joint = joint, layout = "surround", pattern_edge = "cell" })
+      cosma.cells = orig_cells
+      local ov, gp = neighbours(m.pattern.kept)
+      return ov, gp
+    end
+    local _, mgap2 = radius_mutation("gap", 0.60 / 0.93)
+    H.check(math.abs(mgap2 - grout_want(basept)) > 0.15,
+      "mutation (cosmatesque gap radius shrunk to 0.60 of the side): the grout width fault not caught")
+    local fov = radius_mutation("flush", 1.2)
+    H.check(fov > 0, "mutation (cosmatesque flush radius grown to 1.2 of the side): the overlap fault not caught")
   end
   -- Depth cap and the hero's ring, by counting painted paths.
   do
