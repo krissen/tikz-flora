@@ -451,6 +451,29 @@ try {
     check(flank > 0.05, `the mixer's Flank page has no plant up its left side (${flank.toFixed(3)})`);
   }
 
+  // Beamer: the 16:9 pages at their own shape, the line only (no complete
+  // document), and the theme's Growth section writing growth= to the line.
+  {
+    const m = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await m.goto(`${MIXER}?project=beamer&layout=perimeter`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    const box = await m.locator(".sheet").boundingBox();
+    check(Math.abs(box.width / box.height - 16 / 9) < 0.02, `the beamer sheet is not 16:9 (${box.width}x${box.height})`);
+    check(await m.getByRole("radio", { name: "Perimeter" }).isChecked(), "the beamer Perimeter layout is not chosen");
+    check(await m.getByRole("button", { name: "Copy complete document" }).count() === 0, "Beamer offers a complete document");
+    await m.locator("details.growth summary").click();
+    await m.getByRole("button", { name: "Timed", exact: true }).click();
+    await m.waitForTimeout(800);
+    const l = await m.locator(".controls pre code").textContent();
+    check(l.includes("growth=timed") && l.includes("growth duration=") && l.includes("growth fps="), `the beamer line lacks growth: ${l}`);
+    // The title layouts are offered on the title slide, at 16:9.
+    await m.goto(`${MIXER}?project=beamer&layout=wreath`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(await m.getByRole("radio", { name: "Wreath" }).isChecked(), "the beamer Wreath layout is not chosen");
+    check((await m.locator(".sheet img").getAttribute("src")).includes("text-22"), "the beamer title layout is not on the title slide");
+    await m.close();
+  }
+
   // The home page shows the four seasons; one opens in the mixer, which
   // names it in the setup line, and one changed ink follows it there.
   await page.goto(URL);

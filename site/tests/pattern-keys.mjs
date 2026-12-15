@@ -11,12 +11,12 @@
 // does) in Chrome: for each key a control exists, using it writes the key to
 // the line and changes the sheet (so the worker passes it on), and ?key=value
 // opens on it.
-import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { patternDefaults, patternParts, patternFromQuery, colourParts, finishesFor } from "../src/lib/setup.js";
+import { patternDefaults, patternParts, patternFromQuery, colourParts, documentFor, finishesFor } from "../src/lib/setup.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const catalog = JSON.parse(readFileSync(process.argv[2] ?? join(SITE, "public/bake/catalog.json"), "utf8"));
@@ -104,6 +104,21 @@ for (const [name, k, v] of [["celtic_knot", "ends", "bleed"], ["asanoha", "finis
   check(colourParts(defaults, cmeta, "original", { band: "gold" }).join(", ") === "patternpalette={band=gold}",
     "original with a role changed does not give only patternpalette");
   console.log(`colour parts: ${cells} cells`);
+}
+
+// The two whole documents the mixer copies out (Article and Book) compile
+// beside the package, as a user's would (Beamer copies only the line).
+{
+  const dir = join(SITE, "../build/site-docs-check");
+  mkdirSync(dir, { recursive: true });
+  const line = "\\florasetup{layout=left, seed=3}";
+  for (const project of ["article", "book"]) {
+    writeFileSync(join(dir, `${project}.tex`), documentFor(line, "left", {}, undefined, project));
+    const r = spawnSync("lualatex", ["-interaction=nonstopmode", "-halt-on-error", "-output-directory", dir, "-jobname", project, join(dir, `${project}.tex`)],
+      { cwd: join(SITE, ".."), env: { ...process.env, TEXINPUTS: "./tex//:" }, encoding: "utf8", timeout: 240000 });
+    check(r.status === 0, `the ${project} document does not compile: ${(r.stdout ?? "").slice(-600)}${(r.stderr ?? "").slice(-300)}`);
+  }
+  console.log("documents: article and book compile");
 }
 
 // The built mixer: every catalog key has a control; a non-default value
