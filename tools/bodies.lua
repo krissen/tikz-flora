@@ -157,7 +157,10 @@ function run.protect()
     local ks = {}
     for k, v in pairs(c) do if type(v) ~= "table" and type(v) ~= "function" then ks[#ks + 1] = k .. "=" .. tostring(v) end end
     table.sort(ks)
-    out("protect", "cell " .. n, table.concat(ks, " "))
+    -- Named by what the cell is (pattern, form, page, scale, edge,
+    -- layout, backdrop: its `where`), not by its place in the sweep,
+    -- so a pattern the sweep gains does not rename every later cell.
+    out("protect", c.where or ("cell " .. n), table.concat(ks, " "))
   end
   local fs = {}
   for _, f in ipairs(failures) do fs[#fs + 1] = tostring(f) end
