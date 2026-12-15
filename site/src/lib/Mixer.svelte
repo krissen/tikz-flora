@@ -125,6 +125,8 @@
       meta = m;
       allPages = man;
       pattern = patternFromQuery(query, m);
+      // A role nobody has picked stands at the colourway's own ("look").
+      for (const role of m.catalog.pattern_roles) pattern.roles[role.key] ??= "look";
       // ?pattern= stays only when it names a pattern or a listed group.
       if (pattern.name && !patterns.some((p) => p.name === pattern.name) && !patternGroups.some(([t]) => t === pattern.name)) pattern.name = "";
       mix = Object.fromEntries(m.kinds.map(([k, , , d]) => [k, d]));
@@ -165,7 +167,7 @@
     status = "Growing…";
     progress = 0;
     try {
-      const job = { spec: await spec(variant), layout: pg.layout, seed, page: pg.page, mix: $state.snapshot(mix), ornaments: $state.snapshot(ornaments), palette: $state.snapshot(palette), spin, px: px(frame.clientWidth), gilt, giltenv, giltlook: lookLine, backdrop, pattern: expression === "geometry" ? patternParts(pattern, meta).join(", ") : "", colours: colourParts($state.snapshot(palette), meta).join(", ") };
+      const job = { spec: await spec(variant), layout: pg.layout, seed, page: pg.page, mix: $state.snapshot(mix), ornaments: $state.snapshot(ornaments), palette: $state.snapshot(palette), spin, px: px(frame.clientWidth), gilt, giltenv, giltlook: lookLine, backdrop, pattern: expression === "geometry" ? patternParts(pattern, meta).join(", ") : "", colours: colourParts($state.snapshot(palette), meta, way, $state.snapshot(pattern.roles)).join(", ") };
       const out = await render(job, (f) => { progress = Math.max(progress, f); });
       await show(out, canvas, frame.clientWidth);
       progress = 1;
@@ -199,8 +201,9 @@
     if (!meta) return;
     const defaults = Object.fromEntries(meta.parts);
     way = i < 0 ? "original" : COLOURWAYS[i].key;
-    // A colourway sets every role again: the roles changed by hand go.
-    pattern.roles = {};
+    // A colourway sets every role again: the roles changed by hand go back
+    // to the colourway's own.
+    pattern.roles = Object.fromEntries(meta.catalog.pattern_roles.map((r) => [r.key, "look"]));
     if (i < 0) {
       palette = defaults;
     } else {
@@ -425,8 +428,7 @@
           {#each meta.catalog.pattern_roles as role}
             <div class="row">
               <span class="cap">{role.label}</span>
-              <InkPicker part={role.key} label={role.label} {meta} bind:value={pattern.roles[role.key]}
-                onchange={() => { if (pattern.roles[role.key] === "look") delete pattern.roles[role.key]; changed(); }} />
+              <InkPicker part={role.key} label={role.label} {meta} bind:value={pattern.roles[role.key]} onchange={changed} />
             </div>
           {/each}
           <p class="hint">A role left alone takes the colourway's own.</p>

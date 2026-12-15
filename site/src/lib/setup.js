@@ -52,7 +52,8 @@ export function colourParts(palette, meta, way = "original", roles = {}) {
   if (named) parts.push(`colourway=${named}`);
   if (pal.length) parts.push(`palette={${pal.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
   const wayRoles = meta.catalog?.colourways?.find((c) => c.name === (named ?? "original"))?.pattern ?? {};
-  const rl = Object.entries(roles).filter(([k, v]) => v !== wayRoles[k]);
+  // "look" is the picker's untouched value: the colourway's own role.
+  const rl = Object.entries(roles).filter(([k, v]) => v !== "look" && v !== wayRoles[k]);
   if (rl.length) parts.push(`patternpalette={${rl.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
   return parts;
 }
