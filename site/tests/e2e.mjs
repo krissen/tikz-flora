@@ -466,6 +466,12 @@ try {
     const box = await m.locator(".sheet").boundingBox();
     check(Math.abs(box.width / box.height - 16 / 9) < 0.02, `the beamer sheet is not 16:9 (${box.width}x${box.height})`);
     check(await m.getByRole("radio", { name: "Perimeter" }).isChecked(), "the beamer Perimeter layout is not chosen");
+    // The stage rides with the layout: right puts the floated page in the
+    // staged bake and stage=right in the line, at standard measures.
+    await m.getByRole("button", { name: "Right", exact: true }).click();
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check((await m.locator(".sheet img").getAttribute("src")).includes("text-23"), "stage right is not on the staged page");
+    check(/stage=right/.test(await m.locator(".controls pre code").textContent()), "the line lacks stage=right");
     check(await m.getByRole("button", { name: "Copy complete document" }).count() === 0, "Beamer offers a complete document");
     await m.locator("details.growth summary").click();
     await m.getByRole("button", { name: "Timed", exact: true }).click();
