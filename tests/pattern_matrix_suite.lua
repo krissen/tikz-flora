@@ -26,6 +26,7 @@ local WEIGHTS = {
   { "caught:units on sikku_kolam", 7 }, { "caught:units on celtic_knot", 15 }, { "caught:tiling on khatam", 4 },
   { "caught:onecolour on hexagram_lattice", 4 }, { "caught:onpanel on sikku_kolam", 10 }, { "caught:holes on hexagram_lattice", 4 },
   { "caught:between on hexagram_lattice", 4 }, { "caught:fragments on kikko", 2 },
+  { "caught:fragments on stars_4_6_12", 3 },
   { "block:lacquer", 9 }, { "block:density0", 7 }, { "block:defaults", 40 }, { "block:unitdraw", 43 }, { "block:groundtime", 175 },
   { "block:fadeunder", 35 }, { "block:reweave", 158 }, { "block:aliases", 2 }, { "block:field scale", 79 },
 }
@@ -611,6 +612,32 @@ caught("fragments", "kikko", function()
     return keep
   end
 end, function() kikko.cells = kikko_cells2 end)
+
+-- A dodecagon standing alone: every cell of its ring is still laid but
+-- given a pad the judge cannot place, so none of its ring is kept. The
+-- fragments check must still alarm (the ring is the sparse kind's own).
+local stars4612 = Patterns.by_name.stars_4_6_12
+local stars4612_cells = stars4612.cells
+caught("fragments", "stars_4_6_12", function()
+  stars4612.cells = function(env)
+    local out = stars4612_cells(env)
+    local t = env.room and env.room.text
+    local x, y = (t and t.x0 or env.x1) * 0.3, ((env.room and env.room.H) or env.y1) / 2
+    local c, bd
+    for _, o in ipairs(out) do
+      if o.kind == 12 then
+        local d = (o.x - x) ^ 2 + (o.y - y) ^ 2
+        if not bd or d < bd then c, bd = o, d end
+      end
+    end
+    if not c then return out end
+    local r2 = (3.5 * env.size) ^ 2
+    for _, o in ipairs(out) do
+      if o ~= c and (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2 < r2 then o.pad = 1000 end
+    end
+    return out
+  end
+end, function() stars4612.cells = stars4612_cells end)
 
 -- The field scale (tests/pattern_scale.lua): the same number of cells
 -- across every governing strip within the floor and the ceiling, and the

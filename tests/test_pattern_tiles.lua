@@ -102,7 +102,7 @@ end
 
 -- No stars_4_6_12 cell stands alone in a full field: the dodecagons'
 -- nearest centres stand 1.73 times the median nearest distance, past
--- the usual neighbour radius, so they take their own nearest ring.
+-- the usual neighbour radius, so their ring is their own nearest ring.
 do
   local cells = Patterns.by_name.stars_4_6_12.cells({ x0 = -200, y0 = -200, x1 = 200, y1 = 200,
     size = 15, rng = Rng.new(1), opts = {}, style = {} })
@@ -120,6 +120,142 @@ do
   H.check(px ~= nil and math.abs(px - 70.980762113533) < 1e-6,
     "stars_4_6_12: period along x is " .. tostring(px) .. ", not 70.980762113533")
   H.check(py == nil, "stars_4_6_12: period along y is " .. tostring(py) .. ", not nil")
+end
+
+-- The neighbour rule, as a matrix: kinds (a dodecagon, a hexagon and a
+-- square of stars_4_6_12, and a khatam cell of a uniform lattice) by
+-- positions (full field; a hole beside; every ring neighbour left out
+-- but still laid; a fragment in a clearing; a cell at the paper's
+-- edge; a one-kind band), with the expected alone (isolated count and
+-- share 0) and pruned (share 0 in a field) in each box, measured
+-- directly on Pattern.field_edges -- and, for the band, on the painted
+-- page. Alone and pruned are the same predicate in a field (share 0);
+-- in the band the alone dodecagon stays, by the stated exception.
+do
+  local function own_nearest(list, c)
+    local best = math.huge
+    for _, o in ipairs(list) do
+      if o ~= c then
+        local d = math.sqrt((o.x - c.x) ^ 2 + (o.y - c.y) ^ 2)
+        if d > 1e-3 and d < best then best = d end
+      end
+    end
+    return best
+  end
+  local function median_nearest(list)
+    local ds = {}
+    for _, c in ipairs(list) do ds[#ds + 1] = own_nearest(list, c) end
+    table.sort(ds)
+    return ds[math.max(1, math.floor(#ds / 2))]
+  end
+  local function ring_radius(list, c, med)
+    return 1.6 * math.min(math.max(own_nearest(list, c), med), 1.6 * med)
+  end
+  local function records(list, skip)
+    local g, by = {}, {}
+    for _, c in ipairs(list) do
+      if not (skip and skip[c]) then
+        local r = { cell = c }
+        g[#g + 1] = r
+        by[c] = r
+      end
+    end
+    return g, by
+  end
+  local function pick(list, kind, x, y)
+    local best, bd = nil, math.huge
+    for _, c in ipairs(list) do
+      if kind == nil or c.kind == kind then
+        local d = (c.x - x) ^ 2 + (c.y - y) ^ 2
+        if d < bd then best, bd = c, d end
+      end
+    end
+    return best
+  end
+  local function scenario(label, list, target, grounded, by, want_alone, want_iso)
+    local info = Pattern.field_edges(list, grounded, {})
+    local share = by and by[target] and info.share[by[target]]
+    H.check((share == 0) == want_alone, string.format("%s: share %s, alone want %s",
+      label, tostring(share), tostring(want_alone)))
+    H.check(info.isolated == want_iso, string.format("%s: %d isolated, want %d", label, info.isolated, want_iso))
+  end
+
+  local stars = Patterns.by_name.stars_4_6_12.cells({ x0 = -200, y0 = -200, x1 = 200, y1 = 200,
+    size = 15, rng = Rng.new(1), opts = {}, style = {} })
+  local khatam = Patterns.by_name.khatam.cells({ x0 = -200, y0 = -200, x1 = 200, y1 = 200,
+    size = 28, rng = Rng.new(1), opts = {}, style = {} })
+  local kinds = {
+    { "dodecagon", stars, 12 }, { "hexagon", stars, 6 }, { "square", stars, 4 },
+    { "khatam cell", khatam, nil },
+  }
+  for _, kd in ipairs(kinds) do
+    local label, list, kind = kd[1], kd[2], kd[3]
+    local med = median_nearest(list)
+    local target = pick(list, kind, 15, 15)
+    assert(target, label .. ": no cell of the kind")
+    local ring = ring_radius(list, target, med)
+    -- Full field: every cell grounded, nobody alone, nobody pruned.
+    local g, by = records(list)
+    scenario(label .. " full field", list, target, g, by, false, 0)
+    -- A hole beside: the ring neighbours on one side left out.
+    local skip = {}
+    for _, c in ipairs(list) do
+      if c ~= target and c.x > target.x and (c.x - target.x) ^ 2 + (c.y - target.y) ^ 2 < ring * ring then
+        skip[c] = true
+      end
+    end
+    g, by = records(list, skip)
+    scenario(label .. " hole beside", list, target, g, by, false, 0)
+    -- Every ring neighbour left out but still laid: alone and pruned.
+    skip = {}
+    for _, c in ipairs(list) do
+      if c ~= target and (c.x - target.x) ^ 2 + (c.y - target.y) ^ 2 < ring * ring then skip[c] = true end
+    end
+    g, by = records(list, skip)
+    scenario(label .. " neighbours left out", list, target, g, by, true, 1)
+    -- A fragment in a clearing: the neighbours taken out of the laid
+    -- list itself, four spacings wide.
+    local clear = {}
+    local cd = 4 * own_nearest(list, target)
+    for _, c in ipairs(list) do
+      if c == target or (c.x - target.x) ^ 2 + (c.y - target.y) ^ 2 >= cd * cd then clear[#clear + 1] = c end
+    end
+    g, by = records(clear)
+    scenario(label .. " fragment in a clearing", clear, target, g, by, true, 1)
+    -- At the paper's edge: the outermost cell of the kind, all grounded.
+    local edge = assert(target)
+    for _, c in ipairs(list) do
+      if (kind == nil or c.kind == kind) and c.x < edge.x then edge = c end
+    end
+    g, by = records(list)
+    scenario(label .. " at the paper's edge", list, edge, g, by, false, 0)
+  end
+
+  -- A one-kind band: the 12 mm band on 16:9 with narrow margins, where
+  -- only the dodecagons fit across. The dodecagon kept on the left side
+  -- is alone by the count (none of its ring is kept) and stays kept by
+  -- the band exception; the side is not empty.
+  local B = dofile("tests/pattern_perimeter.lua")
+  local Compose = require("flora.compose")
+  local Paint = require("flora.paint")
+  local spec = B.spec("stars_4_6_12", 12, { "16:9", 160, 90 }, "cell", "light", { 25, 10, 8, 12 })
+  Paint.reset_resources()
+  local pt = Compose.page(spec)
+  local keptat = nil
+  for _, k in ipairs(pt.pattern.kept) do
+    if math.abs(k.cell.x - (-20.047814931462)) < 1 and math.abs(k.cell.y - 175.05948397316) < 1 then
+      keptat = k.cell
+    end
+  end
+  H.check(keptat ~= nil, "band: the left side's dodecagon row is kept (not pruned)")
+  if keptat then
+    local gg = {}
+    for _, k in ipairs(pt.pattern.kept) do gg[#gg + 1] = { cell = k.cell } end
+    local byk = {}
+    for _, r in ipairs(gg) do byk[r.cell] = r end
+    local info = Pattern.field_edges(pt.pattern.all, gg, pt.pattern.onpage or {})
+    H.check(info.share[byk[keptat]] == 0, "band: the kept dodecagon is alone by the count (share 0)")
+  end
 end
 
 H.done("pattern tiles")
