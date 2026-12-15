@@ -288,6 +288,9 @@ onmessage = async (e) => {
       -- colourway): the colourway's pattern roles come from the same parts
       -- the setup line downloads.
       require("flora.settings").pattern_preview(spec, PATTERN, COLOURS)
+      -- An empty pattern is flora: a pattern the baked page carries (a
+      -- slide baked with one as its document default) must not fill it.
+      if PATTERN == "" then spec.pattern = nil end
       spec.gilt_dpi = ${px ? `math.max(50, math.min(600, ${Number(px)} / spec.width * 72.27))` : 150}
       spec.progress = PROGRESS
       Paint.reset_resources()
