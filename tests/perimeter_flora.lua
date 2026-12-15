@@ -102,13 +102,14 @@ local function paints(chunk)
   return s:find(" [fFsSbB]%*? ") ~= nil or s:find(" sh ", 1, true) ~= nil or s:find(" Do ", 1, true) ~= nil
 end
 
--- The path points (pt) in an output chunk.
-local function points(chunk, out)
-  for line in chunk:gmatch("[^\n]+") do
-    for a, b in line:gmatch("(-?[%d.]+) (-?[%d.]+) [mlc]") do out[#out + 1] = { tonumber(a) / BP, tonumber(b) / BP } end
-    for a, b in line:gmatch("(-?[%d.]+) (-?[%d.]+) %-?[%d.]+ %-?[%d.]+ %-?[%d.]+ %-?[%d.]+ c") do
-      out[#out + 1] = { tonumber(a) / BP, tonumber(b) / BP }
-    end
+-- The path points (pt) in an output chunk: the end of every m, l and c, and
+-- the first control point of every c, passed to FN(x, y). The frontier
+-- starts a match only at the start of a number, which is what makes this
+-- cheap: a page holds some two million points.
+local function each_point(chunk, fn)
+  for a, b in chunk:gmatch("%f[%d.-](-?[%d.]+) (-?[%d.]+) [mlc]") do fn(tonumber(a) / BP, tonumber(b) / BP) end
+  for a, b in chunk:gmatch("%f[%d.-](-?[%d.]+) (-?[%d.]+) %-?[%d.]+ %-?[%d.]+ %-?[%d.]+ %-?[%d.]+ c") do
+    fn(tonumber(a) / BP, tonumber(b) / BP)
   end
 end
 
@@ -186,18 +187,15 @@ function M.check(spec, wmm)
     end
   end
   -- sides: points of the paint inside the band, by the nearest edge.
-  local pts = {}
-  for i = b.first or 1, b.last or 0 do points(pt.out[i], pts) end
   local count = { left = 0, right = 0, foot = 0, top = 0 }
-  for _, p in ipairs(pts) do
-    local x, y = p[1], p[2]
-    local d = { left = x, right = W - x, foot = y, top = H - y }
-    local side, best = "left", d.left
-    for _, k in ipairs({ "right", "foot", "top" }) do
-      if d[k] < best then side, best = k, d[k] end
-    end
+  local function tally(x, y)
+    local side, best = "left", x
+    if W - x < best then side, best = "right", W - x end
+    if y < best then side, best = "foot", y end
+    if H - y < best then side, best = "top", H - y end
     if best >= 0 and best <= we then count[side] = count[side] + 1 end
   end
+  for i = b.first or 1, b.last or 0 do each_point(pt.out[i], tally) end
   for _, k in ipairs({ "left", "right", "foot", "top" }) do
     if count[k] < 50 then fail("sides", string.format("the %s side has %d points of paint in the band", k, count[k])) end
   end

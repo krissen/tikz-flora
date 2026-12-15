@@ -25,6 +25,10 @@
 --                three seeds, each plan's eight stages. 168 bodies.
 --   protect      tests/pattern_protect.lua's sweep of the small page at
 --                scale 1 and 4: each cell's record and the failures.
+--   touches      the pattern touches (glint in four forms, deviant in three,
+--                stray) on twelve patterns x a field and a perimeter band x
+--                two seeds. 384 pages. A tree without the touches' settings
+--                has nothing to compare.
 --
 -- A suite is the same in two trees when every line is.
 
@@ -39,7 +43,7 @@ while arg[i] do
   else suites[#suites + 1] = arg[i]; i = i + 1 end
 end
 if #suites == 0 then
-  io.stderr:write("usage: texlua tools/bodies.lua [--fixtures DIR] bands|slides|progression|protect ...\n")
+  io.stderr:write("usage: texlua tools/bodies.lua [--fixtures DIR] bands|slides|progression|protect|touches ...\n")
   os.exit(2)
 end
 
@@ -165,6 +169,31 @@ function run.protect()
   local fs = {}
   for _, f in ipairs(failures) do fs[#fs + 1] = tostring(f) end
   out("protect", "failures " .. #failures, table.concat(fs, "\n"))
+end
+
+function run.touches()
+  local layouts = {
+    field = { width = 360, height = 270, text = { x0 = 130, y0 = 40, x1 = 230, y1 = 230 }, layout = "centered", seed = 7 },
+    perimeter = { width = 360, height = 480, text = { x0 = 60, y0 = 60, x1 = 300, y1 = 420 }, layout = "perimeter", perimeter_width = 24, seed = 5 },
+  }
+  local keys = { { "glint", "on" }, { "glint", "core" }, { "glint", "cells" }, { "glint", "knobs" },
+    { "deviant", "on" }, { "deviant", "3" }, { "deviant", "4" }, { "stray", "on" } }
+  local names = { "stars_8_4", "overlapping_circles", "asanoha", "kikko", "truchet", "celtic_knot",
+    "hexagram_lattice", "khatam", "penrose_rhombs", "seigaiha", "shippo", "greek_crosses" }
+  for _, name in ipairs(names) do
+    for _, ln in ipairs({ "field", "perimeter" }) do
+      for _, seed in ipairs({ layouts[ln].seed, 11 }) do
+        for _, kv in ipairs(keys) do
+          ---@type table<string, any>
+          local spec = { pattern = { [name] = 1 } }
+          for k, v in pairs(layouts[ln]) do spec[k] = v end
+          spec.seed = seed
+          spec[Settings.SPEC[kv[1]]] = kv[2]
+          out("touches", string.format("%s %s %d %s=%s", name, ln, seed, kv[1], kv[2]), page_text(spec))
+        end
+      end
+    end
+  end
 end
 
 for _, s in ipairs(suites) do
