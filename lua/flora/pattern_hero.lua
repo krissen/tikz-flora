@@ -375,12 +375,17 @@ end
 -- turn inside out on a dark page. Depth follows the size: the smallest
 -- triangle's side kept at least about 2.8 pt (1 mm), between 1 level
 -- and `cap` (4 for the hero disc, 2 for pat_cosmatesque.lua's cell).
-local function cosmatesque(x, y, R, ink, cap)
+-- `shift` (pat_cosmatesque.lua's trial neighbour colouring) turns the
+-- leaf palette by that many places, at depth 1 only: there every leaf
+-- takes the one colour the shift names, where deeper cells already
+-- show all three within the cell.
+local function cosmatesque(x, y, R, ink, cap, shift)
   cap = tonumber(cap) or 4
   local u = R / 80
   local Rh = 0.74 * R
   local depth = math.max(1, math.min(cap,
     math.floor(math.log(math.max(Rh / 2.8, 1)) / math.log(2))))
+  local turn = depth == 1 and (tonumber(shift) or 0) % 3 or 0
   local ground = ink.dark or ink.band
   local hex = {}
   for k = 0, 5 do
@@ -393,7 +398,7 @@ local function cosmatesque(x, y, R, ink, cap)
   local function sub(a, b, c, d, code)
     local ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
     if d == 1 then
-      local ci = code % 3 + 1
+      local ci = (code + turn) % 3 + 1
       leaves[ci][#leaves[ci] + 1] = K.path({ a, ab, ca })
       leaves[ci][#leaves[ci] + 1] = K.path({ b, bc, ab })
       leaves[ci][#leaves[ci] + 1] = K.path({ c, ca, bc })

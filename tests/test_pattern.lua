@@ -1190,6 +1190,38 @@ do
     local kinds = 0
     for _ in pairs(by_rgb) do kinds = kinds + 1 end
     H.check(n_ring == 48 and kinds == 2, "cosmatesque hero ring: " .. n_ring .. " triangles in " .. kinds .. " colours, not 24 + 24")
+    -- The trial neighbour colouring (pattern_opts.colouring): at depth 1
+    -- the leaf colours of neighbouring cells differ, and without the
+    -- trial key they are the same colour, as today.
+    local function leaf_colours(cell)
+      local _, by_rgb = count_paths(cell.paint, cell)
+      H.check(by_rgb[ink.dark] ~= nil and by_rgb[ink.paper] ~= nil, "cosmatesque cell: ground or paper holes missing")
+      local out = {}
+      for rgb in pairs(by_rgb) do
+        if rgb ~= ink.dark and rgb ~= ink.paper then out[rgb] = true end
+      end
+      return out
+    end
+    local function neighbours_differ(opts, trial)
+      local cells = cosma.cells({ x0 = 0, y0 = 0, x1 = 90, y1 = 90, size = 13, rng = Rng.new(1), opts = opts })
+      local a, best, bd = cells[1], nil, math.huge
+      for _, c in ipairs(cells) do
+        local d = (c.x - a.x) ^ 2 + (c.y - a.y) ^ 2
+        if d > 1e-6 and d < bd then best, bd = c, d end
+      end
+      local la, lb = leaf_colours(a), leaf_colours(best)
+      local na, nb = 0, 0
+      for _ in pairs(la) do na = na + 1 end
+      for _ in pairs(lb) do nb = nb + 1 end
+      local shared = false
+      for rgb in pairs(la) do if lb[rgb] then shared = true end end
+      H.check(na == 1 and nb == 1, "cosmatesque depth-1 cell: not one leaf colour (" .. trial .. ")")
+      return shared
+    end
+    H.check(not neighbours_differ({ colouring = "neighbours" }, "trial"),
+      "cosmatesque neighbour colouring: neighbouring depth-1 cells share a leaf colour")
+    H.check(neighbours_differ({}, "default"),
+      "cosmatesque neighbour colouring: the default no longer paints depth-1 cells in one colour")
   end
   -- Growth and touches for the pattern and the hero.
   do

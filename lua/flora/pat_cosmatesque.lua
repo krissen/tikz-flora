@@ -13,16 +13,24 @@
 --   gap     each hexagon shrunk a little (its side by 7%, so the paper
 --         grout between neighbours is about 0,12 of a side wide at any
 --         cell size), leaving a narrow paper grout.
+--
+-- Colour in small cells (trial, pattern_opts.colouring = "neighbours",
+-- awaiting Kristian's choice): at depth 1 a cell shows one leaf colour
+-- only, so a whole band of small cells is one colour. The honeycomb is
+-- three-colourable -- the axial (q + 2r) mod 3 of a cell's place, which
+-- differs for every neighbour -- and the trial turns each depth-1
+-- cell's palette by its number, so neighbours always differ. Deeper
+-- cells already show all three colours and are unchanged.
 
 local K = require("flora.pat_kit")
 local Hero = require("flora.pattern_hero")
 local pi, cos, sin = math.pi, math.cos, math.sin
 
 local function hexring(c, ink)
-  if c._rings and c._ink == ink then return c._rings end
+  if c._rings and c._ink == ink and c._shift == (c.shift or 0) then return c._rings end
   local R = c.R / 0.74
-  local r = Hero.motifs.cosmatesque(c.x, c.y, R, ink, 2)
-  c._rings, c._ink = r, ink
+  local r = Hero.motifs.cosmatesque(c.x, c.y, R, ink, 2, c.shift)
+  c._rings, c._ink, c._shift = r, ink, c.shift or 0
   return r
 end
 
@@ -62,6 +70,7 @@ return {
     local Rc = env.size / math.sqrt(3)
     local dx, dy = env.size, 1.5 * Rc
     local joint = (env.opts and env.opts.joint) or "gap"
+    local colouring = env.opts and env.opts.colouring == "neighbours"
     local function radius()
       if joint == "gap" then return math.max(1, Rc * 0.93) end
       return Rc
@@ -76,6 +85,7 @@ return {
           verts[#verts + 1] = { x + Rc * cos(a), y + Rc * sin(a) }
         end
         out[#out + 1] = { x = x, y = y, R = small, joint = joint, opts = env.opts,
+          shift = colouring and (q + 2 * r) % 3 or 0,
           verts = verts, tile = verts, paint = paint, construct = construct }
       end
     end
