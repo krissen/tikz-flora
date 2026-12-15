@@ -31,6 +31,9 @@
 --                     It is the withheld proof of the site's rule, and is
 --                     not used to build the data file
 --   --seed S         the sample's seed (default 1)
+--   --zeros FILE     remeasure every 0 and ? of an earlier table under the
+--                     current rule (every entry, three seeds for a zero);
+--                     its ones stand unpainted. Needs a different --out
 --   --keys LIST      only these setting keys (default: all)
 --   --patterns LIST  only these patterns (default: all)
 --   --contexts LIST  only these contexts, by name (default: all)
@@ -79,6 +82,9 @@ while arg[i] do
   elseif a == "--row" and v then
     opts.row = v
     i = i + 2
+  elseif a == "--zeros" and v then
+    opts.zeros = v
+    i = i + 2
   elseif a == "--sample" and v then
     opts.sample = v
     i = i + 2
@@ -94,6 +100,21 @@ while arg[i] do
   else
     usage_error("unknown option " .. a)
   end
+end
+
+-- --scale shrinks the slide page too, by its geometry fields only (a
+-- weight, a seed or a tune amount is not a coordinate).
+if opts.scale and opts.scale ~= 1 then
+  local GEO = { width = true, height = true, body_top = true, header_right = true, header_y = true,
+    frametitle_height = true, x0 = true, x1 = true, y0 = true, y1 = true }
+  local function walk(v)
+    if type(v) ~= "table" then return end
+    for k, x in pairs(v) do
+      if type(x) == "number" and GEO[k] then v[k] = x * opts.scale
+      elseif type(x) == "table" then walk(x) end
+    end
+  end
+  walk(Slides)
 end
 
 -- The contexts: a page without settings, and the settings it opens with.
@@ -130,8 +151,8 @@ end
 -- one reference content (kikko for Geometry, plain flora for Flora).
 if opts.reference then
   CONTEXTS = {}
-  for _, kind in ipairs({ { "A4", ARTICLE }, { "slide", Slides } }) do
-    for _, expr in ipairs({ "geometry", "flora" }) do
+  for _, expr in ipairs({ "geometry", "flora" }) do
+    for _, kind in ipairs({ { "A4", ARTICLE }, { "slide", Slides } }) do
       for _, lay in ipairs(Catalog.layouts) do
         local l = lay.name
         context(string.format("ref/%s/%s/%s", expr, kind[1], l), kind[2],
@@ -198,23 +219,27 @@ if opts.reference and (opts.jobs or 1) > 1 and not opts.row then
     out:write(table.concat(head, "\t"), "\n")
     for _, k in ipairs(order) do
       local line = { k }
-      for _, c in ipairs(CONTEXTS) do line[#line + 1] = (cells[c.name] and cells[c.name][k]) or "0" end
+      for _, c in ipairs(CONTEXTS) do line[#line + 1] = (cells[c.name] and cells[c.name][k]) or "?" end
       line[#line + 1] = string.format("%.2f", secs[k] or 0)
       out:write(table.concat(line, "\t"), "\n")
     end
     out:close()
   end
+  if opts.zeros and opts.out == opts.zeros then
+    usage_error("--zeros reads the table --out would overwrite: write the new table elsewhere")
+  end
   local todo = {}
   for _, c in ipairs(CONTEXTS) do
     local f = io.open(part_of(c.name))
-    if f then f:close() else todo[#todo + 1] = c.name end
+    if opts.zeros or not f then todo[#todo + 1] = c.name end
+    if f then f:close() end
   end
   local at = 1
   while at <= #todo do
     local batch = {}
     for k = at, math.min(at + opts.jobs - 1, #todo) do
-      batch[#batch + 1] = string.format("texlua %s --reference --row %s --out %s.tmp%s", arg[0], todo[k], part_of(todo[k]),
-        opts.scale and (" --scale " .. opts.scale) or "")
+      batch[#batch + 1] = string.format("texlua %s --reference --row %s --out %s.tmp%s%s", arg[0], todo[k], part_of(todo[k]),
+        opts.scale and (" --scale " .. opts.scale) or "", opts.zeros and (" --zeros " .. opts.zeros) or "")
     end
     os.execute(table.concat(batch, " & ") .. " & wait")
     for k = at, math.min(at + opts.jobs - 1, #todo) do
@@ -388,7 +413,7 @@ end
 -- shows it. A missing setting, pattern or hero shows the control (the site
 -- says so and asks for a new measure).
 local function write_data(path, cells, work, order)
-  local lines = { "{" }
+  local lines = { "{", '  "rule": 2,', }
   local rows = {}
   for _, name in ipairs(order) do
     local cell = cells[name]
@@ -401,7 +426,7 @@ local function write_data(path, cells, work, order)
         elseif cell[k] == "0" then kv[#kv + 1] = string.format('"%s": 0', k)
         elseif cell[k] == "E" then kv[#kv + 1] = string.format('"%s": "E"', k) end
       end
-      rows[#rows + 1] = string.format('    { "name": "%s", "project": "%s", "expression": "%s", "layout": "%s", "backdrop": "%s", "pattern": "%s", "hero": "%s", "randomInk": %d, "keys": { %s } }',
+      rows[#rows + 1] = string.format('    { "name": "%s", "rule": 2, "project": "%s", "expression": "%s", "layout": "%s", "backdrop": "%s", "pattern": "%s", "hero": "%s", "randomInk": %d, "keys": { %s } }',
         name, f.project, f.expression, f.layout, f.backdrop, f.pattern, f.hero, f.randomInk, table.concat(kv, ", "))
     end
   end
@@ -421,7 +446,7 @@ local function write_data(path, cells, work, order)
         elseif cell[k] == "0" then kv[#kv + 1] = string.format('"%s": 0', k)
         elseif cell[k] == "E" then kv[#kv + 1] = string.format('"%s": "E"', k) end
       end
-      refs[#refs + 1] = string.format('    { "name": "%s", "expression": "%s", "project": "%s", "layout": "%s", "backdrop": "%s", "pattern": "%s", "hero": "%s", "randomInk": %d, "keys": { %s } }',
+      refs[#refs + 1] = string.format('    { "name": "%s", "rule": 2, "expression": "%s", "project": "%s", "layout": "%s", "backdrop": "%s", "pattern": "%s", "hero": "%s", "randomInk": %d, "keys": { %s } }',
         name, f.expression, f.project, f.layout, f.backdrop, f.pattern, f.hero, f.randomInk, table.concat(kv, ", "))
     end
   end
@@ -515,14 +540,33 @@ if opts.sample then
     if backdrop == "dark" then set[#set + 1] = "backdrop=dark" end
     local base_set = table.concat(set, ", ")
     local base = paint(spec, base_set)
+    local seedbases = {}
+    local function base_for(sv)
+      if sv == 0 then return base end
+      if not seedbases[sv] then seedbases[sv] = paint(spec, base_set .. ", seed=" .. sv) end
+      return seedbases[sv]
+    end
     if base then
       for _, key in ipairs(KEYS) do
-        local changed = false
+        local changed, failed = false, false
         for _, v in ipairs(values_of(key) or {}) do
-          local body = paint(spec, base_set .. ", " .. v)
-          if body and body ~= base then changed = true; break end
+          for _, sv in ipairs({ 0, 1, 2, 3 }) do
+            local probe = base_set .. ", " .. v
+            if sv ~= 0 then probe = probe .. ", seed=" .. sv end
+            local body = paint(spec, probe)
+            local b = base_for(sv)
+            if not body or not b then
+              failed = true
+              io.stderr:write(key, " ", probe, ": a paint failed\n")
+            elseif body ~= b then
+              changed = true
+              break
+            end
+          end
+          if changed then break end
         end
-        f:write(string.format("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\n", project, expression, layout, pattern, hero, backdrop, key, changed and 1 or 0))
+        f:write(string.format("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", project, expression, layout, pattern, hero, backdrop, key,
+          changed and "1" or (failed and "E" or "0")))
       end
       f:flush()
     end
@@ -530,6 +574,16 @@ if opts.sample then
   end
   f:close()
   return
+end
+
+-- The table an earlier run made (--zeros): its ones stand, its zeros and
+-- unknowns are measured again, since a zero needs the whole rule.
+local earlier
+if opts.zeros then
+  local f = assert(io.open(opts.zeros))
+  local text = f:read("a")
+  f:close()
+  earlier = parse_table(text)
 end
 
 local want = opts.keys and {}
@@ -569,6 +623,8 @@ for _, row in ipairs(Settings.about) do
     local t0, cells = os.clock(), { key }
     for _, c in ipairs(ctxs) do
       local changed, failed = false, false
+      -- A one measured under an older rule is still a one: kept, not painted.
+      local kept = earlier and earlier[c.name] and earlier[c.name][key] == "1"
       -- A one needs one value and one seed; a zero needs every value, and
       -- three seeds: what depends on the page's seed must hold for all.
       local function base_for(sv)
@@ -584,7 +640,7 @@ for _, row in ipairs(Settings.about) do
         vals = { hit[key] }
         for _, v in ipairs(values) do if v ~= hit[key] then vals[#vals + 1] = v end end
       end
-      for _, v in ipairs(vals) do
+      for _, v in ipairs(kept and {} or vals) do
         for _, sv in ipairs({ 0, 1, 2, 3 }) do
           local set = (c.set ~= "" and (c.set .. ", ") or "") .. v
           if sv ~= 0 then set = set .. ", seed=" .. sv end
@@ -600,7 +656,7 @@ for _, row in ipairs(Settings.about) do
         end
         if changed then break end
       end
-      cells[#cells + 1] = changed and "1" or (failed and "E" or "0")
+      cells[#cells + 1] = (kept or changed) and "1" or (failed and "E" or "0")
     end
     io.stderr:write(key, " ", string.format("%.1f", os.clock() - t0), " s\n")
     cells[#cells + 1] = string.format("%.2f", os.clock() - t0)
