@@ -227,9 +227,11 @@ local function closed_cells(env)
     if iskept(t.i, t.j) then
       local arcs = { t.arcs[1].path, t.arcs[2].path }
       for _, hp in ipairs(extra[t] or {}) do arcs[#arcs + 1] = hp end
-      -- A tile with a hairpin on it reaches half a tile past the wall:
-      -- its pad says so to the judge (see the header).
-      out[#out + 1] = tile_cell(t, s, arcs, extra[t] and r or nil)
+      -- A tile with a hairpin on it reaches half a tile past the wall,
+      -- its arc's control points a little further (a quarter-turn
+      -- cubic's control point stands 1.14 radii out): its pad says so
+      -- to the judge (see the header).
+      out[#out + 1] = tile_cell(t, s, arcs, extra[t] and r * 1.15 or nil)
     end
   end
   return out
