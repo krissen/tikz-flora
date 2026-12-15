@@ -126,11 +126,13 @@ end
 -- square of stars_4_6_12, and a khatam cell of a uniform lattice) by
 -- positions (full field; a hole beside; every ring neighbour left out
 -- but still laid; a fragment in a clearing; a cell at the paper's
--- edge; a one-kind band), with the expected alone (isolated count and
--- share 0) and pruned (share 0 in a field) in each box, measured
--- directly on Pattern.field_edges -- and, for the band, on the painted
--- page. Alone and pruned are the same predicate in a field (share 0);
--- in the band the alone dodecagon stays, by the stated exception.
+-- edge; a one-kind band), with the expected alone (isolated count)
+-- and pruned (share 0) in each box, measured directly on
+-- Pattern.field_edges -- and, for the band, on the painted page.
+-- Alone and pruned coincide in a field whose laid list holds the
+-- ring's cells; the clearing box (neighbours taken out of the list
+-- itself, which no laid pattern does) keeps share's empty-ring
+-- convention, and the band box keeps its stated exception.
 do
   local function own_nearest(list, c)
     local best = math.huge
@@ -172,12 +174,13 @@ do
     end
     return best
   end
-  local function scenario(label, list, target, grounded, by, want_alone, want_iso)
+  local function scenario(label, list, target, grounded, by, want_alone, want_iso, want_pruned)
     local info = Pattern.field_edges(list, grounded, {})
     local share = by and by[target] and info.share[by[target]]
-    H.check((share == 0) == want_alone, string.format("%s: share %s, alone want %s",
-      label, tostring(share), tostring(want_alone)))
+    H.check((share == 0) == want_pruned, string.format("%s: share %s, pruned want %s",
+      label, tostring(share), tostring(want_pruned)))
     H.check(info.isolated == want_iso, string.format("%s: %d isolated, want %d", label, info.isolated, want_iso))
+    H.check(want_alone == (want_iso > 0), label .. ": alone expectation inconsistent")
   end
 
   local stars = Patterns.by_name.stars_4_6_12.cells({ x0 = -200, y0 = -200, x1 = 200, y1 = 200,
@@ -196,7 +199,7 @@ do
     local ring = ring_radius(list, target, med)
     -- Full field: every cell grounded, nobody alone, nobody pruned.
     local g, by = records(list)
-    scenario(label .. " full field", list, target, g, by, false, 0)
+    scenario(label .. " full field", list, target, g, by, false, 0, false)
     -- A hole beside: the ring neighbours on one side left out.
     local skip = {}
     for _, c in ipairs(list) do
@@ -205,30 +208,32 @@ do
       end
     end
     g, by = records(list, skip)
-    scenario(label .. " hole beside", list, target, g, by, false, 0)
+    scenario(label .. " hole beside", list, target, g, by, false, 0, false)
     -- Every ring neighbour left out but still laid: alone and pruned.
     skip = {}
     for _, c in ipairs(list) do
       if c ~= target and (c.x - target.x) ^ 2 + (c.y - target.y) ^ 2 < ring * ring then skip[c] = true end
     end
     g, by = records(list, skip)
-    scenario(label .. " neighbours left out", list, target, g, by, true, 1)
+    scenario(label .. " neighbours left out", list, target, g, by, true, 1, true)
     -- A fragment in a clearing: the neighbours taken out of the laid
-    -- list itself, four spacings wide.
+    -- list itself, four spacings wide. Alone by the count, but not
+    -- pruned: its ring is empty in the list, so its share keeps the
+    -- convention's 1 (see Pattern.field_edges' rule).
     local clear = {}
     local cd = 4 * own_nearest(list, target)
     for _, c in ipairs(list) do
       if c == target or (c.x - target.x) ^ 2 + (c.y - target.y) ^ 2 >= cd * cd then clear[#clear + 1] = c end
     end
     g, by = records(clear)
-    scenario(label .. " fragment in a clearing", clear, target, g, by, true, 1)
+    scenario(label .. " fragment in a clearing", clear, target, g, by, true, 1, false)
     -- At the paper's edge: the outermost cell of the kind, all grounded.
     local edge = assert(target)
     for _, c in ipairs(list) do
       if (kind == nil or c.kind == kind) and c.x < edge.x then edge = c end
     end
     g, by = records(list)
-    scenario(label .. " at the paper's edge", list, edge, g, by, false, 0)
+    scenario(label .. " at the paper's edge", list, edge, g, by, false, 0, false)
   end
 
   -- A one-kind band: the 12 mm band on 16:9 with narrow margins, where

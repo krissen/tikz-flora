@@ -613,9 +613,9 @@ caught("fragments", "kikko", function()
   end
 end, function() kikko.cells = kikko_cells2 end)
 
--- A dodecagon standing alone: every cell of its ring is still laid but
--- given a pad the judge cannot place, so none of its ring is kept. The
--- fragments check must still alarm (the ring is the sparse kind's own).
+-- A dodecagon standing alone: every cell of its ring taken out of the
+-- laid list (as the kikko mutation above), so the sparse kind's own
+-- ring is empty around it. The fragments check must still alarm.
 local stars4612 = Patterns.by_name.stars_4_6_12
 local stars4612_cells = stars4612.cells
 caught("fragments", "stars_4_6_12", function()
@@ -632,10 +632,11 @@ caught("fragments", "stars_4_6_12", function()
     end
     if not c then return out end
     local r2 = (3.5 * env.size) ^ 2
+    local keep = {}
     for _, o in ipairs(out) do
-      if o ~= c and (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2 < r2 then o.pad = 1000 end
+      if o == c or (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2 >= r2 then keep[#keep + 1] = o end
     end
-    return out
+    return keep
   end
 end, function() stars4612.cells = stars4612_cells end)
 

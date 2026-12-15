@@ -752,10 +752,15 @@ end
 -- median) keeps its ring while a fragment in a clearing, whose nearest
 -- stands past the cap, finds nothing in its ring. A cell is alone when
 -- no grounded cell stands in its ring: the same predicate counts it
--- isolated here and prunes it in the field (share 0), with one stated
--- exception -- in a perimeter band narrower than two cells, an alone
--- cell of the sparser ring is not pruned, because the band fits only
--- that kind across and its row is the band, not loose tiles.
+-- isolated here and prunes it in the field (share 0 whenever the ring
+-- holds laid cells; a ring empty in the laid list keeps share 1 by
+-- convention, so a cell whose neighbours were taken out of the list
+-- itself counts alone but is not pruned -- laid patterns always lay
+-- the ring's cells, so that case is a test's surgery, not a page's).
+-- One further stated exception: in a perimeter band narrower than two
+-- cells, an alone cell of the sparser ring is not pruned, because the
+-- band fits only that kind across and its row is the band, not loose
+-- tiles.
 function M.field_edges(cells, grounded, onpage)
   local set = {}
   for _, k in ipairs(grounded) do set[k.cell] = k end
@@ -820,7 +825,7 @@ function M.field_edges(cells, grounded, onpage)
     local ring = nd == math.huge and nd or 1.6 * math.min(math.max(own, med), nd)
     if ring > nd then n, g, list = collect(ring) end
     info.ring[k] = ring
-    info.share[k] = n > 0 and g / n or (#cells <= 1 and 1 or 0)
+    info.share[k] = n > 0 and g / n or 1
     neighbours[k] = list
     if g == 0 then info.isolated = info.isolated + 1 end
     if g < n then info.edge = info.edge + 1 end
