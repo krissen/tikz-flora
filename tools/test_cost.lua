@@ -300,22 +300,33 @@ end
 -- The baseline is taken again at the first page's builder call: what a test
 -- installs when it loads (a wrapper that logs every fill, say) is how the
 -- engine stands for it, not a mutation.
-rebaseline = function()
+--
+-- Paint is the exception: a test wraps Paint.fill and Paint.stroke round a
+-- page and restores them after it (pattern_protect, pattern_reach,
+-- pattern_matrix), so the first page call runs inside such a wrapper, and
+-- taking the paint baseline there would take the wrapper for the engine.
+-- Paint's methods are compared through paint_index, taken when the tool
+-- starts, and flora.paint's own fields are left as they were then.
+rebaseline = function(refresh_paint)
   for _, name in ipairs(WATCHED) do
     local s = snap[name]
     if s then
       s.module = package.loaded[name] or s.module
-      s.fields = {}
-      for k, v in pairs(s.module) do
-        if type(v) ~= "table" then s.fields[k] = v end
+      if name ~= "flora.paint" then
+        s.fields = {}
+        for k, v in pairs(s.module) do
+          if type(v) ~= "table" then s.fields[k] = v end
+        end
       end
     end
   end
-  local idx = paint_mt and paint_mt.__index
-  paint_index = {}
-  for k, v in pairs(idx or {}) do paint_index[k] = v end
+  if refresh_paint then
+    local idx = paint_mt and paint_mt.__index
+    paint_index = {}
+    for k, v in pairs(idx or {}) do paint_index[k] = v end
+  end
 end
-rebaseline()
+rebaseline(true)
 
 -- The items of tests/split.lua: the phase is the last item this part runs.
 local real_dofile = dofile
