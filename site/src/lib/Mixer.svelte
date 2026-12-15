@@ -113,12 +113,13 @@
   let variant = $derived(pages.length ? (lettered ? `${pages[layout].page}-${letters.style}-${letters.arch}` : `${pages[layout].page}`) : "");
   let letterInk = $derived(meta?.catalog.letters.inks[letters.ink] ?? "#000");
   let lookLine = $derived(Object.entries(giltlook).map(([k, v]) => `${k}=${v}`).join(", "));
-  let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern, way, project, expression, growth }, meta) : "");
+  let curLayout = $derived(pages.length ? pages[layout].layout : "left");
+  let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern, way, project, expression, growth, band }, meta) : "");
   let anyRandom = $derived(Object.values(palette).includes("random"));
   // The state shows() reads, and the answer for a key or a group.
   let ctx = $derived({
     project, expression,
-    layout: pages.length ? pages[layout].layout : "left",
+    layout: curLayout,
     backdrop,
     pattern: { name: pattern.name, hero: pattern.hero ?? "none" },
     randomInk: anyRandom,
@@ -191,7 +192,7 @@
     status = "Growing…";
     progress = 0;
     try {
-      const job = { spec: await spec(variant), layout: pg.layout, seed, page: pg.page, mix: $state.snapshot(mix), ornaments: $state.snapshot(ornaments), palette: $state.snapshot(palette), spin, px: px(frame.clientWidth), gilt, giltenv, giltlook: lookLine, backdrop, pattern: expression === "geometry" ? patternParts(pattern, meta).join(", ") : "", colours: colourParts($state.snapshot(palette), meta, way, $state.snapshot(pattern.roles)).join(", ") };
+      const job = { spec: await spec(variant), layout: pg.layout, seed, page: pg.page, mix: $state.snapshot(mix), ornaments: $state.snapshot(ornaments), palette: $state.snapshot(palette), spin, px: px(frame.clientWidth), gilt, giltenv, giltlook: lookLine, backdrop, band: $state.snapshot(band), pattern: expression === "geometry" ? patternParts(pattern, meta).join(", ") : "", colours: colourParts($state.snapshot(palette), meta, way, $state.snapshot(pattern.roles)).join(", ") };
       const out = await render(job, (f) => { progress = Math.max(progress, f); });
       await show(out, canvas, frame.clientWidth);
       progress = 1;
@@ -425,6 +426,31 @@
         {/each}
         <p class="hint"><a href="/ornaments/">See every kind on the ornaments page.</a></p>
       </details>
+      {/if}
+      {#if curLayout === "perimeter"}
+        {#if on("perimeterwidth")}
+        <label class="row" title="perimeterwidth — The width in mm of a perimeter band">
+          <span>Band width</span>
+          <input type="range" min="4" max="40" step="1" bind:value={band.width} oninput={changed}>
+          <output>{band.width}</output>
+        </label>
+        {/if}
+        {#if on("perimeterflora")}
+        <span class="grouplabel" id="band-flora-h" title="perimeterflora">Band flora</span>
+        <div class="choices" role="group" aria-labelledby="band-flora-h">
+          {#each ["vine", "pinwheel", "corners"] as v}
+            <button type="button" aria-pressed={band.flora === v} onclick={() => { band.flora = v; changed(); }}>{v}</button>
+          {/each}
+        </div>
+        {/if}
+        {#if on("perimeterdensity")}
+        <span class="grouplabel" id="band-density-h" title="perimeterdensity">Vine density</span>
+        <div class="choices" role="group" aria-labelledby="band-density-h">
+          {#each ["dense", "open", "sparse"] as v}
+            <button type="button" aria-pressed={band.density === v} onclick={() => { band.density = v; changed(); }}>{v}</button>
+          {/each}
+        </div>
+        {/if}
       {/if}
       {/if}
       {#if expression === "geometry"}

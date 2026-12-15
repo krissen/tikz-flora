@@ -35,7 +35,22 @@ for (const at of [...(data.contexts ?? []), ...(data.reference ?? [])])
 const EXEMPT = new Map([
   ...[...LEFT_OUT].map((k) => [k, "not in the panel (site/README.md)"]),
   ["growth", "the beamer-floral theme's key, not the engine's"],
+  ["header", "the baked page's furniture: the preview's text is baked in, so a header control could not show its effect"],
 ]);
+
+// Every catalog key with an effect has a control in the panel, or stands
+// here with its reason: a new key (joint, cellcolour, …) fails this test
+// until it gets one or the other. The list is the panel's controls.
+const PANEL_KEYS = new Set([
+  "layout", "seed", "mix", "density", "visitors", "palette", "colourway", "spin",
+  "ornaments", "gilt", "giltenv", "giltlook", "backdrop", "pattern", "edge",
+  "hero", "outer", "scale", "patternpalette", "saturation", "finish", "bands",
+  "ground", "ends", "panels", "starfill", "gapfill", "alternate", "glint",
+  "herogilding", "deviant", "stray", "lighten", "bandwidth", "perimeterwidth",
+  "perimeterdensity", "perimeterflora",
+]);
+for (const k of keys)
+  check(EXEMPT.has(k) || PANEL_KEYS.has(k), `the key ${k} has no control in the panel and no reason: give it one`);
 
 // A key, a pattern or a hero the file lacks shows the control, and the file
 // must be measured again.

@@ -253,7 +253,7 @@ onmessage = async (e) => {
       postMessage({ id, ...picture(pdf, px, null, mode), cells, slots, w, h }, transfers);
       return;
     }
-    const { spec, layout, seed, page, mix, ornaments, palette, spin, px, gilt, giltenv, giltlook, backdrop, pattern, colours, draw: mode } = e.data;
+    const { spec, layout, seed, page, mix, ornaments, palette, spin, px, gilt, giltenv, giltlook, backdrop, band, pattern, colours, draw: mode } = e.data;
     const t0 = performance.now();
     // The page's own progress (compose.lua's spec.progress) is the grow's
     // share of the whole; the PDF scene and the drawing follow.
@@ -283,6 +283,9 @@ onmessage = async (e) => {
       spec.gilt_env = ${JSON.stringify(giltenv ?? "studio")}
       spec.gilt_look = require("flora.settings").parse("giltlook={" .. GILTLOOK .. "}").giltlook
       spec.backdrop = require("flora.settings").parse("backdrop=" .. BACKDROP).backdrop
+      spec.perimeter_width = ${Number(band && band.width !== undefined ? band.width : 12)}
+      spec.perimeter_flora = ${JSON.stringify(band && band.flora ? band.flora : "vine")}
+      spec.perimeter_density = ${JSON.stringify(band && band.density ? band.density : "dense")}
       -- The pattern and its keys (Settings.PATTERN), and the colourway and
       -- palette parts, as \\florasetup writes them ("" is flora, or no
       -- colourway): the colourway's pattern roles come from the same parts

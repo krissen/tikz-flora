@@ -4,7 +4,7 @@
 // settings the line carries (Flora's shapes and gilt, or Geometry's pattern;
 // the other expression's settings stay in the panel, unwritten). Growth is
 // the beamer-floral theme's own key (its growth.md), written only for Beamer.
-export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original", project = "article", expression = "flora", growth = null }, meta) {
+export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original", project = "article", expression = "flora", growth = null, band = {} }, meta) {
   const parts = [`layout=${layout}`, `seed=${seed}`];
   const defaults = Object.fromEntries(meta.kinds.map(([k, , , d]) => [k, d]));
   const changed = Object.entries(mix).filter(([k, v]) => k !== "density" && v !== defaults[k]);
@@ -30,6 +30,15 @@ export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gi
     if (growth.mode === "timed") {
       if (growth.duration !== undefined && growth.duration !== "") parts.push(`growth duration=${growth.duration}`);
       if (growth.fps !== undefined && growth.fps !== "") parts.push(`growth fps=${growth.fps}`);
+    }
+  }
+  // The perimeter band's keys, on a perimeter layout only: the width in
+  // both expressions, the flora form and its density in Flora's.
+  if (layout === "perimeter") {
+    if (band.width !== undefined && band.width !== 12) parts.push(`perimeterwidth=${band.width}`);
+    if (expression !== "geometry") {
+      if (band.flora && band.flora !== "vine") parts.push(`perimeterflora=${band.flora}`);
+      if (band.density && band.density !== "dense") parts.push(`perimeterdensity=${band.density}`);
     }
   }
   if (backdrop && backdrop !== "light") parts.push(`backdrop=${backdrop}`);
