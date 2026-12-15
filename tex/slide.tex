@@ -1,0 +1,39 @@
+% The mixer's 16:9 example page: a neutral slide of the flora, the same
+% 160 x 90 mm as tests/fixtures/slides (a measured slide), baked by
+% site-bake as tex/lorem.tex is for A4. Heading, a list and a footer - no
+% theme of its own, so what is shown is the flora and the pattern.
+%
+% FLORA_SPEC_DIR keeps each page's measured spec, which the mixer reads.
+\documentclass[11pt]{article}
+\usepackage[paperwidth=160mm,paperheight=90mm,margin=9mm,bottom=12mm]{geometry}
+\usepackage{tikzflora}
+\pagestyle{empty}
+\begin{document}
+
+\florasetup{layout=perimeter, pattern=kikko, seed=5}
+
+% The title slide (baked as page 22): a heading and a subtitle, centred.
+\thispagestyle{empty}
+\florathispage{layout=title}
+\vspace*{\fill}
+\begin{center}
+{\Large\bfseries The slide's heading}
+
+\vspace{1em}
+{\large A subtitle in smaller letters}
+\end{center}
+\vspace*{\fill}
+\clearpage
+
+% The content slide (baked as page 21).
+{\Large\bfseries The slide's heading}
+
+\begin{itemize}
+\item The first point, a line of text that runs a while.
+\item The second point.
+\item The third.
+\end{itemize}
+
+{\small\itshape \hfill the footer}
+
+\end{document}
