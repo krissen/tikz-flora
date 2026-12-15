@@ -402,7 +402,12 @@ end
 -- the faults put back into pattern.lua's source.
 if S.mine("block:density0") then
   local pages, fs = M.density0()
-  H.check(pages == 360, "density0 pages: " .. pages)
+  -- Every pattern x 3 grounds x 2 ends x 2 backdrops x its finishes, as
+  -- M.density0 lays them: counted from the pattern list, so a new
+  -- pattern does not fail the count and a skipped page still does.
+  local want = 0
+  for _, p in ipairs(Patterns.list) do want = want + 12 * #Pattern.finishes_of(p) end
+  H.check(pages == want, "density0 pages: " .. pages .. ", not " .. want)
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("density0: %d pages, %d failures", pages, #fs)) end
   local real = package.loaded["flora.pattern"]

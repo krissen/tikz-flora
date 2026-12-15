@@ -69,7 +69,10 @@ return {
   name = "cosmatesque",
   title = "Cosmatesque hexagons: Sierpinski triangles in a honeycomb of hexagons",
   tags = { "cosmati", "italian", "triangular" },
-  roles = { "band", "a", "b", "accent", "paper" },
+  -- ground is the motif's own dark ground (ink.dark, the ground role at
+  -- a capped lightness): the cell paints no field ground under itself,
+  -- so no ground lightness is given.
+  roles = { "band", "a", "b", "accent", "paper", "ground" },
   surface = true,
   joint = "gap", cellcolour = "varied",
   scale = SCALE,
