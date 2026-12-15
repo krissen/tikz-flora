@@ -30,44 +30,126 @@ local SCALE, WIDTH = 18, 3
 -- computed, at any rendering resolution.
 local EXT = 0.4
 
--- Each arc lengthened by EXT at both ends along its end tangents, the
--- ends kept flat (cap = 0 below): a band here continues from cell to
--- cell, and two flat ends meeting exactly at a joint leave a light
--- hairline where they were rounded (a raster no-man's-land a few
--- hundredths wide), while a round cap at a cell's first point paints
--- over the previous cell's core, a dark streak across the band.
--- Painted a little past the joint, contour and core alike, the next
--- cell's core covers its own contour's extension and the end lies on
--- the same colour in the neighbour: the band runs through.
-local function extended(arcs)
-  local out = {}
-  for _, p in ipairs(arcs) do
-    local A = { p[1][2], p[1][3] }
-    local last = p[#p]
-    local B = { last[#last - 1], last[#last] }
-    local function dir(from, to)
-      local dx, dy = to[1] - from[1], to[2] - from[2]
-      local l = math.sqrt(dx * dx + dy * dy)
-      return l > 0 and { dx / l, dy / l } or { 0, 0 }
+-- Each arc lengthened along its end tangents, the ends kept flat
+-- (cap = 0 below): a band here continues from cell to cell, and two
+-- flat ends meeting exactly at a joint leave a light hairline where
+-- they were rounded (a raster no-man's-land a few hundredths wide),
+-- while a round cap at a cell's first point paints over the previous
+-- cell's core, a dark streak across the band. Painted a little past
+-- the joint, the band runs through. The core goes further than the
+-- contour at a joint (CORE_EXT against EXT): where the two flat ends
+-- meet, the end pixel is half contour, half of what is left, and a
+-- quarter of it stays contour colour unless the core covers the
+-- contour's end pixel outright. At a free end (a band ending at a
+-- dropped tile, or at a neighbour not yet born while growing) the
+-- core ends with the contour, so nothing sticks out past it.
+-- `annotate` (called by pattern.lua with the drawing's kept cells,
+-- pattern.lua's paint loop) marks which ends continue into a
+-- neighbour's band, and paint reads the marks in c.core_ext.
+local CORE_EXT = 0.8
+local annotate_cache = {}
+local function annotate(c, kept, grow)
+  if annotate_cache.kept ~= kept or annotate_cache.grow ~= grow then
+    local pts = {}
+    for _, k in ipairs(kept) do
+      if not grow or (k.birth or 0) <= grow then
+        for ai, p in ipairs(k.cell.arcs or {}) do
+          local f, l = p[1], p[#p]
+          pts[#pts + 1] = { { f[2], f[3] }, k.cell, ai, 1 }
+          pts[#pts + 1] = { { l[#l - 1], l[#l] }, k.cell, ai, 2 }
+        end
+      end
     end
-    local c2 = p[2]
-    local tA = dir(A, { c2[2], c2[3] })
-    local prev = p[#p - 1]
-    local tB = dir({ prev[#prev - 1], prev[#prev] }, B)
-    if p[#p] and p[#p][1] == "c" then
-      local lc = p[#p]
-      tB = dir({ lc[4], lc[5] }, B)
+    local parent = {}
+    local function root(i)
+      while parent[i] ~= i do parent[i] = parent[parent[i]]; i = parent[i] end
+      return i
     end
-    local q = { { "m", A[1] - tA[1] * EXT, A[2] - tA[2] * EXT }, { "l", A[1], A[2] } }
-    for i = 2, #p do q[#q + 1] = p[i] end
-    q[#q + 1] = { "l", B[1] + tB[1] * EXT, B[2] + tB[2] * EXT }
-    out[#out + 1] = q
+    local grid = {}
+    for i, e in ipairs(pts) do
+      parent[i] = i
+      local gx, gy = math.floor(e[1][1]), math.floor(e[1][2])
+      for ix = gx - 1, gx + 1 do
+        for iy = gy - 1, gy + 1 do
+          for _, j in ipairs(grid[ix .. "," .. iy] or {}) do
+            local o = pts[j][1]
+            if math.abs(o[1] - e[1][1]) < 0.2 and math.abs(o[2] - e[1][2]) < 0.2 then
+              local ri, rj = root(i), root(j)
+              if ri ~= rj then parent[rj] = ri end
+            end
+          end
+        end
+      end
+      local bk = gx .. "," .. gy
+      grid[bk] = grid[bk] or {}
+      grid[bk][#grid[bk] + 1] = i
+    end
+    local counts, by_cell = {}, {}
+    for i, e in ipairs(pts) do
+      local r = root(i)
+      counts[r] = (counts[r] or 0) + 1
+      e[5] = r
+    end
+    for _, e in ipairs(pts) do
+      local m = by_cell[e[2]]
+      if not m then m = {}; by_cell[e[2]] = m end
+      m[e[3] .. ":" .. e[4]] = counts[e[5]]
+    end
+    annotate_cache = { kept = kept, grow = grow, by_cell = by_cell }
   end
-  return out
+  local m = annotate_cache.by_cell[c]
+  if m then
+    c.core_ext = {}
+    for ai = 1, #(c.arcs or {}) do
+      c.core_ext[ai] = {
+        (m[ai .. ":1"] or 0) >= 2 and CORE_EXT or EXT,
+        (m[ai .. ":2"] or 0) >= 2 and CORE_EXT or EXT,
+      }
+    end
+  end
+end
+
+local function extend_one(p, e_start, e_end)
+  local A = { p[1][2], p[1][3] }
+  local last = p[#p]
+  local B = { last[#last - 1], last[#last] }
+  local function dir(from, to)
+    local dx, dy = to[1] - from[1], to[2] - from[2]
+    local l = math.sqrt(dx * dx + dy * dy)
+    return l > 0 and { dx / l, dy / l } or { 0, 0 }
+  end
+  local c2 = p[2]
+  local tA = dir(A, { c2[2], c2[3] })
+  local tB
+  if last[1] == "c" then
+    tB = dir({ last[4], last[5] }, B)
+  else
+    local prev = p[#p - 1]
+    tB = dir({ prev[#prev - 1], prev[#prev] }, B)
+  end
+  local q = { { "m", A[1] - tA[1] * e_start, A[2] - tA[2] * e_start }, { "l", A[1], A[2] } }
+  for i = 2, #p do q[#q + 1] = p[i] end
+  q[#q + 1] = { "l", B[1] + tB[1] * e_end, B[2] + tB[2] * e_end }
+  return q
 end
 
 local function paint(pt, c, ink)
-  K.band(pt, extended(c.arcs), ink, { many = true, core = "accent", cap = 0 })
+  if ink.bands == "line" then
+    local ps = {}
+    for i, p in ipairs(c.arcs) do ps[i] = extend_one(p, EXT, EXT) end
+    pt:stroke(ps, ink.band, ink.linew or 0.6, 1, { many = true, cap = 0 })
+    return
+  end
+  local contour, core = {}, {}
+  for i, p in ipairs(c.arcs) do
+    contour[i] = extend_one(p, EXT, EXT)
+    local ce = c.core_ext and c.core_ext[i]
+    core[i] = extend_one(p, ce and ce[1] or EXT, ce and ce[2] or EXT)
+  end
+  local W = ink.width
+  pt:stroke(contour, ink.band, W, 1, { many = true, cap = 0 })
+  local cw = K.core_width(W, ink.corefrac)
+  if cw >= K.CORE_MIN then K.core_stroke(pt, core, ink, "accent", cw, { many = true, cap = 0 }) end
 end
 
 local function construct(pt, c, ink)
@@ -116,7 +198,7 @@ end
 local function tile_cell(t, s, arcs, pad)
   return { x = t.x + s / 2, y = t.y + s / 2, arcs = arcs, pad = pad,
     verts = { { t.x, t.y }, { t.x + s, t.y }, { t.x + s, t.y + s }, { t.x, t.y + s } },
-    paint = paint, construct = construct }
+    paint = paint, construct = construct, annotate = annotate }
 end
 
 -- ends=whole: one cell an arc, grouped by its band (the arcs joined at the
@@ -155,7 +237,7 @@ local function whole_cells(env)
     -- fixed: an arc is never thinned toward the text nor left out as a
     -- lone cell; its band falls whole by the group's verdict (above).
     out[#out + 1] = { x = a.mid[1], y = a.mid[2], group = "band " .. band[a], fixed = true, pad = EXT,
-      verts = { a.p, a.mid, a.q }, arcs = { a.path }, paint = paint, construct = construct }
+      verts = { a.p, a.mid, a.q }, arcs = { a.path }, paint = paint, construct = construct, annotate = annotate }
   end
   return out
 end

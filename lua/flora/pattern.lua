@@ -2258,6 +2258,11 @@ function M.paint(spec, pt)
     -- A cell with a plan of its own (pattern_touches.lua) is painted through
     -- it: turned or moved, gilded, or with a knob or glints.
     local pl = plan and plan.at[k]
+    -- A cell that paints differently at a joint than at a free end
+    -- (truchet's core, pattern_touches aside) learns here, from the
+    -- cells this drawing keeps, which of its ends continue into a
+    -- neighbour's band.
+    if c.annotate then c.annotate(c, kept, grow) end
     local draw_lines, draw_cell = function() c.construct(pt, c, ink) end, function() c.paint(pt, c, ink) end
     local h
     if pl then
