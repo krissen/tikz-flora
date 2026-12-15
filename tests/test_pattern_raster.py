@@ -148,26 +148,39 @@ local function joints_of(pt)
 end
 
 local truchet = Patterns.by_name.truchet
-for _, bd in ipairs({ 'light', 'dark' }) do
+-- The light page three times, shifted by fractions of a pixel (at
+-- 400 dpi), so a joint's seam artefact cannot hide behind one
+-- alignment of the raster grid: the fault depends on where the
+-- joint's edge falls between pixels.
+local function truchet_page(name, bd, dx, dy)
   local spec = { width = 640, height = 360, seed = 7, layout = 'surround',
     text = { x0 = 190, y0 = 110, x1 = 450, y1 = 250 } }
   local line = 'pattern=truchet, colourway=tsuki-mi, edge=dissolve' .. (bd == 'dark' and ', backdrop=dark' or '')
-  local pt, sp = render('truchet-' .. bd, spec, line)
-  local painter = Paint.new({ backend = 'pdf', backdrop = Color.backdrop(sp.backdrop) })
+  Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse(line)), spec)
+  Paint.reset_resources()
+  local pt = Paint.new({ backend = 'pdf', backdrop = Color.backdrop(spec.backdrop) })
+  pt:frame(function(x, y) return x + dx, y + dy end)
+  Pattern.paint(spec, pt)
+  Pdf.write(prefix .. '-' .. name .. '.pdf', pt, spec.width, spec.height)
+  local painter = Paint.new({ backend = 'pdf', backdrop = Color.backdrop(spec.backdrop) })
   local band = painter:ink(pt.pattern.inks.band)
   local core = painter:ink(pt.pattern.inks.accent)
-  local ff = Pattern.field_factor(sp, truchet)
-  local w = Pattern.band_ink({}, truchet, sp, ff, ff).width
-  io.write(string.format('COLOUR %s %.4f %.4f %.4f %.4f %.4f %.4f %.3f\n', bd,
+  local ff = Pattern.field_factor(spec, truchet)
+  local w = Pattern.band_ink({}, truchet, spec, ff, ff).width
+  io.write(string.format('COLOUR %s %.4f %.4f %.4f %.4f %.4f %.4f %.3f\n', name,
     band[1], band[2], band[3], core[1], core[2], core[3], w))
   local js = joints_of(pt)
   for i = 1, #js do
     for _, q in ipairs(js[i][3]) do
-      io.write(string.format('CPT %s %.2f %.2f %.4f %.4f\n', bd, q[1], q[2], q[3], q[4]))
+      io.write(string.format('CPT %s %.2f %.2f %.4f %.4f\n', name, q[1], q[2], q[3], q[4]))
     end
   end
-  io.write(string.format('JOINTS %s %d\n', bd, #js))
+  io.write(string.format('JOINTS %s %d\n', name, #js))
 end
+truchet_page('truchet-light0', 'light', 0, 0)
+truchet_page('truchet-light1', 'light', 0.045, 0.09)
+truchet_page('truchet-light2', 'light', 0.09, 0.045)
+truchet_page('truchet-dark', 'dark', 0, 0)
 
 for _, hero in ipairs({ 'rosette', 'phyllotaxis', 'rose', 'guilloche', 'turned_circles', 'circle_disc', 'cosmatesque' }) do
   for _, hg in ipairs({ 'off', 'on' }) do
@@ -220,14 +233,17 @@ def main():
                 )
             elif parts[0] == 'CPT':
                 joints.setdefault(parts[1], []).append((float(parts[2]), float(parts[3]), float(parts[4]), float(parts[5])))
-        for bd in ('light', 'dark'):
-            band_col, core_col, band_w = colours[bd]
+        # (variant name, page shift in pt): the light page at three
+        # subpixel shifts, the dark page unshifted.
+        variants = [('light0', 0.0, 0.0), ('light1', 0.045, 0.09), ('light2', 0.09, 0.045), ('dark', 0.0, 0.0)]
+        for bd, dx, dy in variants:
+            band_col, core_col, band_w = colours[f'truchet-{bd}']
             # A point near the paper's edge is on a band bleeding off
             # the page or turning at the field's edge, not on a joint
             # between two painted cells in the field: only interior
             # centreline points, a tile clear of the edges, evenly
             # spread over the page.
-            interior = [j for j in joints.get(bd, []) if 20 <= j[0] <= 620 and 20 <= j[1] <= 340]
+            interior = [j for j in joints.get(f'truchet-{bd}', []) if 20 <= j[0] <= 620 and 20 <= j[1] <= 340]
             stride = max(1, len(interior) // 800)
             js = interior[::stride][:800]
             if not js:
@@ -238,18 +254,28 @@ def main():
                 # The PDFs are in TeX points (72.27 per inch), as in
                 # tests/test_progression_raster.py.
                 scale = dpi / 72.27
+                # Tolerances: at 400 dpi a centreline pixel inside the
+                # core is the core colour pure (worst 0.002 with the
+                # core extended past the contour), and a joint whose
+                # ends only just meet leaves a quarter of contour
+                # colour in the end pixel (0.07-0.10 away) -- 0.06
+                # keeps that red with margin both ways. At 100 dpi a
+                # centreline pixel straddling the core's edge mixes
+                # toward the contour (worst 0.35 with the fix); a
+                # streak is the contour colour itself (0.42 away).
+                core_tol = 0.38 if dpi == 100 else 0.06
+                contour_tol = 0.30
                 bad = []
-                for (x, y, tx, ty) in js:
+                worst_core = worst_contour = 0.0
+                for (x0, y0, tx, ty) in js:
+                    x, y = x0 + dx, y0 + dy
                     px = round(x * scale)
                     py = round((360 - y) * scale)
                     if 0 <= px < image.width and 0 <= py < image.height:
                         got = pixel(image, px, py)
-                        # At 100 dpi a centreline pixel straddling the
-                        # core's edge mixes toward the contour (some
-                        # 0.3 away); a streak across the core is the
-                        # contour colour itself (0.42 away), a gap the
-                        # paper's (further still).
-                        if dist(got, core_col) > (0.36 if dpi == 100 else 0.30):
+                        d = dist(got, core_col)
+                        worst_core = max(worst_core, d)
+                        if d > core_tol:
                             bad.append((round(x, 1), round(y, 1), 'core', [round(v, 2) for v in got]))
                     for side in (-1, 1):
                         off = side * 0.375 * band_w
@@ -266,10 +292,13 @@ def main():
                                     key=lambda c: dist(c, band_col))
                             else:
                                 got = pixel(image, px, py)
-                            if dist(got, band_col) > 0.30:
+                            d = dist(got, band_col)
+                            worst_contour = max(worst_contour, d)
+                            if d > contour_tol:
                                 bad.append((round(x, 1), round(y, 1), ('contour', side), [round(v, 2) for v in got]))
+                print(f'worst truchet {bd} {dpi} dpi: core {worst_core:.3f} (tol {core_tol}), contour {worst_contour:.3f} (tol {contour_tol})')
                 if bad:
-                    failures.append(f'truchet {bd} {dpi} dpi: {len(bad)} samples off the band, first {bad[:4]}')
+                    failures.append(f'truchet {bd} {dpi} dpi: {len(bad)} samples off the band (worst core {worst_core:.3f}, contour {worst_contour:.3f}), first {bad[:4]}')
         for hero in ('rosette', 'phyllotaxis', 'rose', 'guilloche', 'turned_circles', 'circle_disc', 'cosmatesque'):
             off = raster(root / f'page-hero-{hero}-off.pdf', 100)
             on = raster(root / f'page-hero-{hero}-on.pdf', 100)
