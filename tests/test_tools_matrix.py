@@ -419,8 +419,11 @@ def bodies_cells():
          says="differs, not expected: slides page", note="--expect: a page differs that no line expects")
     cell("bodies-compare", ["--expect", "expect-slides", "HEAD", "slides"], "fail", tree="git", times="kept-dir",
          says="expected to differ, identical: slides page", note="--expect: a page expected to differ is identical")
-    cell("bodies-compare", ["--expect", "expect-slides", "HEAD", "protect"], "ok", tree="git", says="1 identical, 0 differ as expected",
-         note="--expect: no page expected, none differs")
+    cell("bodies-compare", ["--expect", "expect-slides", "HEAD", "protect"], "fail", tree="git", times="kept-dir",
+         says="expectation matches no changed page: ^slides page$",
+         note="--expect: a line meeting no page of its kind is against the pairing, though nothing differs")
+    cell("bodies-compare", ["--expect", "expect-other", "HEAD", "protect"], "ok", tree="gitchanged", says="0 identical, 1 differ as expected",
+         note="--expect: the expected page in the compared suite differs, nothing else")
     cell("bodies-compare", ["HEAD", "slides"], "ok", tree="gitreordered", says="2 identical, 0 differ, 0 added, 0 removed",
          note="pages paired by key, not by place: reordered listings are identical")
     cell("bodies-compare", ["HEAD", "slides"], "ok", tree="gitadded", says="1 added",
@@ -881,7 +884,8 @@ def build_git_tree(path, extra=None, lines=None, new_lines=None):
     if new_lines is not None:
         write(os.path.join(path, "bodies-lines"), new_lines)
     # Expectations for bodies-compare --expect, beside the commit: the
-    # stand-in's slides page, and a page no suite paints.
+    # stand-in's slides page and its protect page, an added page and a
+    # removed one.
     write(os.path.join(path, "expect-slides"), "# the page a change paints anew\n\n^slides page$\n")
     write(os.path.join(path, "expect-other"), "^protect page$\n")
     write(os.path.join(path, "expect-added"), "+^slides extra$\n")

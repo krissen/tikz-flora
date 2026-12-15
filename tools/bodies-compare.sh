@@ -35,7 +35,9 @@
 # at REF. It ends with status 0 when exactly the pages some line matches
 # differ, are added or are removed, as the line's kind says, and every
 # other page is identical, and with 1 when a page is against the
-# expectation, naming them; the directory is kept then.
+# expectation, naming them; a line meeting no page of its kind is
+# itself named and counts against the pairing too. The directory is
+# kept then.
 set -eu
 refuse() { echo "bodies-compare: $1" >&2; exit 2; }
 expect=
