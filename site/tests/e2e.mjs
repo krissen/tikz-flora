@@ -480,6 +480,22 @@ try {
     await m.close();
   }
 
+  // The band controls stand with the layout choice, before Colourway.
+  {
+    for (const q of ["?project=article&expression=flora&layout=perimeter", "?project=beamer&expression=geometry&pattern=kikko&layout=perimeter"]) {
+      const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+      await m.goto(MIXER + q);
+      await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+      const before = await m.evaluate(() => {
+        const band = [...document.querySelectorAll(".row")].find((r) => r.textContent.includes("Perimeter width"));
+        const head = document.getElementById("colourway-h");
+        return !!(band && head && (band.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING));
+      });
+      check(before, `the band controls do not stand before Colourway on ${q}`);
+      await m.close();
+    }
+  }
+
   // The sheet keeps the page's proportion in every window shape, for both
   // page kinds (it did not: the height stood while the width was capped).
   {
