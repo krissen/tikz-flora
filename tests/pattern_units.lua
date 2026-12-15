@@ -98,24 +98,65 @@ local function polyline(path)
   return pts
 end
 
-function M.truchet(kept, box, deep)
+-- A path's sampled points, for checks that measure where it runs.
+M.polyline = polyline
+
+-- With `bw` (the painted band's full width) a third value comes back:
+-- the least centreline distance between sampled points of pieces that
+-- share no end, searched within a band width (buckets a band wide:
+-- every pair closer than that is in neighbouring buckets). Bands
+-- touch in the paint exactly when that distance is no more than bw.
+function M.truchet(kept, box, deep, bw)
   local pieces = {}
   for _, k in ipairs(kept) do
     for _, p in ipairs(k.cell.arcs or {}) do pieces[#pieces + 1] = p end
   end
-  local count = {}
-  local function key(q) return string.format("%.1f,%.1f", q[1], q[2]) end
+  -- Ends clustered within 0.2 pt: the same point computed from a
+  -- tile arc's trigonometry and from a hairpin's midpoint can differ
+  -- by a few hundredths, straddling any rounding key; distinct ends
+  -- stand at least half a tile apart.
+  local epts = {}
   for _, p in ipairs(pieces) do
     local a, b = ends(p)
-    count[key(a)] = (count[key(a)] or 0) + 1
-    count[key(b)] = (count[key(b)] or 0) + 1
+    epts[#epts + 1] = a
+    epts[#epts + 1] = b
+  end
+  local parent = {}
+  local function root(i)
+    while parent[i] ~= i do parent[i] = parent[parent[i]]; i = parent[i] end
+    return i
+  end
+  local egrid = {}
+  for i, q in ipairs(epts) do
+    parent[i] = i
+    local gx, gy = math.floor(q[1]), math.floor(q[2])
+    for ix = gx - 1, gx + 1 do
+      for iy = gy - 1, gy + 1 do
+        for _, j in ipairs(egrid[ix .. "," .. iy] or {}) do
+          local o = epts[j]
+          if math.abs(o[1] - q[1]) < 0.2 and math.abs(o[2] - q[2]) < 0.2 then
+            local ri, rj = root(i), root(j)
+            if ri ~= rj then parent[rj] = ri end
+          end
+        end
+      end
+    end
+    local bk = gx .. "," .. gy
+    egrid[bk] = egrid[bk] or {}
+    egrid[bk][#egrid[bk] + 1] = i
+  end
+  local clusters = {}
+  for i, q in ipairs(epts) do
+    local r = root(i)
+    local c = clusters[r]
+    if not c then c = { n = 0, x = q[1], y = q[2] }; clusters[r] = c end
+    c.n = c.n + 1
   end
   local open = 0
-  for k, n in pairs(count) do
-    local x, y = k:match("^(.-),(.-)$")
-    x, y = tonumber(x), tonumber(y)
-    local inbox = not box or (x > box[1] and x < box[3] and y > box[2] and y < box[4])
-    if inbox and n ~= 2 then open = open + 1 end
+  for c in pairs(clusters) do
+    local cl = clusters[c]
+    local inbox = not box or (cl.x > box[1] and cl.x < box[3] and cl.y > box[2] and cl.y < box[4])
+    if inbox and cl.n ~= 2 then open = open + 1 end
   end
   -- Each piece as a polyline (its cubics sampled), then every pair of
   -- segments the buckets bring together: a proper crossing, segments
@@ -126,11 +167,12 @@ function M.truchet(kept, box, deep)
   -- at a hairpin's apex, say) is a crossing here, as is an end landing
   -- on another segment.
   if deep == false then return open, 0 end
-  local segs, buckets, piece_ends = {}, {}, {}
+  local segs, buckets, piece_ends, piece_pts = {}, {}, {}, {}
   local BS = 24
   for pi_, p in ipairs(pieces) do
     local pts = polyline(p)
     piece_ends[pi_] = { pts[1], pts[#pts] }
+    piece_pts[pi_] = pts
     for i = 1, #pts - 1 do
       local a, b = pts[i], pts[i + 1]
       local id = #segs + 1
@@ -194,7 +236,45 @@ function M.truchet(kept, box, deep)
       end
     end
   end
-  return open, crossings
+  local mind = math.huge
+  if bw and bw > 0 then
+    local joined = {}
+    local function is_joined(i, j)
+      local k = i .. "|" .. j
+      if joined[k] == nil then
+        local jn = false
+        for _, p in ipairs(piece_ends[i]) do
+          for _, q in ipairs(piece_ends[j]) do if near(p, q) then jn = true end end
+        end
+        joined[k] = jn
+      end
+      return joined[k]
+    end
+    local grid = {}
+    for pi_, pts in ipairs(piece_pts) do
+      for _, q in ipairs(pts) do
+        local bk = math.floor(q[1] / bw) .. "," .. math.floor(q[2] / bw)
+        grid[bk] = grid[bk] or {}
+        grid[bk][#grid[bk] + 1] = { q, pi_ }
+      end
+    end
+    for pi_, pts in ipairs(piece_pts) do
+      for _, q in ipairs(pts) do
+        local gx, gy = math.floor(q[1] / bw), math.floor(q[2] / bw)
+        for ix = gx - 1, gx + 1 do
+          for iy = gy - 1, gy + 1 do
+            for _, o in ipairs(grid[ix .. "," .. iy] or {}) do
+              if o[2] > pi_ and not is_joined(pi_, o[2]) then
+                local d = math.sqrt((o[1][1] - q[1]) ^ 2 + (o[1][2] - q[2]) ^ 2)
+                if d < mind then mind = d end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  return open, crossings, mind
 end
 
 -- The least distance from any point painted by the kept cells' arcs

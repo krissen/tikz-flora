@@ -868,24 +868,28 @@ do
     for k, v in pairs(case) do c[k] = v end
     return c
   end
-  local function truchet_check(case, deep)
+  local function truchet_check(case, deep, painted)
     local label = "truchet ends=" .. (case.pattern_ends or "auto") .. " edge=" .. case.pattern_edge
       .. " " .. case.layout .. (case.pattern_outer and " outer=" .. case.pattern_outer or "")
+      .. (case.pattern_scale and " scale=" .. case.pattern_scale or "")
       .. (case.backdrop and " " .. case.backdrop or "") .. " seed " .. (case.seed or 7)
     local pt2, _, sp2 = page(truchet_case(case))
     H.check(#pt2.pattern.kept > 0, label .. ": no cell kept")
     local box = { 3, 3, sp2.width - 3, sp2.height - 3 }
+    local ff = Pattern.field_factor(sp2, truchet)
+    local w = Pattern.band_ink({}, truchet, sp2, (sp2.pattern_scale or 1) * ff, ff).width
     if case.pattern_ends ~= "cut" then
-      local open, crossings = Units.truchet(pt2.pattern.kept, box, deep)
+      local open, crossings, mind = Units.truchet(pt2.pattern.kept, box, deep, painted and w or nil)
       H.check(open == 0, label .. ": " .. open .. " band ends inside the field are not shared by exactly two arcs")
       if deep then H.check(crossings == 0, label .. ": " .. crossings .. " arc crossings") end
+      if painted then
+        H.check(mind > w, string.format("%s: unjoined arcs come within %.2f pt, a band width %.2f: the painted bands touch", label, mind, w))
+      end
     end
     -- The gap check reads the cells' paths as painted: under a band's
     -- border edge the clip at the inner edge (and round the reservation)
     -- is what keeps the gap there, and the paths run past it to be cut.
     if not (case.layout == "perimeter" and case.pattern_edge == "border") then
-      local ff = Pattern.field_factor(sp2, truchet)
-      local w = Pattern.band_ink({}, truchet, sp2, (sp2.pattern_scale or 1) * ff, ff).width
       local rects = { { sp2.text.x0, sp2.text.y0, sp2.text.x1, sp2.text.y1 } }
       for _, r in ipairs(sp2.reserve or {}) do rects[#rects + 1] = r end
       local clear = Units.clearance(pt2.pattern.kept, rects)
@@ -893,6 +897,40 @@ do
         string.format("%s: arcs come within %.2f pt of the text or reservation (gap plus half band is %.2f)", label, clear, 6 + w / 2))
     end
     return pt2, sp2
+  end
+  -- A hairpin is a round turn: every sampled point of a hairpin arc
+  -- (a cell's arcs past its two tile arcs) stands one radius, half a
+  -- tile, from the corner it turns about -- the midpoint of its two
+  -- ends on a straight run, a tile corner at a turn. Returns the
+  -- greatest deviation from that radius, in pt.
+  local function hairpin_deviation(pt2)
+    local worst = 0
+    for _, k in ipairs(pt2.pattern.kept) do
+      local cell = k.cell
+      if cell.arcs and cell.verts then
+        local V = cell.verts
+        local s = math.sqrt((V[2][1] - V[1][1]) ^ 2 + (V[2][2] - V[1][2]) ^ 2)
+        for i, p in ipairs(cell.arcs) do
+          if i > 2 then
+            local pts = Units.polyline(p)
+            local A, B = pts[1], pts[#pts]
+            local C = { (A[1] + B[1]) / 2, (A[2] + B[2]) / 2 }
+            if math.abs(A[1] - B[1]) > 1e-4 and math.abs(A[2] - B[2]) > 1e-4 then
+              for _, v in ipairs(V) do
+                local da = math.sqrt((v[1] - A[1]) ^ 2 + (v[2] - A[2]) ^ 2)
+                local db = math.sqrt((v[1] - B[1]) ^ 2 + (v[2] - B[2]) ^ 2)
+                if math.abs(da - s / 2) < 0.01 and math.abs(db - s / 2) < 0.01 then C = v end
+              end
+            end
+            for _, q in ipairs(pts) do
+              local d = math.abs(math.sqrt((q[1] - C[1]) ^ 2 + (q[2] - C[2]) ^ 2) - s / 2)
+              if d > worst then worst = d end
+            end
+          end
+        end
+      end
+    end
+    return worst
   end
   local ENDS = { "auto", "closed", "bleed", "whole", "cut" }
   local function deep_ends(ends) return ends == "auto" or ends == "closed" or ends == "bleed" end
@@ -914,6 +952,37 @@ do
     truchet_check({ layout = "perimeter", pattern_edge = "cell", pattern_ends = ends, seed = 11,
       perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } }, true)
     truchet_check({ layout = "left", pattern_edge = "cell", pattern_ends = ends }, true)
+  end
+  -- The hairpin meetings (ORDER #7 findings 1-2, #8, #9): round
+  -- hairpins, and a tile dropped wherever two bands would meet in the
+  -- paint, across layouts, scales and seeds under the default edge
+  -- (dissolve, where the walls are thinnest), and every edge and outer
+  -- at two seeds. Painted separation is checked throughout (mind > a
+  -- band width between bands sharing no end).
+  for _, layout in ipairs({ "left", "right", "surround" }) do
+    for _, scale in ipairs({ 0.5, 1, 1.7 }) do
+      for seed = 1, 8 do
+        truchet_check({ layout = layout, pattern_edge = "dissolve", pattern_scale = scale, seed = seed }, true, true)
+      end
+    end
+  end
+  for _, edge in ipairs({ "dissolve", "cell", "fade", "border", "guilloche" }) do
+    for _, outer in ipairs({ "bleed", "margin" }) do
+      for _, seed in ipairs({ 1, 5 }) do
+        truchet_check({ layout = "surround", pattern_edge = edge, pattern_outer = outer, seed = seed }, true, true)
+      end
+    end
+  end
+  -- The hairpins stay round turns at every scale.
+  for _, scale in ipairs({ 0.5, 1, 1.7 }) do
+    local pt2 = truchet_check({ layout = "surround", pattern_edge = "dissolve", pattern_scale = scale, seed = 3 }, true, true)
+    local V = pt2.pattern.kept[1].cell.verts
+    local s = math.sqrt((V[2][1] - V[1][1]) ^ 2 + (V[2][2] - V[1][2]) ^ 2)
+    local dev = hairpin_deviation(pt2)
+    H.check(dev < 0.02 * s, "truchet hairpins scale " .. scale .. ": a hairpin stands up to " .. string.format("%.3f", dev)
+      .. " pt off its circle (radius " .. string.format("%.2f", s / 2) .. ")")
+    local body = pt2:body()
+    H.check(body:find(" 0 J", 1, true) ~= nil, "truchet hairpins scale " .. scale .. ": no butt-capped band stroke (the core streak is back)")
   end
   -- Mutations: each invariant fails when its fault is put back.
   do
@@ -943,6 +1012,38 @@ do
     local bad_clear = Units.clearance({ kept2[#kept2] },
       { { msp.text.x0, msp.text.y0, msp.text.x1, msp.text.y1 } })
     H.check(bad_clear < 6 + w / 2, "mutation (an arc across the text): the gap check not caught")
+    -- Flattened hairpins (straight chords for the turns): the roundness
+    -- check catches them.
+    truchet.cells = function(env)
+      local cs = orig_cells(env)
+      for _, c in ipairs(cs) do
+        for i = 3, #c.arcs do
+          local A = c.arcs[i][1]
+          local L = c.arcs[i][#c.arcs[i]]
+          local bx, by = L[#L - 1], L[#L]
+          c.arcs[i] = { { "m", A[2], A[3] }, { "l", (A[2] + bx) / 2, (A[3] + by) / 2 }, { "l", bx, by } }
+        end
+      end
+      return cs
+    end
+    local fpt = page(truchet_case({ layout = "surround", pattern_edge = "cell", pattern_ends = "closed" }))
+    truchet.cells = orig_cells
+    local V2 = fpt.pattern.kept[1].cell.verts
+    local s2 = math.sqrt((V2[2][1] - V2[1][1]) ^ 2 + (V2[2][2] - V2[1][2]) ^ 2)
+    H.check(hairpin_deviation(fpt) >= 0.02 * s2, "mutation (truchet hairpins flattened to chords): the roundness check not caught")
+    -- Round caps back on the bands: no butt-capped stroke remains for
+    -- the streak check to find.
+    local K = require("flora.pat_kit")
+    truchet.cells = function(env)
+      local cs = orig_cells(env)
+      for _, c in ipairs(cs) do
+        c.paint = function(pt, cell, ink) K.band(pt, cell.arcs, ink, { many = true, core = "accent" }) end
+      end
+      return cs
+    end
+    local cpt = page(truchet_case({ layout = "surround", pattern_edge = "cell", pattern_ends = "closed" }))
+    truchet.cells = orig_cells
+    H.check(cpt:body():find(" 0 J", 1, true) == nil, "mutation (truchet bands with round caps): the butt-cap check not caught")
   end
   -- Growth: truchet's turns and the phyllotaxis hero (840 seeds, no
   -- contour) grow frame by frame and end at the finished page.

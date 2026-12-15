@@ -100,9 +100,12 @@ function K.cline(ink) return ink.cline or K.CONSTRUCT_LINE end
 -- Paint path (or with opt.many, paths) as a band, opt.w times the band's
 -- width. opt.core names the role down its middle ("core", the default, or
 -- "accent"); opt.core = false paints a solid band, opt.w times ink.width.
+-- opt.cap is the stroke's cap style (paint.lua's: 1 round by default, 0
+-- butt) for bands that continue from cell to cell.
 function K.band(pt, path, ink, opt)
   opt = opt or {}
-  local o = opt.many and { many = true } or nil
+  local o = nil
+  if opt.many or opt.cap ~= nil then o = { many = opt.many, cap = opt.cap } end
   local k = opt.w or 1
   if ink.bands == "line" then
     pt:stroke(path, ink.band, (ink.linew or 0.6) * math.sqrt(k), 1, o)
