@@ -69,9 +69,17 @@
   // The gilt look's keys for the look in use, with their defaults there.
   let lookKeys = $derived(meta ? meta.catalog.gilt.keys.filter((k) => !k.look || k.look === giltenv) : []);
   let pat = $derived(patternDefaults(meta));
-  // What each pattern key sets, for its control; hero is named the corner
-  // motif, since the palette's "hero" part is the main flower.
-  const PATTERN_LABELS = { edge: "How the pattern meets the text", hero: "Corner motif", outer: "How the pattern meets the paper's edge", scale: "Cell size" };
+  // What each pattern key is called here (the sketch's TERMS and the
+  // report's table): the visible label; the LaTeX key rides in the title.
+  const PATTERN_LABELS = {
+    edge: "Edge to text", hero: "Hero", outer: "Edge to paper", scale: "Cell size",
+    saturation: "Saturation", finish: "Finish", bands: "Bands", ground: "Ground",
+    ends: "Line ends", panels: "Panels", starfill: "Star fill", gapfill: "Gap fill",
+    alternate: "Alternate stars", glint: "Glint", herogilding: "Hero gilding",
+    deviant: "Deviant cells", stray: "Stray cell", lighten: "Lighten", bandwidth: "Band width",
+  };
+  const patternLabel = (k) => PATTERN_LABELS[k] ?? k;
+  const keyTitle = (k) => (aboutOf(k) ? `${k} — ${aboutOf(k)}` : k);
   const aboutOf = (k) => meta.catalog.settings.find((x) => x.key === k)?.about;
   let patterns = $derived(meta?.catalog.patterns ?? []);
   // The groups (tags shared by two or more patterns), with their members.
@@ -153,10 +161,13 @@
       const w = COLOURWAYS.findIndex((c) => c.key === params.get("way"));
       const lay = pages.findIndex((p) => p.layout === params.get("layout"));
       // A colourway regrows after its pause, on whatever layout is set by then.
-      if (w > 0) useColourway(w);
-      else way = "original";
+      // ?way= names one (the first included); ?way=original the package's
+      // own; without it the panel opens on the first colourway it shows.
+      let chose = false;
+      if (w >= 0) { useColourway(w); chose = true; }
+      else if (params.get("way") === "original") { useColourway(-1); chose = true; }
       if (lay >= 0) layout = lay;
-      if (w <= 0) grow();
+      if (!chose) grow();
     } catch (e) {
       status = `The mixer could not start: ${e.message}`;
     }
