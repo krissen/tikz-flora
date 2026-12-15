@@ -135,11 +135,12 @@ local function rose(x, y, R, ink)
   local ri = (Rr - 2 * r) * 0.62
   local sm = sin(pi / m)
   local rr = ri * sm / (1 + sm)
-  -- The window is a dark disc (the role `dark`, pattern.lua) with the
-  -- paper's light tracery, painted as it is on any backdrop, so its ground
+  -- The window is a dark disc (the role `dark`, pattern.lua) with light
+  -- tracery of its own role (ink.tracery, the paper by default, gold
+  -- under herogilding), painted as it is on any backdrop, so its ground
   -- stays darker than its tracery on a dark page too.
   -- Under the lines finish there is no disc, and the tracery is line work.
-  local light = ink.lines and ink.band or ink.paper or ink.core
+  local light = ink.lines and ink.band or ink.tracery or ink.core
   local dark = ink.dark or ink.band
   local rings = {}
   -- The inner rose.

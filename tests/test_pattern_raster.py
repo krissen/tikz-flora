@@ -190,6 +190,25 @@ for _, hero in ipairs({ 'rosette', 'phyllotaxis', 'rose', 'guilloche', 'turned_c
       'pattern=stars_8_4, colourway=tsuki-mi, hero=' .. hero .. ', herogilding=' .. hg)
   end
 end
+-- The two heroes whose surfaces herogilding must tell apart, on both
+-- backdrops, with the disc and the paper/gold colours as painted.
+for _, hero in ipairs({ 'cosmatesque', 'rose' }) do
+  for _, bd in ipairs({ 'light', 'dark' }) do
+    for _, hg in ipairs({ 'off', 'on' }) do
+      local spec = { width = 360, height = 270, seed = 7, layout = 'left',
+        text = { x0 = 120, y0 = 40, x1 = 330, y1 = 230 } }
+      local line = 'pattern=stars_8_4, colourway=tsuki-mi, hero=' .. hero .. ', herogilding=' .. hg
+        .. (bd == 'dark' and ', backdrop=dark' or '')
+      local pt, sp = render('heroA-' .. hero .. '-' .. bd .. '-' .. hg, spec, line)
+      local h = pt.pattern.hero
+      local painter = Paint.new({ backend = 'pdf', backdrop = Color.backdrop(sp.backdrop) })
+      local paper, gold = painter:ink(Paint.palette.paper), painter:ink(Paint.palette.gold)
+      io.write(string.format('HEROI %s %.2f %.2f %.2f %.4f %.4f %.4f %.4f %.4f %.4f\n',
+        hero .. '-' .. bd .. '-' .. hg, h[1], h[2], h[3],
+        paper[1], paper[2], paper[3], gold[1], gold[2], gold[3]))
+    end
+  end
+end
 print('rendered')
 """
 
@@ -221,11 +240,16 @@ def main():
         out = toolproc.run(['texlua', str(script), str(root / 'page')], check=True, capture_output=True, text=True)
         colours: dict[str, tuple[tuple[float, float, float], tuple[float, float, float], float]] = {}
         joints: dict[str, list[tuple[float, float, float, float]]] = {}
+        hero_info: dict[str, tuple[float, float, float, tuple[float, float, float], tuple[float, float, float]]] = {}
         for line in out.stdout.splitlines():
             parts = line.split()
             if not parts:
                 continue
-            if parts[0] == 'COLOUR':
+            if parts[0] == 'HEROI':
+                hero_info[parts[1]] = (float(parts[2]), float(parts[3]), float(parts[4]),
+                                       tuple(float(v) for v in parts[5:8]),
+                                       tuple(float(v) for v in parts[8:11]))
+            elif parts[0] == 'COLOUR':
                 colours[parts[1]] = (
                     (float(parts[2]), float(parts[3]), float(parts[4])),
                     (float(parts[5]), float(parts[6]), float(parts[7])),
@@ -306,6 +330,39 @@ def main():
             changed = sum(1 for i in range(0, len(po), 3) if max(abs(po[i] - pn[i]), abs(po[i + 1] - pn[i + 1]), abs(po[i + 2] - pn[i + 2])) > 8)
             if changed < 50:
                 failures.append(f'herogilding {hero}: only {changed} pixels changed at 100 dpi')
+
+        # Which surfaces may turn gold (ORDER #13 A), counted in the hero
+        # disc at 100 dpi: the cosmatesque hero's holes are paper and
+        # stay paper (only its gilded lines add gold, ~300 px; gilding
+        # the holes added ~1240 and took ~720 paper px away), while the
+        # rose's tracery strokes turn gold by the thousand (~4150 px).
+        def disc_counts(name):
+            image = raster(root / f'page-heroA-{name}.pdf', 100)
+            cx, cy, r, paper, gold = hero_info[name]
+            scale = 100 / 72.27
+            px, py, rad = round(cx * scale), round((270 - cy) * scale), r * scale
+            goldn = papern = 0
+            for yy in range(max(0, int(py - rad)), min(image.height, int(py + rad) + 1)):
+                for xx in range(max(0, int(px - rad)), min(image.width, int(px + rad) + 1)):
+                    if (xx - px) ** 2 + (yy - py) ** 2 <= rad * rad:
+                        c = pixel(image, xx, yy)
+                        if dist(c, gold) < 0.25:
+                            goldn += 1
+                        if dist(c, paper) < 0.25:
+                            papern += 1
+            return goldn, papern
+
+        for bd in ('light', 'dark'):
+            g_off, p_off = disc_counts(f'cosmatesque-{bd}-off')
+            g_on, p_on = disc_counts(f'cosmatesque-{bd}-on')
+            if g_on - g_off > 600:
+                failures.append(f'herogilding cosmatesque {bd}: gold grew by {g_on - g_off} px in the hero disc (its paper holes gilded; its lines alone add ~300)')
+            if bd == 'light' and p_off - p_on > 150:
+                failures.append(f'herogilding cosmatesque {bd}: paper pixels fell by {p_off - p_on} in the hero disc (its holes stopped being paper)')
+            rg_off, _ = disc_counts(f'rose-{bd}-off')
+            rg_on, _ = disc_counts(f'rose-{bd}-on')
+            if rg_on - rg_off < 2000:
+                failures.append(f'herogilding rose {bd}: gold grew by only {rg_on - rg_off} px in the hero disc (its tracery not gilded)')
     if failures:
         for f in failures:
             print('FAIL:', f, file=sys.stderr)

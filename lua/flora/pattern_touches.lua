@@ -145,10 +145,10 @@ function M.colours(S, base)
   if S.herogilding then
     hero.band, hero.band0 = pal.gold, pal.gold
     hero.line0 = Paint.mix(pal.gold, pal.paper, base.line_mix)
-    -- A hero whose lines are the paper role (rose's tracery on its
-    -- dark ground) gilds by that role instead: cell_inks takes
-    -- base.paper when the hero's colours carry one.
-    hero.paper = pal.gold
+    -- The rose's tracery is its own role (ink.tracery, the paper by
+    -- default): gilding it must not gild the paper itself, which other
+    -- heroes paint their holes with (cosmatesque).
+    hero.tracery = pal.gold
   end
   local g = S.gold
   if not g then return end

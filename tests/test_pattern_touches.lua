@@ -119,6 +119,21 @@ do
   H.check(both:body() ~= gold:body() and both.pattern.touches.places > 0, "herogilding and glint do not combine")
   local none = page("stars_8_4", { herogilding = "on" })
   H.check(warned(none, "herogilding=on: the page has no hero") and none:body() == page("stars_8_4"):body(), "herogilding without a hero is not logged and painted as it is")
+  -- Herogilding gilds by named surfaces: the rose's tracery, by its own
+  -- role, and never the paper the cosmatesque hero's holes are painted
+  -- with (painting those gold filled its centre solid). Light and dark.
+  local Pattern = require("flora.pattern")
+  for _, hero in ipairs({ "rose", "cosmatesque" }) do
+    for _, bd in ipairs({ false, "dark" }) do
+      local sp = { pattern_hero = hero, layout = "right", text = { x0 = 40, y0 = 40, x1 = 200, y1 = 230 },
+        width = 453, height = 256 }
+      if bd then sp.backdrop = bd end
+      local ink = Pattern.cell_inks(page("stars_8_4", { herogilding = "on" }, sp).pattern.hero_inks, 1, true)
+      local label = hero .. " herogilding " .. (bd or "light")
+      H.check(ink.tracery == Paint.palette.gold, label .. ": the tracery role is not gold")
+      H.check(ink.paper == Paint.palette.paper, label .. ": the paper role is not the palette's paper")
+    end
+  end
 end
 
 -- The gold of a gilded cell lies within the outline the field's rule was asked
