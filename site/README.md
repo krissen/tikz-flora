@@ -108,12 +108,15 @@ generator as the package.
 The panel is steered by project (Article, Book, Beamer) and expression
 (Flora, Geometry) above the settings: the project chooses the baked page
 (A4, or 16:9 for Beamer, whose line is for the beamer-floral theme and
-carries its Growth section), the expression chooses the sections, and a
+carries its Growth and stage sections), the expression chooses the sections, and a
 control shows only where the measurement (`src/lib/settings-effect.json`,
-`tools/settings_effect.lua`) says the setting changes the page. Three
-engine keys have no control on purpose: `tune` (free text for the
-package's own tuning), `cache` (a compile's render cache) and `giltdpi`
-(a print resolution) — they are in the line's guide, not the panel.
+`tools/settings_effect.lua`) says the setting changes the page. The
+perimeter band's controls stand with the layout choice, as does the
+stage. Four engine keys have no control on purpose: `tune` (free text for
+the package's own tuning), `cache` (a compile's render cache), `giltdpi`
+(a print resolution) and `header` (the baked page's furniture) — they are
+in the line's guide, not the panel. Remeasure after a settings change
+with `just settings-effect` (see `docs/testing.md`).
 
 LuaLaTeX runs Lua 5.3 and wasmoon runs Lua 5.4. `just test-lua54` checks
 that both paint identical pages.
