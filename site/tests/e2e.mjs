@@ -343,6 +343,8 @@ try {
   await fresh.close();
 
   // An ornament weight reaches the setup line, and the page regrows.
+  // (The section remounts closed on the way back to Flora.)
+  await page.locator("details.ornaments").evaluate((d) => { d.open = true; });
   await page.locator(".controls details.ornaments .row", { hasText: "Crescent moon" }).locator('input[type="range"]').fill("5");
   await grown();
   check(/ornaments=\{[^}]*moon=5/.test(await code()), `the ornament weight is not in the setup line: ${await code()}`);
@@ -562,7 +564,7 @@ try {
         });
         document.querySelectorAll("input, select").forEach((i) => {
           if (!vis(i)) return;
-          const t = i.closest(".row")?.querySelector("span")?.textContent.trim() ?? "";
+          const t = (i.closest(".row")?.querySelector(":scope > span")?.textContent ?? i.closest("label")?.textContent ?? "").trim();
           if (!t || t.includes("_")) out.push(`input without a readable label: "${t}"`);
         });
         document.querySelectorAll(".grouplabel, legend").forEach((el) => {
