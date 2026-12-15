@@ -16,7 +16,7 @@
   };
 
   let meta = $state(null);
-  let pages = $state([]);
+  let allPages = $state([]);
   let layout = $state(0);
   let seed = $state(COLOURWAYS[0].seed);
   let mix = $state({});
@@ -32,6 +32,9 @@
   // What the page is painted over, as \florasetup's backdrop; ?backdrop=dark
   // opens on a dark page.
   let backdrop = $state(query.get("backdrop") === "dark" ? "dark" : "light");
+  // Growth, the beamer-floral theme's animation (not the engine's; its
+  // growth.md). The preview always shows the finished page.
+  let growth = $state({ mode: "off", duration: 8, fps: 20 });
   // The project and the expression: the shape of the panel, not of the page
   // alone. An old link without them is Article, and Geometry when a pattern
   // is named, else Flora.
@@ -93,13 +96,16 @@
   });
   // The pattern's name as a line of the catalog's title, without its description.
   const shortTitle = (p) => p.title.split(", ")[0];
-  let lettered = $derived(pages.length > 0 && TITLE_PAGES.has(pages[layout].layout));
+  // The baked page's project: Article and Book grow on the A4 pages, Beamer
+  // on the 16:9 ones; the manifest marks each page with its project.
+  let pages = $derived(allPages.filter((p) => project === "beamer" ? (p.project ?? "article") === "beamer" : (p.project ?? "article") !== "beamer"));
+  let lettered = $derived(pages.length > 0 && project !== "beamer" && TITLE_PAGES.has(pages[layout].layout));
   // A title page's baked text and layout depend on its lettering's style
   // and arch: one bake of each (just site-bake).
   let variant = $derived(pages.length ? (lettered ? `${pages[layout].page}-${letters.style}-${letters.arch}` : `${pages[layout].page}`) : "");
   let letterInk = $derived(meta?.catalog.letters.inks[letters.ink] ?? "#000");
   let lookLine = $derived(Object.entries(giltlook).map(([k, v]) => `${k}=${v}`).join(", "));
-  let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern, way }, meta) : "");
+  let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern, way, project, expression, growth }, meta) : "");
   let anyRandom = $derived(Object.values(palette).includes("random"));
   // The state shows() reads, and the answer for a key or a group.
   let ctx = $derived({
@@ -117,7 +123,7 @@
     try {
       const [m, man] = await Promise.all([loadMeta(), fetch("/bake/manifest.json").then((r) => r.json())]);
       meta = m;
-      pages = man;
+      allPages = man;
       pattern = patternFromQuery(query, m);
       // ?pattern= stays only when it names a pattern or a listed group.
       if (pattern.name && !patterns.some((p) => p.name === pattern.name) && !patternGroups.some(([t]) => t === pattern.name)) pattern.name = "";
@@ -159,7 +165,7 @@
     status = "Growing…";
     progress = 0;
     try {
-      const job = { spec: await spec(variant), layout: pg.layout, seed, page: pg.page, mix: $state.snapshot(mix), ornaments: $state.snapshot(ornaments), palette: $state.snapshot(palette), spin, px: px(frame.clientWidth), gilt, giltenv, giltlook: lookLine, backdrop, pattern: patternParts(pattern, meta).join(", "), colours: colourParts($state.snapshot(palette), meta).join(", ") };
+      const job = { spec: await spec(variant), layout: pg.layout, seed, page: pg.page, mix: $state.snapshot(mix), ornaments: $state.snapshot(ornaments), palette: $state.snapshot(palette), spin, px: px(frame.clientWidth), gilt, giltenv, giltlook: lookLine, backdrop, pattern: expression === "geometry" ? patternParts(pattern, meta).join(", ") : "", colours: colourParts($state.snapshot(palette), meta).join(", ") };
       const out = await render(job, (f) => { progress = Math.max(progress, f); });
       await show(out, canvas, frame.clientWidth);
       progress = 1;
@@ -174,6 +180,17 @@
   function changed() {
     clearTimeout(timer);
     timer = setTimeout(grow, 500);
+  }
+
+  // The project keeps every setting but the page: the same layout by name
+  // where the new project's pages offer it, else its first page.
+  function setProject(k) {
+    const name = pages[layout]?.layout;
+    project = k;
+    const list = allPages.filter((p) => k === "beamer" ? (p.project ?? "article") === "beamer" : (p.project ?? "article") !== "beamer");
+    const i = list.findIndex((p) => p.layout === name);
+    layout = i >= 0 ? i : 0;
+    changed();
   }
 
   // A colourway's inks and seed on the left-margin page, as baked on the
@@ -228,7 +245,7 @@
   }
 
   async function copy(what) {
-    const text = what === "document" ? documentFor(line, pages[layout].layout, letters, backdrop === "dark" ? meta.catalog.backdrop.dark : undefined) : line;
+    const text = what === "document" ? documentFor(line, pages[layout].layout, letters, backdrop === "dark" ? meta.catalog.backdrop.dark : undefined, project) : line;
     await navigator.clipboard.writeText(text);
     copied = what;
     setTimeout(() => (copied = ""), 1600);
@@ -247,7 +264,7 @@
     {#if meta}
       <fieldset class="choices" role="group" aria-label="Project">
         {#each [["article", "Article"], ["book", "Book"], ["beamer", "Beamer"]] as [k, name]}
-          <button type="button" aria-pressed={project === k} onclick={() => { project = k; changed(); }}>{name}</button>
+          <button type="button" aria-pressed={project === k} onclick={() => setProject(k)}>{name}</button>
         {/each}
       </fieldset>
       <fieldset class="choices" role="group" aria-label="Expression">
@@ -256,7 +273,7 @@
         {/each}
       </fieldset>
       <fieldset class="layouts">
-        <legend class="sc">Layout</legend>
+        <legend class="sc">{expression === "geometry" ? "Placement" : "Layout"}</legend>
         {#each pages as p, i}
           <label class:on={layout === i}>
             <input type="radio" name="layout" value={i} checked={layout === i}
@@ -291,6 +308,7 @@
         </label>
       {/if}
 
+      {#if on("colourway")}
       <h2 class="sc">Colourway</h2>
       <div class="ways" role="group" aria-label="Colourways">
         {#each COLOURWAYS as c, i}
@@ -309,7 +327,9 @@
         <button type="button" onclick={spinRandom} disabled={!anyRandom}>Spin random inks</button>
       </div>
       <p class="hint">The shapes stay put; only the inks change.</p>
+      {/if}
 
+      {#if on("palette")}
       <h2 class="sc">Inks</h2>
       {#each meta.parts as [part]}
         <div class="row">
@@ -317,20 +337,26 @@
           <InkPicker {part} label={PART_LABEL[part] ?? part} {meta} bind:value={palette[part]} onchange={changed} />
         </div>
       {/each}
+      {/if}
 
       {#if expression === "flora"}
       <h2 class="sc">Shapes</h2>
+      {#if on("seed")}
       <label class="row">
         <span>Seed</span>
         <input type="number" min="1" max="99999" bind:value={seed} onchange={changed}>
       </label>
       <p class="spin"><button type="button" onclick={reroll}>New shapes</button></p>
+      {/if}
+      {#if on("density")}
       <label class="row" title={hint("density")}>
         <span>{label("density")}</span>
         <input type="range" min="0.2" max="2" step="0.1" bind:value={mix.density} oninput={changed}>
         <output>{mix.density}</output>
       </label>
+      {/if}
       <p class="hint">Weights: 0 none, 1 the usual amount, 2 about double.</p>
+      {#if on("mix")}
       {#each groups as g}
         <details>
           <summary>{g.title}</summary>
@@ -343,6 +369,8 @@
           {/each}
         </details>
       {/each}
+      {/if}
+      {#if on("ornaments")}
       <details class="ornaments">
         <summary>Ornaments</summary>
         <p class="hint">Each place on the page picks one kind by these weights; 0 never.
@@ -361,6 +389,7 @@
         <p class="hint"><a href="/ornaments/">See every kind on the ornaments page.</a></p>
       </details>
       {/if}
+      {/if}
       {#if expression === "geometry"}
       <details class="pattern" open={!!pattern.name}>
         <summary>Pattern</summary>
@@ -377,6 +406,20 @@
           </select>
         </label>
         <p class="hint">Flora grows the page; a pattern fills it instead. A group picks one of its patterns per page.</p>
+        {#if on("seed")}
+        <label class="row">
+          <span>New pattern</span>
+          <input type="number" min="1" max="99999" bind:value={seed} onchange={changed}>
+        </label>
+        <p class="spin"><button type="button" onclick={reroll}>Reroll pattern</button></p>
+        {/if}
+        {#if on("density")}
+        <label class="row" title={hint("density")}>
+          <span>Distance to text</span>
+          <input type="range" min="0.2" max="2" step="0.1" bind:value={mix.density} oninput={changed}>
+          <output>{mix.density}</output>
+        </label>
+        {/if}
         {#if pattern.name}
           <h4 title="What paints each part of the pattern">Pattern inks</h4>
           {#each meta.catalog.pattern_roles as role}
@@ -407,6 +450,29 @@
         {/each}
       </details>
       {/if}
+      {#if project === "beamer"}
+      <details class="growth">
+        <summary>Growth</summary>
+        <div class="choices" role="group" aria-label="Growth">
+          {#each [["off", "Off"], ["overlays", "Overlays"], ["timed", "Timed"]] as [k, name]}
+            <button type="button" aria-pressed={growth.mode === k} onclick={() => { growth.mode = k; changed(); }}>{name}</button>
+          {/each}
+        </div>
+        {#if growth.mode === "timed"}
+        <label class="row">
+          <span>Duration (s)</span>
+          <input type="number" min="1" max="60" bind:value={growth.duration} onchange={changed}>
+        </label>
+        <label class="row">
+          <span>Frame rate (fps)</span>
+          <input type="number" min="1" max="30" bind:value={growth.fps} onchange={changed}>
+        </label>
+        {/if}
+        <p class="hint">Growth is the beamer-floral theme's reveal across overlays;
+          the preview shows the finished page.</p>
+      </details>
+      {/if}
+      {#if on("backdrop")}
       <details class="backdrop">
         <summary>Backdrop</summary>
         <div class="choices" role="group" aria-label="What the page is painted over">
@@ -416,7 +482,9 @@
         </div>
         <p class="hint">On a dark page every ink is painted light, as if lit, over a transparent ground; gold stays gold.</p>
       </details>
+      {/if}
       {#if expression === "flora"}
+      {#if on("gilt")}
       <details class="gilt">
         <summary>Gilt</summary>
         <div class="choices" role="group" aria-label="How gold is painted">
@@ -426,12 +494,15 @@
         </div>
         <p class="hint">Raster computes the gold per pixel; vector builds it in relief from flat strips.
           The looks below apply to raster gold.</p>
+        {#if on("giltenv")}
         <div class="choices" role="group" aria-label="Gilt look">
           {#each meta.catalog.gilt.looks as lk}
             <button type="button" title={lk.about} aria-pressed={giltenv === lk.name}
               disabled={gilt !== "raster"} onclick={() => setEnv(lk.name)}>{lk.label}</button>
           {/each}
         </div>
+        {/if}
+        {#if on("giltlook")}
         {#each lookKeys as k (k.key)}
           <label class="row" title={k.about}>
             <span>{k.label}</span>
@@ -440,7 +511,9 @@
             <output>{giltlook[k.key] ?? k.defaults[giltenv]}</output>
           </label>
         {/each}
+        {/if}
       </details>
+      {/if}
       {/if}
       <p class="hint"><a href="/guide/#g-reference">Every setting and value</a> is listed in the guide.</p>
     {/if}
@@ -449,7 +522,7 @@
       <pre><code>{line}</code></pre>
       <p class="links">
         <button type="button" onclick={() => copy("line")}>{copied === "line" ? "Copied" : "Copy settings"}</button>
-        <button type="button" onclick={() => copy("document")}>{copied === "document" ? "Copied" : "Copy complete document"}</button>
+        {#if project !== "beamer"}<button type="button" onclick={() => copy("document")}>{copied === "document" ? "Copied" : "Copy complete document"}</button>{/if}
       </p>
       <p class="hint">The document compiles with <code>lualatex</code> beside the unzipped
         <a href="/tikzflora.zip" download>tikzflora.zip</a>. Your own text grows its own shapes.</p>
@@ -458,7 +531,7 @@
 
   <div class="viewer">
     <div class="sheet paper" bind:this={frame} class:busy class:dark={backdrop === "dark"}
-      style={backdrop === "dark" && meta ? `background:${meta.catalog.backdrop.dark}` : undefined}>
+      style={`aspect-ratio:${project === "beamer" ? "16 / 9" : "210 / 297"};${backdrop === "dark" && meta ? `background:${meta.catalog.backdrop.dark}` : ""}`}>
       <canvas bind:this={canvas} aria-label="The page's flora"></canvas>
       <div class="bar" class:on={loading || busy} class:loading role="progressbar" aria-label="Growing the page"
         aria-valuemin="0" aria-valuemax="100" aria-valuenow={loading ? undefined : Math.round(progress * 100)}>
@@ -516,7 +589,7 @@
   pre { white-space: pre-wrap; word-break: break-word; margin: .3rem 0 .6rem; font-size: .7rem; }
   .links { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
   .viewer { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.4rem; min-height: 0; overflow: hidden; }
-  .sheet { position: relative; height: min(100%, calc(100dvh - var(--bar) - 5rem)); aspect-ratio: 210 / 297; max-width: 100%; box-shadow: 0 1px 2px oklch(30% 0.02 70 / .12), 0 14px 36px -20px oklch(30% 0.02 70 / .4); }
+  .sheet { position: relative; height: min(100%, calc(100dvh - var(--bar) - 5rem)); max-width: 100%; box-shadow: 0 1px 2px oklch(30% 0.02 70 / .12), 0 14px 36px -20px oklch(30% 0.02 70 / .4); }
   .sheet canvas, .sheet img { position: absolute; inset: 0; width: 100%; height: 100%; }
   .sheet img { mix-blend-mode: multiply; }
   /* The title lettering: a baked mask filled with its ink. */

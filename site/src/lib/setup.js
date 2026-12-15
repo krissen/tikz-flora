@@ -1,24 +1,37 @@
 // The \florasetup line for a mixer state: only what differs from the
 // defaults, so it reads like something a person would write.
-export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original" }, meta) {
+// `view` is the mixer's project and expression: the expression decides which
+// settings the line carries (Flora's shapes and gilt, or Geometry's pattern;
+// the other expression's settings stay in the panel, unwritten). Growth is
+// the beamer-floral theme's own key (its growth.md), written only for Beamer.
+export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original", project = "article", expression = "flora", growth = null }, meta) {
   const parts = [`layout=${layout}`, `seed=${seed}`];
   const defaults = Object.fromEntries(meta.kinds.map(([k, , , d]) => [k, d]));
   const changed = Object.entries(mix).filter(([k, v]) => k !== "density" && v !== defaults[k]);
   if (mix.density !== undefined && mix.density !== defaults.density) parts.push(`density=${mix.density}`);
-  if (changed.length) parts.push(`mix={${changed.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
+  if (expression !== "geometry" && changed.length) parts.push(`mix={${changed.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
   const ornDefaults = Object.fromEntries((meta.ornaments ?? []).flatMap((s) => s.kinds.map(([k, , d]) => [k, d])));
   const orn = Object.entries(ornaments).filter(([k, v]) => v !== ornDefaults[k]);
-  if (orn.length) parts.push(`ornaments={${orn.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
+  if (expression !== "geometry" && orn.length) parts.push(`ornaments={${orn.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
   parts.push(...colourParts(palette, meta, way, pattern.roles ?? {}));
   if (spin && Object.values(palette).includes("random")) parts.push(`spin=${spin}`);
   const g = meta.catalog?.gilt;
-  if (g && gilt && gilt !== g.default) parts.push(`gilt=${gilt}`);
-  if (g && gilt !== "vector") {
+  if (expression !== "geometry" && g && gilt && gilt !== g.default) parts.push(`gilt=${gilt}`);
+  if (expression !== "geometry" && g && gilt !== "vector") {
     if (giltenv && giltenv !== g.env) parts.push(`giltenv=${giltenv}`);
     const look = Object.entries(giltlook);
     if (look.length) parts.push(`giltlook={${look.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
   }
-  parts.push(...patternParts(pattern, meta));
+  if (expression !== "flora") parts.push(...patternParts(pattern, meta));
+  // Growth (beamer-floral, not the engine): off writes nothing; timed also
+  // carries its duration and frame rate when they are set.
+  if (project === "beamer" && growth && growth.mode && growth.mode !== "off") {
+    parts.push(`growth=${growth.mode}`);
+    if (growth.mode === "timed") {
+      if (growth.duration !== undefined && growth.duration !== "") parts.push(`growth duration=${growth.duration}`);
+      if (growth.fps !== undefined && growth.fps !== "") parts.push(`growth fps=${growth.fps}`);
+    }
+  }
   if (backdrop && backdrop !== "light") parts.push(`backdrop=${backdrop}`);
   return `\\florasetup{${parts.join(", ")}}`;
 }
@@ -137,7 +150,7 @@ export function letterOptions({ style = "engraved", arch = 20, ink = "black" } =
 // layout's title is lettered as `letters` asks.
 // `ground` ("#rrggbb"), for a dark backdrop, is also given the page and
 // its text is set light, so the document compiles as the mixer shows it.
-export function documentFor(line, layout, letters, ground) {
+export function documentFor(line, layout, letters, ground, project = "article") {
   const body = TITLE_PAGES.has(layout)
     ? [
       "\\thispagestyle{empty}",
@@ -159,7 +172,7 @@ export function documentFor(line, layout, letters, ground) {
       : "\\section{A first garden}\n";
   return [
     "% Save as main.tex beside tikzflora.sty and lua/, then run: lualatex main",
-    "\\documentclass[11pt]{article}",
+    project === "book" ? "\\documentclass[11pt,twoside]{book}" : "\\documentclass[11pt]{article}",
     `\\usepackage[${GEOMETRY[layout] ?? GEOMETRY.left}]{geometry}`,
     "\\usepackage{tikzflora}",
     line,
