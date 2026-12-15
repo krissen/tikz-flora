@@ -41,24 +41,41 @@ local EXT = 0.4
 -- contour at a joint (CORE_EXT against EXT): where the two flat ends
 -- meet, the end pixel is half contour, half of what is left, and a
 -- quarter of it stays contour colour unless the core covers the
--- contour's end pixel outright. At a free end (a band ending at a
--- dropped tile, or at a neighbour not yet born while growing) the
--- core ends with the contour, so nothing sticks out past it.
+-- contour's end pixel outright. At a free end the core ends with the
+-- contour, so nothing sticks out past it. Only the cell painted last
+-- at a joint carries the core past it, in the paint loop's order
+-- (the order the cells' paint reaches the page): that cell's core
+-- covers both contour ends at the joint when it paints. In a grow
+-- frame it carries the core past only when the neighbour has painted
+-- by then too (its painted time with the same +0.04 the painting
+-- itself uses), so no core reaches into a neighbour that is not
+-- there yet, whatever the cells' birth times. (A joint within one
+-- cell -- a hairpin meeting its own tile's arc -- is painted at
+-- once, so that cell is its own last.) When the paint order and the
+-- painted times disagree at a joint, the stream-last cell cannot
+-- carry the full reach in a progression part (painted once, scaled
+-- in its window, before its neighbour's part begins): it carries
+-- only enough past its contour's end to cover that end's pixel
+-- (CORE_EXT_LATE), so the finished joint is clean and the most a
+-- growing part can show early is that much of core past the contour
+-- tip, under a pixel at 400 dpi.
 -- `annotate` (called by pattern.lua with the drawing's kept cells,
--- pattern.lua's paint loop) marks which ends continue into a
--- neighbour's band, and paint reads the marks in c.core_ext.
+-- pattern.lua's paint loop) marks which ends carry the core past
+-- their joint, and paint reads the marks in c.core_ext.
 local CORE_EXT = 0.8
+-- The reach past a joint when the paint order and the painted times
+-- disagree there (see above): past the contour's own EXT end by
+-- enough to cover its end pixel outright, no more.
+local CORE_EXT_LATE = 0.5
 local annotate_cache = {}
 local function annotate(c, kept, grow)
   if annotate_cache.kept ~= kept or annotate_cache.grow ~= grow then
     local pts = {}
-    for _, k in ipairs(kept) do
-      if not grow or (k.birth or 0) <= grow then
-        for ai, p in ipairs(k.cell.arcs or {}) do
-          local f, l = p[1], p[#p]
-          pts[#pts + 1] = { { f[2], f[3] }, k.cell, ai, 1 }
-          pts[#pts + 1] = { { l[#l - 1], l[#l] }, k.cell, ai, 2 }
-        end
+    for ki, k in ipairs(kept) do
+      for ai, p in ipairs(k.cell.arcs or {}) do
+        local f, l = p[1], p[#p]
+        pts[#pts + 1] = { { f[2], f[3] }, k.cell, ai, 1, k.painted or k.birth or 0, ki }
+        pts[#pts + 1] = { { l[#l - 1], l[#l] }, k.cell, ai, 2, k.painted or k.birth or 0, ki }
       end
     end
     local parent = {}
@@ -85,16 +102,25 @@ local function annotate(c, kept, grow)
       grid[bk] = grid[bk] or {}
       grid[bk][#grid[bk] + 1] = i
     end
-    local counts, by_cell = {}, {}
+    -- Per joint cluster: how many ends meet there, the last cell in
+    -- the paint loop's order among them, and the latest painted time
+    -- among them (the moment the last of them is painted in a grow
+    -- frame, with the painting's own +0.04).
+    local counts, last, lastpainted, by_cell = {}, {}, {}, {}
     for i, e in ipairs(pts) do
       local r = root(i)
       counts[r] = (counts[r] or 0) + 1
-      e[5] = r
+      e[7] = r
+      if not last[r] or e[6] > last[r] then last[r] = e[6] end
+      if not lastpainted[r] or e[5] > lastpainted[r] then lastpainted[r] = e[5] end
     end
     for _, e in ipairs(pts) do
       local m = by_cell[e[2]]
       if not m then m = {}; by_cell[e[2]] = m end
-      m[e[3] .. ":" .. e[4]] = counts[e[5]]
+      local present = not grow or lastpainted[e[7]] + 0.04 <= grow
+      if counts[e[7]] >= 2 and e[6] == last[e[7]] and present then
+        m[e[3] .. ":" .. e[4]] = e[5] >= lastpainted[e[7]] and CORE_EXT or CORE_EXT_LATE
+      end
     end
     annotate_cache = { kept = kept, grow = grow, by_cell = by_cell }
   end
@@ -103,8 +129,8 @@ local function annotate(c, kept, grow)
     c.core_ext = {}
     for ai = 1, #(c.arcs or {}) do
       c.core_ext[ai] = {
-        (m[ai .. ":1"] or 0) >= 2 and CORE_EXT or EXT,
-        (m[ai .. ":2"] or 0) >= 2 and CORE_EXT or EXT,
+        m[ai .. ":1"] or EXT,
+        m[ai .. ":2"] or EXT,
       }
     end
   end

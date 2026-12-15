@@ -147,6 +147,86 @@ local function joints_of(pt)
   return out
 end
 
+-- Core probes for the growth frames: at each joint between two cells, a
+-- point 0.6 pt past the joint along the earlier-painted cell's band --
+-- past its contour's end (0.4 pt) and inside its core's old reach
+-- (0.8 pt) -- with both cells' painted times. A core-coloured pixel
+-- there while the later cell is not painted yet is core sticking out
+-- past the contour into empty page.
+local function coreprobes(pt)
+  local painted = {}
+  for ci, k in ipairs(pt.pattern.kept) do painted[ci] = k.painted or k.birth or 0 end
+  local ends = {}
+  for ci, k in ipairs(pt.pattern.kept) do
+    for _, p in ipairs(k.cell.arcs or {}) do
+      local f, l = p[1], p[#p]
+      ends[#ends + 1] = { { f[2], f[3] }, ci, p, true }
+      ends[#ends + 1] = { { l[#l - 1], l[#l] }, ci, p, false }
+    end
+  end
+  local parent = {}
+  local function root(i)
+    while parent[i] ~= i do parent[i] = parent[parent[i]]; i = parent[i] end
+    return i
+  end
+  local grid = {}
+  for i, e in ipairs(ends) do
+    parent[i] = i
+    local gx, gy = math.floor(e[1][1]), math.floor(e[1][2])
+    for ix = gx - 1, gx + 1 do
+      for iy = gy - 1, gy + 1 do
+        for _, j in ipairs(grid[ix .. ',' .. iy] or {}) do
+          local o = ends[j][1]
+          if math.abs(o[1] - e[1][1]) < 0.2 and math.abs(o[2] - e[1][2]) < 0.2 then
+            local ri, rj = root(i), root(j)
+            if ri ~= rj then parent[rj] = ri end
+          end
+        end
+      end
+    end
+    grid[gx .. ',' .. gy] = grid[gx .. ',' .. gy] or {}
+    grid[gx .. ',' .. gy][#grid[gx .. ',' .. gy] + 1] = i
+  end
+  local clusters = {}
+  for i, e in ipairs(ends) do
+    local r = root(i)
+    clusters[r] = clusters[r] or {}
+    clusters[r][#clusters[r] + 1] = e
+  end
+  local out = {}
+  for _, cl in pairs(clusters) do
+    local cells, incoming, outgoing = {}, nil, nil
+    for _, e in ipairs(cl) do
+      cells[e[2]] = true
+      if e[4] and not outgoing then outgoing = e end
+      if not e[4] and not incoming then incoming = e end
+    end
+    local n = 0
+    for _ in pairs(cells) do n = n + 1 end
+    if n == 2 and incoming and outgoing and incoming[2] ~= outgoing[2] then
+      local jx, jy = cl[1][1][1], cl[1][1][2]
+      local pin = sample_pts(incoming[3])
+      local pout = sample_pts(outgoing[3])
+      local dinx, diny = pin[#pin][1] - pin[#pin - 1][1], pin[#pin][2] - pin[#pin - 1][2]
+      local doutx, douty = pout[2][1] - pout[1][1], pout[2][2] - pout[1][2]
+      local lin = math.sqrt(dinx * dinx + diny * diny)
+      local lout = math.sqrt(doutx * doutx + douty * douty)
+      if lin > 0 and lout > 0 then
+        local pi, po = painted[incoming[2]], painted[outgoing[2]]
+        local sx, sy
+        if pi <= po then
+          sx, sy = jx + dinx / lin * 0.6, jy + diny / lin * 0.6
+        else
+          sx, sy = jx - doutx / lout * 0.6, jy - douty / lout * 0.6
+        end
+        out[#out + 1] = { jx, jy, sx, sy, math.min(pi, po), math.max(pi, po) }
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2]) end)
+  return out
+end
+
 local truchet = Patterns.by_name.truchet
 -- The light page three times, shifted by fractions of a pixel (at
 -- 400 dpi), so a joint's seam artefact cannot hide behind one
@@ -181,6 +261,61 @@ truchet_page('truchet-light0', 'light', 0, 0)
 truchet_page('truchet-light1', 'light', 0.045, 0.09)
 truchet_page('truchet-light2', 'light', 0.09, 0.045)
 truchet_page('truchet-dark', 'dark', 0, 0)
+
+-- Growth frames of the truchet page and its progression frames, with
+-- the core probes (see coreprobes): the colours as painted on the
+-- finished page, the probes settled by the cells' painted times.
+local function truchet_colours(name, pt, spec)
+  local painter = Paint.new({ backend = 'pdf', backdrop = Color.backdrop(spec.backdrop) })
+  local band = painter:ink(pt.pattern.inks.band)
+  local core = painter:ink(pt.pattern.inks.accent)
+  local ff = Pattern.field_factor(spec, truchet)
+  local w = Pattern.band_ink({}, truchet, spec, ff, ff).width
+  io.write(string.format('COLOUR %s %.4f %.4f %.4f %.4f %.4f %.4f %.3f\n', name,
+    band[1], band[2], band[3], core[1], core[2], core[3], w))
+  for _, q in ipairs(coreprobes(pt)) do
+    io.write(string.format('PROBE %s %.2f %.2f %.2f %.2f %.4f %.4f\n', name, q[1], q[2], q[3], q[4], q[5], q[6]))
+  end
+end
+local function truchet_grow(name, grow)
+  local spec = { width = 640, height = 360, seed = 7, layout = 'surround',
+    text = { x0 = 190, y0 = 110, x1 = 450, y1 = 250 } }
+  Settings.to_spec(Settings.merge(Settings.from_spec(spec),
+    Settings.parse('pattern=truchet, colourway=tsuki-mi, edge=dissolve')), spec)
+  spec.grow = grow
+  Paint.reset_resources()
+  local pt = Paint.new({ backend = 'pdf', backdrop = Color.backdrop(spec.backdrop) })
+  Pattern.paint(spec, pt)
+  Pdf.write(prefix .. '-' .. name .. '.pdf', pt, spec.width, spec.height)
+  truchet_colours(name, pt, spec)
+end
+truchet_grow('truchet-grow03', 0.3)
+truchet_grow('truchet-grow05', 0.5)
+truchet_grow('truchet-grow07', 0.7)
+do
+  local Prog = require('flora.progression')
+  local spec = { width = 640, height = 360, seed = 7, layout = 'surround',
+    text = { x0 = 190, y0 = 110, x1 = 450, y1 = 250 } }
+  Settings.to_spec(Settings.merge(Settings.from_spec(spec),
+    Settings.parse('pattern=truchet, colourway=tsuki-mi, edge=dissolve')), spec)
+  Paint.reset_resources()
+  local plan = Prog.plan(spec)
+  for i, t in ipairs({ 0.3, 0.5, 0.7 }) do
+    Pdf.write(prefix .. '-truchet-prog-' .. i .. '.pdf', Prog.render(plan, t), spec.width, spec.height)
+    -- The frame's timeline position (its area fraction mapped through
+    -- the plan's timeline, as progression.render maps it).
+    local target, timeline = plan.area * t, plan.timeline
+    local lo, hi = 1, #timeline
+    while lo < hi do
+      local mid = (lo + hi + 1) // 2
+      if timeline[mid].area <= target then lo = mid else hi = mid - 1 end
+    end
+    local node = timeline[lo]
+    local u = t == 1 and plan.finish or node.u + (target - node.area) / math.max(node.slope, 1e-12)
+    io.write(string.format('PROBEU truchet-prog-%d %.4f\n', i, u))
+  end
+  truchet_colours('truchet-prog', plan.final, spec)
+end
 
 for _, hero in ipairs({ 'rosette', 'phyllotaxis', 'rose', 'guilloche', 'turned_circles', 'circle_disc', 'cosmatesque' }) do
   for _, hg in ipairs({ 'off', 'on' }) do
@@ -241,6 +376,8 @@ def main():
         colours: dict[str, tuple[tuple[float, float, float], tuple[float, float, float], float]] = {}
         joints: dict[str, list[tuple[float, float, float, float]]] = {}
         hero_info: dict[str, tuple[float, float, float, tuple[float, float, float], tuple[float, float, float]]] = {}
+        probes: dict[str, list[tuple[float, float, float, float, float, float]]] = {}
+        probe_u: dict[str, float] = {}
         for line in out.stdout.splitlines():
             parts = line.split()
             if not parts:
@@ -257,6 +394,10 @@ def main():
                 )
             elif parts[0] == 'CPT':
                 joints.setdefault(parts[1], []).append((float(parts[2]), float(parts[3]), float(parts[4]), float(parts[5])))
+            elif parts[0] == 'PROBE':
+                probes.setdefault(parts[1], []).append(tuple(float(v) for v in parts[2:8]))
+            elif parts[0] == 'PROBEU':
+                probe_u[parts[1]] = float(parts[2])
         # (variant name, page shift in pt): the light page at three
         # subpixel shifts, the dark page unshifted.
         variants = [('light0', 0.0, 0.0), ('light1', 0.045, 0.09), ('light2', 0.09, 0.045), ('dark', 0.0, 0.0)]
@@ -363,6 +504,42 @@ def main():
             rg_on, _ = disc_counts(f'rose-{bd}-on')
             if rg_on - rg_off < 2000:
                 failures.append(f'herogilding rose {bd}: gold grew by only {rg_on - rg_off} px in the hero disc (its tracery not gilded)')
+        # Core past the contour while the neighbour is unpainted
+        # (ORDER #13 C): at 400 dpi, a probe 0.6 pt past a joint along
+        # the earlier cell's band must not be pure core colour (within
+        # 0.06, as the finished page's centreline is; a construction
+        # line along the same centreline is a different colour further
+        # off) in a frame where only the earlier cell has painted
+        # (grow: it paints at painted+0.04; progression: its part runs
+        # painted..+0.08 in timeline time u, the frame's own u printed
+        # by the renderer).
+        def core_bad(name, image, earlier_done, later_pending):
+            _band, core_col, _w = colours[name]
+            scale = 400 / 72.27
+            bad = []
+            tried = 0
+            for (_jx, _jy, sx, sy, earlier, later) in probes.get(name, []):
+                if earlier_done(earlier) and later_pending(later):
+                    tried += 1
+                    px, py = round(sx * scale), round((360 - sy) * scale)
+                    if 0 <= px < image.width and 0 <= py < image.height:
+                        if dist(pixel(image, px, py), core_col) < 0.06:
+                            bad.append((round(sx, 1), round(sy, 1)))
+            return tried, bad
+
+        for name, g in (('truchet-grow03', 0.3), ('truchet-grow05', 0.5), ('truchet-grow07', 0.7)):
+            image = raster(root / f'page-{name}.pdf', 400)
+            tried, bad = core_bad(name, image, lambda e: g >= e + 0.04, lambda l: g < l + 0.04)
+            print(f'core probes {name}: {tried} joints with only the earlier cell painted, {len(bad)} cores past the contour')
+            if bad:
+                failures.append(f'truchet {name}: {len(bad)} cores past the contour at grow {g} (first {bad[:4]})')
+        for i in (1, 2, 3):
+            u = probe_u[f'truchet-prog-{i}']
+            image = raster(root / f'page-truchet-prog-{i}.pdf', 400)
+            tried, bad = core_bad('truchet-prog', image, lambda e: u >= e + 0.08, lambda l: u < l)
+            print(f'core probes truchet-prog-{i} (u={u:.3f}): {tried} joints with only the earlier cell painted, {len(bad)} cores past the contour')
+            if bad:
+                failures.append(f'truchet progression frame {i} (u={u:.3f}): {len(bad)} cores past the contour (first {bad[:4]})')
     if failures:
         for f in failures:
             print('FAIL:', f, file=sys.stderr)
