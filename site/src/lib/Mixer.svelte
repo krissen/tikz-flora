@@ -53,6 +53,10 @@
   // The perimeter band's keys (layout=perimeter): width in both
   // expressions, flora form and density in Flora (measured there only).
   let band = $state({ width: 12, flora: "vine", density: "dense" });
+  // The beamer-floral theme's stage (not the engine's): the decorated
+  // side's margin and the text margin, at their standard measures unless
+  // changed. The preview bakes those standard measures (specs 23/24).
+  let stage = $state({ mode: "off", width: 62.4, margin: 12 });
   // The title lettering of the four title-page layouts (\floraletters).
   let letters = $state({ style: "engraved", arch: 20, ink: "black" });
   let status = $state("Loading the generator…");
@@ -115,11 +119,15 @@
   let lettered = $derived(pages.length > 0 && project !== "beamer" && TITLE_PAGES.has(pages[layout].layout));
   // A title page's baked text and layout depend on its lettering's style
   // and arch: one bake of each (just site-bake).
-  let variant = $derived(pages.length ? (lettered ? `${pages[layout].page}-${letters.style}-${letters.arch}` : `${pages[layout].page}`) : "");
+  // The stage applies to content layouts (the theme stages no title
+  // page): their preview is the staged bake (23 right, 24 left) grown as
+  // the side layout the stage sets.
+  let staged = $derived(project === "beamer" && stage.mode !== "off" && !TITLE_PAGES.has(curLayout) && curLayout !== "title");
+  let variant = $derived(pages.length ? (lettered ? `${pages[layout].page}-${letters.style}-${letters.arch}` : staged ? (stage.mode === "right" ? 23 : 24) : `${pages[layout].page}`) : "");
   let letterInk = $derived(meta?.catalog.letters.inks[letters.ink] ?? "#000");
   let lookLine = $derived(Object.entries(giltlook).map(([k, v]) => `${k}=${v}`).join(", "));
   let curLayout = $derived(pages.length ? pages[layout].layout : "left");
-  let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern, way, project, expression, growth, band }, meta) : "");
+  let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern, way, project, expression, growth, band, stage }, meta) : "");
   let anyRandom = $derived(Object.values(palette).includes("random"));
   // The state shows() reads, and the answer for a key or a group.
   let ctx = $derived({
@@ -197,7 +205,7 @@
     status = "Growing…";
     progress = 0;
     try {
-      const job = { spec: await spec(variant), layout: pg.layout, seed, page: pg.page, mix: $state.snapshot(mix), ornaments: $state.snapshot(ornaments), palette: $state.snapshot(palette), spin, px: px(frame.clientWidth), gilt, giltenv, giltlook: lookLine, backdrop, band: $state.snapshot(band), pattern: expression === "geometry" ? patternParts(pattern, meta).join(", ") : "", colours: colourParts($state.snapshot(palette), meta, way, $state.snapshot(pattern.roles)).join(", ") };
+      const job = { spec: await spec(variant), layout: staged ? stage.mode : pg.layout, seed, page: pg.page, mix: $state.snapshot(mix), ornaments: $state.snapshot(ornaments), palette: $state.snapshot(palette), spin, px: px(frame.clientWidth), gilt, giltenv, giltlook: lookLine, backdrop, band: $state.snapshot(band), pattern: expression === "geometry" ? patternParts(pattern, meta).join(", ") : "", colours: colourParts($state.snapshot(palette), meta, way, $state.snapshot(pattern.roles)).join(", ") };
       const out = await render(job, (f) => { progress = Math.max(progress, f); });
       await show(out, canvas, frame.clientWidth);
       progress = 1;
@@ -316,6 +324,26 @@
           </label>
         {/each}
       </fieldset>
+
+      {#if project === "beamer"}
+      <fieldset class="choices">
+        <legend class="sc">Stage</legend>
+        {#each [["off", "Off"], ["right", "Right"], ["left", "Left"]] as [k, name]}
+          <button type="button" aria-pressed={stage.mode === k} onclick={() => { stage.mode = k; changed(); }}>{name}</button>
+        {/each}
+      </fieldset>
+      {#if stage.mode !== "off"}
+      <label class="row" title="stage width — The margin on the decorated side (0.39\paperwidth by default)">
+        <span>Stage width (mm)</span>
+        <input type="number" min="20" max="100" step="0.5" bind:value={stage.width} onchange={changed}>
+      </label>
+      <label class="row" title="stage margin — The text margin on the other side (12mm by default)">
+        <span>Stage margin (mm)</span>
+        <input type="number" min="0" max="40" step="1" bind:value={stage.margin} onchange={changed}>
+      </label>
+      <p class="hint">The preview shows the stage at its standard measures (62.4 mm decorated side, 12 mm text margin); other measures apply in your document.</p>
+      {/if}
+      {/if}
 
       {#if curLayout === "perimeter"}
         {#if on("perimeterwidth")}

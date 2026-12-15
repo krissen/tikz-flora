@@ -210,6 +210,19 @@ site-bake seed="3" CW="site/src/lib/colourways.json":
     cp build/site-bake/slide/spec-2.lua site/public/bake/spec-21.lua
     pdftocairo -png -singlefile -r 110 -f 1 -l 1 build/site-bake/slide.pdf site/public/bake/text-22
     pdftocairo -png -singlefile -r 110 -f 2 -l 2 build/site-bake/slide.pdf site/public/bake/text-21
+    # The stage variants (23 right, 24 left): the content slide with its text
+    # in a narrow column (12mm text margin, 62.4mm decorated side), for every
+    # content layout; the theme's standard stage measures.
+    for v in right left; do \
+        d=build/site-bake/slide-stage-$v; mkdir -p $d; \
+        if [ $v = right ]; then m="left=12mm,right=62.4mm,top=15mm,bottom=15mm"; else m="left=62.4mm,right=12mm,top=15mm,bottom=15mm"; fi; \
+        sed "s/margin=15mm,bottom=15mm/$m/" tex/slide.tex > $d/slide.tex; \
+        for _ in 1 2; do FLORA_SPEC_DIR=$d lualatex -interaction=nonstopmode -halt-on-error -output-directory=$d -jobname=slide "\def\florseed{ {{seed}} }\def\florapages{0}\input{$d/slide.tex}" > $d/out.log || (tail -20 $d/slide.log; exit 1); done; \
+    done
+    cp build/site-bake/slide-stage-right/spec-2.lua site/public/bake/spec-23.lua
+    cp build/site-bake/slide-stage-left/spec-2.lua site/public/bake/spec-24.lua
+    pdftocairo -png -singlefile -r 110 -f 2 -l 2 build/site-bake/slide-stage-right/slide.pdf site/public/bake/text-23
+    pdftocairo -png -singlefile -r 110 -f 2 -l 2 build/site-bake/slide-stage-left/slide.pdf site/public/bake/text-24
     printf '%s\n' '[{"layout":"left","page":4,"label":"Left","project":"article"},{"layout":"right","page":3,"label":"Right","project":"article"},{"layout":"centered","page":6,"label":"Centred","project":"article"},{"layout":"split","page":4,"label":"Split","project":"article"},{"layout":"title","page":1,"label":"Title","project":"article"},{"layout":"surround","page":2,"label":"Surround","project":"article"},{"layout":"perimeter","page":2,"label":"Perimeter","project":"article"},{"layout":"flank","page":11,"label":"Flank","project":"article"},{"layout":"wreath","page":12,"label":"Wreath","project":"article"},{"layout":"bouquet","page":13,"label":"Bouquet","project":"article"},{"layout":"scrollwork","page":14,"label":"Scrollwork","project":"article"},{"layout":"left","page":21,"label":"Left","project":"beamer"},{"layout":"right","page":21,"label":"Right","project":"beamer"},{"layout":"centered","page":21,"label":"Centred","project":"beamer"},{"layout":"split","page":21,"label":"Split","project":"beamer"},{"layout":"surround","page":21,"label":"Surround","project":"beamer"},{"layout":"perimeter","page":21,"label":"Perimeter","project":"beamer"},{"layout":"title","page":22,"label":"Title","project":"beamer"},{"layout":"flank","page":22,"label":"Flank","project":"beamer"},{"layout":"wreath","page":22,"label":"Wreath","project":"beamer"},{"layout":"bouquet","page":22,"label":"Bouquet","project":"beamer"},{"layout":"scrollwork","page":22,"label":"Scrollwork","project":"beamer"}]' > site/public/bake/manifest.json
     texlua tools/catalog.lua > site/public/bake/catalog.json
     just build lorem {{seed}} >/dev/null; just build lorem {{seed}} 110 >/dev/null

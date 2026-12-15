@@ -4,7 +4,7 @@
 // settings the line carries (Flora's shapes and gilt, or Geometry's pattern;
 // the other expression's settings stay in the panel, unwritten). Growth is
 // the beamer-floral theme's own key (its growth.md), written only for Beamer.
-export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original", project = "article", expression = "flora", growth = null, band = {} }, meta) {
+export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original", project = "article", expression = "flora", growth = null, band = {}, stage = null }, meta) {
   const parts = [`layout=${layout}`, `seed=${seed}`];
   const defaults = Object.fromEntries(meta.kinds.map(([k, , , d]) => [k, d]));
   const changed = Object.entries(mix).filter(([k, v]) => k !== "density" && v !== defaults[k]);
@@ -31,6 +31,13 @@ export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gi
       if (growth.duration !== undefined && growth.duration !== "") parts.push(`growth duration=${growth.duration}`);
       if (growth.fps !== undefined && growth.fps !== "") parts.push(`growth fps=${growth.fps}`);
     }
+  }
+  // The theme's stage (beamer-floral, like growth): Beamer only, and only
+  // what differs from its defaults (0.39 paperwidth = 62.4mm on 16:9, 12mm).
+  if (project === "beamer" && stage && stage.mode && stage.mode !== "off") {
+    parts.push(`stage=${stage.mode}`);
+    if (stage.width !== undefined && stage.width !== "" && Number(stage.width) !== 62.4) parts.push(`stage width=${stage.width}mm`);
+    if (stage.margin !== undefined && stage.margin !== "" && Number(stage.margin) !== 12) parts.push(`stage margin=${stage.margin}mm`);
   }
   // The perimeter band's keys, on a perimeter layout only: the width in
   // both expressions, the flora form and its density in Flora's.

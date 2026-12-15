@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { patternDefaults, patternParts, patternFromQuery, colourParts, documentFor, finishesFor } from "../src/lib/setup.js";
+import { patternDefaults, patternParts, patternFromQuery, colourParts, documentFor, finishesFor, setupLine } from "../src/lib/setup.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const catalog = JSON.parse(readFileSync(process.argv[2] ?? join(SITE, "public/bake/catalog.json"), "utf8"));
@@ -119,6 +119,54 @@ for (const [name, k, v] of [["celtic_knot", "ends", "bleed"], ["asanoha", "finis
     check(r.status === 0, `the ${project} document does not compile: ${(r.stdout ?? "").slice(-600)}${(r.stderr ?? "").slice(-300)}`);
   }
   console.log("documents: article and book compile");
+}
+
+// The theme's stage, over project x stage x measures: written only for
+// Beamer, only off-standard measures, and readable by the theme's own key
+// definitions (beamer-floral.lua, read-only).
+{
+  const dir = join(SITE, "../build/site-docs-check");
+  mkdirSync(dir, { recursive: true });
+  const smeta = {
+    kinds: [["density", "", "", 1]], ornaments: [], parts: [["hero", "gold"]], colourways: { original: {} },
+    catalog: { gilt: { default: "raster", env: "studio" }, colourways: [] },
+  };
+  const base = { layout: "left", seed: 3, mix: { density: 1 }, palette: { hero: "gold" }, spin: 0, gilt: "raster", giltenv: "studio", giltlook: {}, backdrop: "light", pattern: {}, way: "original" };
+  const cases = [
+    ["article", "right", 80, 20, ""],
+    ["beamer", "off", 80, 20, ""],
+    ["beamer", "right", 62.4, 12, "stage=right"],
+    ["beamer", "left", 80, 10, "stage=left, stage width=80mm, stage margin=10mm"],
+  ];
+  const lines = [];
+  for (const [project, mode, width, margin, want] of cases) {
+    const line = setupLine({ ...base, project, expression: "flora", stage: { mode, width, margin } }, smeta);
+    check(want ? line.includes(want) : !line.includes("stage"), `${project}/${mode}/${width}/${margin} gives "${line}", want ${want || "no stage"}`);
+    lines.push(line);
+  }
+  // The theme's own parser takes the stage lines (its definitions loaded
+  // over this repo's engine settings, as the theme loads them).
+  const homedir = process.env.HOME ?? "";
+  const themeDir = process.env.BEAMER_FLORAL_DIR ?? join(homedir, "dev/beamer-floral");
+  const themeFile = join(themeDir, "beamer-floral.lua");
+  check(existsSync(themeFile), `the beamer-floral theme is not at ${themeFile} (BEAMER_FLORAL_DIR)`);
+  if (existsSync(themeFile)) {
+    const script = join(dir, "stage_parse.lua");
+    writeFileSync(script, `
+package.path = ${JSON.stringify(themeDir + "/?.lua;")} .. "./lua/?.lua;" .. package.path
+dofile(${JSON.stringify(themeFile)})
+local Settings = require("flora.settings")
+for _, inner in ipairs(arg) do
+  local ok, st = pcall(Settings.parse, inner)
+  if not ok then io.stderr:write("parse failed: " .. tostring(st) .. "\\n"); os.exit(1) end
+end
+print("stage lines parse in the theme")
+`);
+    const inners = lines.map((l) => l.replace(/^\\florasetup\{/, "").replace(/\}$/, ""));
+    const r = spawnSync("texlua", [script, ...inners], { cwd: join(SITE, ".."), encoding: "utf8", timeout: 120000 });
+    check(r.status === 0, `the theme's parser refuses a stage line: ${(r.stdout ?? "").slice(-300)}${(r.stderr ?? "").slice(-300)}`);
+  }
+  console.log("stage: project x stage x measures, theme parses the lines");
 }
 
 // The built mixer: every catalog key has a control; a non-default value
