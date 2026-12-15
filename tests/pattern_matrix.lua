@@ -1044,8 +1044,11 @@ function M.reweave(filter)
     spec.pattern_opts = opts
     -- Kept cells by place, matched by nearness (K.nearset) between the
     -- two drawings: the woven cell stands where the first cell stood.
+    -- put, not add: at a place two cells share (a kolam dot and the loop
+    -- round it) the later cell is the match, as the engine's first
+    -- shares are put too.
     local by = K.nearset(1e-4)
-    for _, k in ipairs(paint(spec).pt.pattern.kept) do by:add(k.cell.x, k.cell.y, k) end
+    for _, k in ipairs(paint(spec).pt.pattern.kept) do by:put(k.cell.x, k.cell.y, k) end
     return by
   end
   for _, p in ipairs(Patterns.list) do
