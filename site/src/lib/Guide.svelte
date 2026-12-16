@@ -136,10 +136,10 @@ Some text.
     <code>stage margin</code>) stands there too; the line writes it only for Beamer and
     only where it differs from the defaults, and the preview bakes the standard measures
     (62.4&nbsp;mm decorated side, 12&nbsp;mm text margin), so other measures apply in your
-    document. Visibility is measured, not guessed: <code>src/lib/visibility.js</code> reads
-    <code>src/lib/settings-effect.json</code>, written by <code>tools/settings_effect.lua</code>,
-    which paints each page with and without every setting (a zero needs every value and
-    three seeds); remeasure with <code>just settings-effect</code> after a settings change.
+    document. Visibility is read from the engine, not fitted: <code>src/lib/visibility.js</code>
+    states each condition with its reason in the code, and the withheld proof
+    (<code>just proof</code>, <code>tools/settings_effect.lua</code>) paints the hidden keys at
+    the pages' real sizes to check that none of them has an effect.
   </p>
 
   <h3 id="g-layouts">5. Layouts</h3>

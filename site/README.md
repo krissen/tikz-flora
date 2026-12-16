@@ -109,14 +109,16 @@ The panel is steered by project (Article, Book, Beamer) and expression
 (Flora, Geometry) above the settings: the project chooses the baked page
 (A4, or 16:9 for Beamer, whose line is for the beamer-floral theme and
 carries its Growth and stage sections), the expression chooses the sections, and a
-control shows only where the measurement (`src/lib/settings-effect.json`,
-`tools/settings_effect.lua`) says the setting changes the page. The
+control shows only where the engine can use it in that state, by the
+conditions in `src/lib/visibility.js` (each with its reason in the code;
+the catalog's per-pattern reads are the engine's own tables). A withheld
+proof at the pages' real sizes (`just proof`, see `docs/testing.md`)
+paints the hidden keys and fails if any of them changes the page. The
 perimeter band's controls stand with the layout choice, as does the
 stage. Four engine keys have no control on purpose: `tune` (free text for
 the package's own tuning), `cache` (a compile's render cache), `giltdpi`
 (a print resolution) and `header` (the baked page's furniture) — they are
-in the line's guide, not the panel. Remeasure after a settings change
-with `just settings-effect` (see `docs/testing.md`).
+in the line's guide, not the panel.
 
 LuaLaTeX runs Lua 5.3 and wasmoon runs Lua 5.4. `just test-lua54` checks
 that both paint identical pages.

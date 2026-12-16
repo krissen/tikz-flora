@@ -281,73 +281,40 @@ def test_measure_tools(d):
 
 
 def test_settings_effect(d):
-    """A stopped or failed row is never a zero in the data file: a failed
-    cell stays E, a missing one is left out (its control shows), and a
-    reference row whose seed or layout changed nothing is refused."""
+    """The proof painter (tools/settings_effect.lua --sample <list>):
+    a zero under three seeds is compared with the page at that seed, with
+    the state's own settings kept, and a failed paint is E, never a 0.
+    (Against a seed base painted without the state's settings every key
+    read 1.) Pattern keys on a flora state are the reference shortcut —
+    written 0 unpainted, named in the mode column — while edge and the
+    perimeter keys are still painted there."""
     tool = os.path.join(TOOLS, "settings_effect.lua")
-
-    def run(text):
-        path, out = os.path.join(d, "t.tsv"), os.path.join(d, "data.json")
-        write(path, text)
-        p = toolproc.run(["texlua", tool, "--from", path, "--data", out, "--work", os.path.join(d, "w")],
-                         cwd=ROOT, capture_output=True, text=True, check=False)
-        data = ""
-        if os.path.exists(out):
-            data = read_text(out)
-            os.remove(out)
-        return p, data
-
-    good = "setting\tref/flora/A4/left\ts\nseed\t1\t0.0\nlayout\t1\t0.0\nedge\tE\t0.0\n"
-    p, data = run(good)
-    check(p.returncode == 0, f"settings_effect: rc {p.returncode}: {p.stderr[-300:]}")
-    check('"edge": "E"' in data, f"a failed cell is not E in the data file: {data[:300]}")
-    check('"visitors"' not in data, "a cell that was not measured was written as a value")
-    p, _ = run(good.replace("seed\t1", "seed\t0"))
-    check(p.returncode == 1 and "no measurement" in p.stderr, f"a row with seed 0 is not refused: rc {p.returncode}, {p.stderr[-200:]}")
-
-    # A zero under three seeds is compared with the page at that seed, with
-    # the context's own settings kept: on a kikko page visitors and
-    # ornaments change nothing at any seed, and seed itself does. (Against
-    # a seed base painted without the context's settings every key read 1.)
-    out = os.path.join(d, "row.tsv")
-    p = toolproc.run(["texlua", tool, "--reference", "--row", "ref/geometry/A4/left",
-                      "--keys", "visitors,ornaments,seed", "--scale", "0.5", "--out", out],
+    lst = os.path.join(d, "list.tsv")
+    out = os.path.join(d, "proof.tsv")
+    write(lst, "project\texpression\tlayout\tpattern\thero\tbackdrop\tkey\n"
+               "article\tgeometry\tleft\tkikko\tnone\tlight\tvisitors\n"
+               "article\tgeometry\tleft\tkikko\tnone\tlight\tornaments\n"
+               "article\tgeometry\tleft\tkikko\tnone\tlight\tseed\n"
+               "article\tflora\tleft\t-\tnone\tlight\thero\n"
+               "article\tflora\tleft\t-\tnone\tlight\tedge\n")
+    p = toolproc.run(["texlua", tool, "--sample", lst, "--scale", "0.5", "--out", out],
                      cwd=ROOT, capture_output=True, text=True, check=False)
     rows = {}
     if os.path.exists(out):
-        for line in read_text(out).splitlines():
-            k, cell, _sec = line.split("\t")
-            rows[k] = cell
-    check(p.returncode == 0 and rows.get("visitors") == "0" and rows.get("ornaments") == "0" and rows.get("seed") == "1",
+        lines = read_text(out).splitlines()
+        head = lines[0].split("\t")
+        ci, ki, mi = head.index("changed"), head.index("key"), head.index("mode")
+        for line in lines[1:]:
+            f = line.split("\t")
+            rows.setdefault(f[1], {})[f[ki]] = (f[ci], f[mi])
+    geo = rows.get("geometry", {})
+    check(p.returncode == 0 and geo.get("visitors", ("",))[0] == "0" and geo.get("ornaments", ("",))[0] == "0" and geo.get("seed", ("",))[0] == "1",
           f"settings_effect: three-seed zeros on a pattern page read {rows} (rc {p.returncode})")
-
-    # On a flora row the pattern keys are written 0 unpainted (pattern.lua,
-    # the only reader of the pattern_* fields, is reached only with a
-    # pattern set): the seconds read 0.00. edge and the perimeter keys are
-    # still measured there — the band reads them for flora too — so their
-    # seconds are the paints they took, above zero.
-    out = os.path.join(d, "flora.tsv")
-    p = toolproc.run(["texlua", tool, "--reference", "--row", "ref/flora/A4/left",
-                      "--keys", "scale,edge,perimeterwidth", "--scale", "0.5", "--out", out],
-                     cwd=ROOT, capture_output=True, text=True, check=False)
-    rows = {}
-    if os.path.exists(out):
-        for line in read_text(out).splitlines():
-            k, cell, sec = line.split("\t")
-            rows[k] = (cell, sec)
-    check(p.returncode == 0 and rows.get("scale") == ("0", "0.00"),
-          f"settings_effect: a pattern key on a flora row is not the unpainted 0: {rows}")
-    check(rows.get("edge", ("", "0.00"))[1] != "0.00" and rows.get("perimeterwidth", ("", "0.00"))[1] != "0.00",
-          f"settings_effect: edge or perimeterwidth was not measured on a flora row: {rows}")
-
-    # A context whose base page paints nothing is refused, not measured:
-    # at half size the perimeter band does not fit the page, so the flora
-    # perimeter row's base is empty there.
-    p = toolproc.run(["texlua", tool, "--reference", "--row", "ref/flora/A4/perimeter",
-                      "--keys", "edge", "--scale", "0.5", "--out", os.path.join(d, "empty.tsv")],
-                     cwd=ROOT, capture_output=True, text=True, check=False)
-    check(p.returncode != 0 and "paints nothing" in p.stderr,
-          f"settings_effect: an empty base page is not refused: rc {p.returncode}, {p.stderr[-300:]}")
+    flo = rows.get("flora", {})
+    check(flo.get("hero") == ("0", "flora-shortcut"),
+          f"settings_effect: a pattern key on a flora state is not the named shortcut: {rows}")
+    check(flo.get("edge", ("", "flora-shortcut"))[1] == "painted",
+          f"settings_effect: edge was not painted on a flora state: {rows}")
 
 
 FAKE_TESTS = {

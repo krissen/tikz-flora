@@ -30,7 +30,7 @@ const count = Number(opt("count", "96"));
 const out = opt("out", ".grunt-tmp/states.tsv");
 
 const catalog = JSON.parse(readFileSync(join(SITE, "public/bake/catalog.json"), "utf8"));
-const data = JSON.parse(readFileSync(join(SITE, "src/lib/settings-effect.json"), "utf8"));
+const data = { patterns: catalog.patterns };
 const keys = catalog.settings.map((s) => s.key).filter((k) => !LEFT_OUT.has(k) && k !== "herogilding" && k !== "growth");
 const layouts = catalog.layouts.map((l) => l.name);
 const patterns = catalog.patterns.map((p) => p.name);

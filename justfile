@@ -71,12 +71,13 @@ profile *args:
 touches-measure *args:
     texlua tools/touches_measure.lua "$@"
 
-# E.g. `just settings-effect --keys ground,panels`, or with no options the
-# whole sweep (tools/settings_effect.lua, docs/testing.md): for every setting
-# of the catalog, which contexts (patterns, layouts, hero, dark page, flora)
-# its values change at all.
-settings-effect *args:
-    texlua tools/settings_effect.lua "$@"
+# The withheld proof (docs/testing.md): draw states and the keys the rule
+# hides in them, paint those keys at the pages' real sizes, and check
+# that no hidden control has an effect. E.g. `just proof 31 96`.
+proof seed="31" count="96":
+    node site/tests/sample-states.mjs --seed {{seed}} --count {{count}} --out .grunt-tmp/states{{seed}}.tsv
+    texlua tools/settings_effect.lua --sample .grunt-tmp/states{{seed}}.tsv --realsize --out .grunt-tmp/proof{{seed}}.tsv
+    node site/tests/withheld.mjs .grunt-tmp/proof{{seed}}.tsv
 
 # Lint the Lua (lua-language-server, .luarc.json), the Python (ruff and
 # pyright) and tools/*.sh (shellcheck). .lint-exempt lists the files not yet
