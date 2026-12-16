@@ -743,24 +743,19 @@ end
 -- The grounded cells' neighbours: for each cell (by its record), the share
 -- of its neighbours on the page that are grounded too (1 inside the field,
 -- less at its edge) and its depth, how many steps it lies from the edge
--- (0 at the edge). The rule, for every kind and for field and band alike:
--- a cell's neighbours are the cells of its own ring in the whole laid
--- pattern -- within 1.6 times its nearest neighbour's distance there,
--- that distance taken as the pattern's usual (median) nearest distance
--- when its own is smaller, and capped at 1.6 times the usual radius, so
--- a sparser kind (stars_4_6_12's dodecagons: nearest 1.73 times the
--- median) keeps its ring while a fragment in a clearing, whose nearest
--- stands past the cap, finds nothing in its ring. A cell is alone when
--- no grounded cell stands in its ring: the same predicate counts it
--- isolated here and prunes it in the field (share 0 whenever the ring
--- holds laid cells; a ring empty in the laid list keeps share 1 by
--- convention, so a cell whose neighbours were taken out of the list
--- itself counts alone but is not pruned -- laid patterns always lay
--- the ring's cells, so that case is a test's surgery, not a page's).
--- One further stated exception: in a perimeter band narrower than two
--- cells, an alone cell of the sparser ring is not pruned, because the
--- band fits only that kind across and its row is the band, not loose
--- tiles.
+-- (0 at the edge). A cell's ring is its own: the laid cells within 1.6
+-- times its nearest laid neighbour's distance, clamped between the
+-- median nearest distance and 1.6 times it -- so a sparser kind
+-- (stars_4_6_12's dodecagons, nearest 1.73 times the median) keeps its
+-- ring, the ring need not be mutual (a dodecagon counts a hexagon the
+-- hexagon does not return), and a fragment in a clearing, whose nearest
+-- stands past the clamp, finds nothing in its ring. Share is the
+-- grounded fraction of the ring's cells on the page, 1 when none is on
+-- the page (a kolam cell at the paper's edge, its ring laid but off
+-- the page, keeps share 1). Isolated counts the cells with no grounded
+-- cell in their ring on the page. Pruning in M.paint removes share-0
+-- cells, with the band exception stated there; an empty ring on the
+-- page is therefore counted isolated but not pruned.
 function M.field_edges(cells, grounded, onpage)
   local set = {}
   for _, k in ipairs(grounded) do set[k.cell] = k end

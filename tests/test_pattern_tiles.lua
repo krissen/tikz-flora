@@ -129,10 +129,12 @@ end
 -- edge; a one-kind band), with the expected alone (isolated count)
 -- and pruned (share 0) in each box, measured directly on
 -- Pattern.field_edges -- and, for the band, on the painted page.
--- Alone and pruned coincide in a field whose laid list holds the
--- ring's cells; the clearing box (neighbours taken out of the list
--- itself, which no laid pattern does) keeps share's empty-ring
--- convention, and the band box keeps its stated exception.
+-- Alone (isolated count) and pruned (share 0) coincide while the ring
+-- holds cells on the page; the clearing box, whose ring is empty in
+-- the laid list itself, keeps share's convention of 1 there, and the
+-- band box keeps its stated exception. The ring is per-cell, so a
+-- dodecagon counts hexagon neighbours its hexagon target does not
+-- return -- the boxes are kinds, not a symmetric relation.
 do
   local function own_nearest(list, c)
     local best = math.huge
