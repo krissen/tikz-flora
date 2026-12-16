@@ -11,7 +11,7 @@ export { patternDefaults, finishesFor, glintFor };
 // is the beamer-floral theme's own key (its growth.md), written only
 // for Beamer.
 export function setupLine(state, meta) {
-  const { layout, paintedLayout = layout, seed, mix = {}, ornaments = {}, palette = {}, spin = 0, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original", project = "article", pageFlora = true, isPattern = false, growth = null, band = {}, stage = null } = state ?? {};
+  const { layout, paintedLayout = layout, seed, mix = {}, ornaments = {}, palette = {}, spin = 0, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original", project = "article", pageFlora = true, isPattern = false, growth = null, band = {}, stage = null, titleLayout = TITLE_PAGE_LAYOUTS.has(layout) || layout === "title" } = state ?? {};
   const parts = [`layout=${layout}`, `seed=${seed}`];
   const defaults = Object.fromEntries(meta.kinds.map(([k, , , d]) => [k, d]));
   const changed = Object.entries(mix).filter(([k, v]) => k !== "density" && v !== defaults[k]);
@@ -44,7 +44,10 @@ export function setupLine(state, meta) {
   }
   // The theme's stage (beamer-floral, like growth): Beamer only, and only
   // what differs from its defaults (0.39 paperwidth = 62.4mm on 16:9, 12mm).
-  if (project === "beamer" && stage && stage.mode && stage.mode !== "off") {
+  // A title layout stages nothing (the theme stages no title page) and
+  // its stage controls are hidden, so the line writes no stage there:
+  // the line describes the page shown.
+  if (project === "beamer" && !titleLayout && stage && stage.mode && stage.mode !== "off") {
     parts.push(`stage=${stage.mode}`);
     if (positive(stage.width) && Number(stage.width) !== 62.4) parts.push(`stage width=${stage.width}mm`);
     if (positive(stage.margin) && Number(stage.margin) !== 12) parts.push(`stage margin=${stage.margin}mm`);

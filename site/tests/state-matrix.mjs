@@ -151,8 +151,8 @@ function assertState(raw, label) {
   // The line keeps the theme's layout and stage where the job paints the side.
   check(ls.layout === raw.layout, `${where}: line layout ${ls.layout}, theme layout ${raw.layout}`);
   const lineMap = parseParts(line.replace(/^\\florasetup\{/, "").replace(/\}$/, ""));
-  check(("stage" in lineMap) === (raw.project === "beamer" && raw.stage.mode !== "off"),
-    `${where}: stage on the line is ${lineMap.stage}, stage choice ${raw.stage.mode} on ${raw.project}`);
+  check(("stage" in lineMap) === (raw.project === "beamer" && raw.stage.mode !== "off" && !TITLE_LAYOUTS.has(raw.layout)),
+    `${where}: stage on the line is ${lineMap.stage}, stage choice ${raw.stage.mode} on ${raw.project}/${raw.layout}`);
   // Which page it is: Geometry always has a pattern (kikko when none is
   // named yet), Flora never paints the retained one.
   const wantPattern = raw.expression === "geometry";
@@ -209,6 +209,14 @@ for (const name of ["truchet", "celtic_knot", "overlapping_circles", "asanoha"])
   check(r.ls.saturation !== undefined, `guilloche edge on ${name}: saturation was dropped`);
 }
 
+// Nonsense numerics never reach the line or the job: an emptied seed
+// falls back, unknown giltlook keys and out-of-range values drop.
+{
+  const r = assertState(makeRaw({ seed: null, giltlook: { bogus: 1, grain: 99, horizon: 0.2 } }), "nonsense numerics");
+  check(r.eff.seed === 11 && /seed=11/.test(r.line), `an emptied seed reached the line: ${r.line}`);
+  check(!/bogus|grain/.test(r.line) && r.eff.giltlook.horizon === 0.2, `an unknown giltlook entry reached the line: ${r.line}`);
+}
+
 // A click sequence forth and back: every step's line and job agree, and
 // the raw choices come back when the user returns to them.
 {
@@ -242,6 +250,7 @@ for (const name of ["truchet", "celtic_knot", "overlapping_circles", "asanoha"])
   raw.layout = "title";
   r = assertState(raw, "sequence title layout with stage set");
   check(r.eff.paintedLayout === "title", "sequence title: the stage repainted a title layout");
+  check(!/stage=/.test(r.line), `sequence title: stage written on a title layout: ${r.line}`);
   raw.project = "article";
   r = assertState(raw, "sequence article with stage still set");
   check(r.eff.paintedLayout === "title" && r.eff.staged === false, "sequence article: the stage staged a non-Beamer page");
