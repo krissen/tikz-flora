@@ -1,7 +1,6 @@
-# flora.alpacasoft.dev
+# krissen.github.io/tikz-flora
 
-The tikz-flora site, a Vite and Svelte app served by a Cloudflare Worker.
-It has four pages, each its own HTML entry with its own link preview:
+The tikz-flora site, a Vite and Svelte app published on GitHub Pages under `/tikz-flora/`. The upstream project's site is its own, at https://flora.alpacasoft.dev/. It has four pages, each its own HTML entry with its own link preview:
 
 | Page | Entry | Contents |
 |---|---|---|
@@ -14,22 +13,16 @@ It has four pages, each its own HTML entry with its own link preview:
 `src/app.css` holds the shared type, colours and the book grid. Only the
 mixer and the ornaments page load the generator.
 
+Every address the source builds goes through `url()` in `src/lib/urls.js`, which takes the base from the build (`import.meta.env.BASE_URL`), and each page's canonical, `og:` and `twitter:` addresses are filled in from the same base by a small Vite plugin in `vite.config.js`.
+
 ## Recipes
 
 Run these from the repository root. They need Node and the TeX tools
 listed in the root README.
 
-- `just site-bake [SEED]`: compile `tex/lorem.tex` and write the
-  generated assets to `public/`. Run it once before `site-dev`, and again
-  after changing the example or the generator's look.
-- `just site-dev`: serve the site with hot reload at
-  http://127.0.0.1:5174/.
-- `just test-site`: build the site and drive it in headless Chrome
-  (`tests/e2e.mjs`). The test checks the assets, each page's link preview
-  and internal links, grows a page in the mixer, checks that the controls scroll without
-  moving the page, and checks the setup line the mixer writes. Set
-  `SITE_URL=https://flora.alpacasoft.dev/` and run
-  `node site/tests/e2e.mjs` to check the deployed site instead.
+- `just site-bake [SEED]`: compile `tex/lorem.tex` and write the generated assets to `public/`, stamped with the source version (`public/bake/stamp.json`). Run it once before `site-dev`, and again after changing the example or the generator's look.
+- `just site-dev`: serve the site with hot reload at http://127.0.0.1:5174/tikz-flora/.
+- `just test-site`: build the site and drive it in headless Chrome (`tests/e2e.mjs`). The test checks the assets, each page's title, link preview and address on all four pages, and internal links; it grows a page in the mixer, checks that the controls scroll without moving the page, and checks the setup line the mixer writes. It also sweeps the built `dist/` for any address that lacks the base (`tests/base-sweep.mjs`), does the same on a second build with another base (`/prov/`), checks the sweep's own forms against made-up files (`tests/base-sweep-test.mjs`), and tests the publish script (`tests/publish.mjs`) against scratch repositories. Set `SITE_URL=https://krissen.github.io/tikz-flora/` and run `node site/tests/e2e.mjs` to check the published site instead.
 - `just garden`: build the garden for other web pages into
   `build/garden/`: `garden.js` and `assets/`, served together from any
   folder. `src/lib/garden.js` documents its interface; the garden's
@@ -37,20 +30,12 @@ listed in the root README.
 - `just test-garden`: build the garden, test its clock
   (`tests/garden.mjs`) and grow it in headless Chrome from a folder of
   its own (`tests/garden-e2e.mjs`).
-- `just renderers`: serve the renderer bench at
-  http://127.0.0.1:5175/tools/renderers.html. It grows one garden and
-  draws it with flora's WebGL2 and 2D canvas renderers. It shows each
-  renderer's median time and a map of where the two pictures differ. The
-  page's URL holds the form, so a link reproduces a run. The bench is a
-  development page and is not part of the build.
+- `just renderers`: serve the renderer bench at http://127.0.0.1:5175/tikz-flora/tools/renderers.html. It grows one garden and draws it with flora's WebGL2 and 2D canvas renderers. It shows each renderer's median time and a map of where the two pictures differ. The page's URL holds the form, so a link reproduces a run. The bench is a development page and is not part of the build.
 - `just renderers-bench [key=value ...]`: run the same bench in headless
   Chrome and print its table (`tests/renderers-bench.mjs`). The keys are
   the form's fields, e.g. `dpr=1 settings=backdrop=dark`. The bench fails
   when the renderers differ at more than 3% of inked samples.
-- `just site-deploy`: bake, build and publish with `npx wrangler deploy`.
-  It needs a `wrangler login` to the Cloudflare account that holds
-  `alpacasoft.dev`. Wrangler creates the DNS record for the custom domain
-  set in `wrangler.jsonc`.
+- `just site-publish [push]`: build the site from the baked data, check every address under the base, and commit `dist/` with an empty `.nojekyll` to the `gh-pages` branch, locally. Each publish is a normal commit on the branch's last one, made through a temporary index, so the worktree is not touched. It fetches `gh-pages` from origin first and builds on it (following it when it is ahead); branches that have gone apart are refused, never merged or forced. It refuses a dirty worktree, missing baked data, or data baked from another version than HEAD (the stamp `site-bake` writes). It does not push by itself: without an argument it prints what would be pushed; `just site-publish push` pushes `gh-pages` to origin.
 
 ## Baked assets
 
@@ -63,6 +48,7 @@ committed.
 | `public/bake/spec-N.lua` | The measured page specs (text block, lines, header) of example pages 1, 2, 3, 4 and 6 |
 | `public/bake/text-N.png` | The text of each of those pages, without flora |
 | `public/bake/manifest.json` | Which baked page each mixer layout uses |
+| `public/bake/stamp.json` | The source version the data was baked from |
 | `public/img/page-N.jpg` | Every page of the finished example |
 | `public/img/colourway-N.jpg` | Page 4 in each colourway of `src/lib/colourways.json` |
 | `public/img/flora-margin.png` | The first colourway's flora alone, beside the guide |
@@ -135,7 +121,4 @@ that both paint identical pages.
 
 ## Serving
 
-`worker.js` answers `/media/*` with byte ranges (206 responses), because
-iOS Safari plays MP4 only from a server that honours `Range` and Workers
-static assets ignore it. Every other path goes to the static assets in
-`dist/`.
+The site is static files, served by GitHub Pages from the `gh-pages` branch under `/tikz-flora/`. Pages answers byte ranges itself (a `curl -r 0-99` on a media file gets a 206), which iOS Safari needs to play the video, so no worker stands in front of it. The empty `.nojekyll` the publish recipe commits stops Jekyll from skipping the built files, so `dist/` is served as it is.

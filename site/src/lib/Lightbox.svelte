@@ -7,7 +7,7 @@
   // through `items`; Escape, the close button or a click outside closes it.
   // It is the site's own UI, so the margin garden does not measure it
   // (data-flora-ui).
-  let dialog, scroller;
+  let dialog = $state(), scroller = $state();
   let items = $state([]);
   let at = $state(0);
   let zoomed = $state(false);
@@ -31,16 +31,19 @@
   }
 
   // Zoom about the point clicked: the same spot of the page stays under
-  // the pointer.
+  // the pointer. A keyboard click has no pointer position, so it zooms
+  // about the page's centre.
   function toggle(e) {
-    const img = e.currentTarget;
+    const img = e.currentTarget.firstElementChild;
     if (zoomed) {
       zoomed = false;
       return;
     }
     const r = img.getBoundingClientRect();
-    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-    const px = e.clientX, py = e.clientY;
+    const keyboard = e.clientX === 0 && e.clientY === 0;
+    const px = keyboard ? r.left + r.width / 2 : e.clientX;
+    const py = keyboard ? r.top + r.height / 2 : e.clientY;
+    const fx = (px - r.left) / r.width, fy = (py - r.top) / r.height;
     zoomed = true;
     requestAnimationFrame(() => {
       const z = img.getBoundingClientRect();
@@ -65,8 +68,11 @@
   onkeydown={key} onclick={outside} onclose={() => { zoomed = false; }}>
   {#if item}
     <div class="scroller" class:zoomed bind:this={scroller}>
-      <img src={loaded === item.large ? item.large : item.small} alt={item.alt}
-        class:zoomed onclick={toggle} title={zoomed ? "Fit to the screen" : "See at full size"}>
+      <button type="button" class="zoom" class:zoomed onclick={toggle}
+        aria-label={zoomed ? "Fit to the screen" : "See at full size"}
+        title={zoomed ? "Fit to the screen" : "See at full size"}>
+        <img src={loaded === item.large ? item.large : item.small} alt={item.alt} class:zoomed>
+      </button>
     </div>
     <div class="bar">
       {#if item.caption}<p class="caption">{item.caption}</p>{/if}
@@ -94,6 +100,12 @@
     background: white; box-shadow: 0 20px 60px -20px oklch(0% 0 0 / .6); cursor: zoom-in;
   }
   img.zoomed { max-width: none; max-height: none; cursor: zoom-out; margin: 1rem; }
+  .zoom {
+    display: block; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent;
+    cursor: zoom-in; line-height: 0;
+  }
+  .zoom:hover, .zoom:focus-visible { border-color: transparent; box-shadow: none; }
+  .zoom.zoomed { cursor: zoom-out; }
   .bar {
     position: absolute; left: 0; right: 0; bottom: 0; height: 3.4rem; display: flex; align-items: center; justify-content: center; gap: .8rem;
     padding: 0 1rem; color: var(--paper);

@@ -5,7 +5,7 @@ grows its own plant around the text it holds: stems, leaves, blooms, sprays,
 gilt, and if you like, bees, butterflies, birds and snails. Everything is
 computed in Lua and drawn through PGF, with no images.
 
-Site, live mixer and full guide: **https://flora.alpacasoft.dev**
+Site, live mixer and full guide: **https://krissen.github.io/tikz-flora/** (the upstream project's site is https://flora.alpacasoft.dev/).
 
 ## Origins
 

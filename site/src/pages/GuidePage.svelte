@@ -1,6 +1,7 @@
 <script>
   import Shell from "../lib/Shell.svelte";
   import Guide from "../lib/Guide.svelte";
+  import { url } from "../lib/urls.js";
 
   const CONTENTS = [
     ["g-install", "Install"], ["g-first", "A first page"], ["g-overleaf", "On Overleaf"],
@@ -12,7 +13,7 @@
 <Shell page="guide">
   <article class="guide">
     <!-- The guide's own outer margin grows flora, as the package's pages do. -->
-    <figure class="flora" aria-hidden="true"><img src="/img/flora-margin.png" width="268" height="1053" alt=""></figure>
+    <figure class="flora" aria-hidden="true"><img src={url("img/flora-margin.png")} width="268" height="1053" alt=""></figure>
     <header class="lead">
       <p class="sc rubric">From the zip to a page</p>
       <h1>The guide</h1>
@@ -40,8 +41,11 @@
         and Asa Gray (1887), via Project Gutenberg. The mixer runs the
         package's Lua with <a href="https://github.com/ceifa/wasmoon">wasmoon</a>
         and draws it with <a href="https://mozilla.github.io/pdf.js/">pdf.js</a>.</p>
-      <p>Written with Claude Code. MIT licence. Source on
-        <a href="https://github.com/wn-mitch/tikz-flora">GitHub</a>.</p>
+      <p>This fork of tikz-flora builds on
+        <a href="https://github.com/wn-mitch/tikz-flora">wn-mitch's tikz-flora</a>
+        and the <a href="https://github.com/wn-mitch/flora">flora package</a>.
+        Written with Claude Code. MIT licence. Source on
+        <a href="https://github.com/krissen/tikz-flora">GitHub</a>.</p>
     </div>
   </article>
 </Shell>

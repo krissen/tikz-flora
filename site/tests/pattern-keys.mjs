@@ -20,6 +20,10 @@ import { patternDefaults, patternParts, patternFromQuery, colourParts, documentF
 import { effectiveState } from "../src/lib/state.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
+// The site's base, as Vite resolved it: the preview serves the mixer only
+// under it, as on GitHub Pages.
+const { default: viteConfig } = await import("../vite.config.js");
+const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
 const catalog = JSON.parse(readFileSync(process.argv[2] ?? join(SITE, "public/bake/catalog.json"), "utf8"));
 const meta = { catalog };
 let failures = 0;
@@ -214,7 +218,7 @@ for (const [k, v] of Object.entries(VALUE))
 if (!existsSync(join(SITE, "dist/mixer/index.html"))) check(false, "site/dist is not built (npm run build in site/)");
 else {
   const PORT = process.env.PATTERN_KEYS_PORT || "4318";
-  const base = `http://127.0.0.1:${PORT}/mixer/`;
+  const base = `http://127.0.0.1:${PORT}${BASE}mixer/`;
   const server = spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], { cwd: SITE, stdio: "ignore" });
   await new Promise((r) => setTimeout(r, 3000));
   const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
@@ -227,7 +231,16 @@ else {
       return h;
     });
     const settled = async (page) => { await page.waitForTimeout(800); await page.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); };
+    // A page error, a console error, a failed request or a 4xx/5xx response
+    // fails the test, so no 404 passes here either.
+    const watch = (p) => {
+      p.on("pageerror", (e) => check(false, `page error: ${e}`));
+      p.on("console", (m) => { if (m.type() === "error") check(false, `console error: ${m.text()}`); });
+      p.on("response", (r) => { if (r.status() >= 400) check(false, `${r.status()}: ${r.url()}`); });
+      p.on("requestfailed", (r) => check(false, `request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
+    };
     const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+    watch(page);
     const code = () => page.locator(".controls pre code").textContent();
     let shown = "", before = 0;
     for (const k of pat.keys) {
@@ -261,6 +274,7 @@ else {
       await settled(page);
       check(await sum(page) === before, `${k} back at its default does not restore the sheet`);
       const url = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+      watch(url);
       await url.goto(`${base}?layout=left&pattern=${name}${QUERY[k] ? "&" + QUERY[k] : ""}&${k}=${v}`);
       await settled(url);
       check(new RegExp(`${k}=${v}`).test(await url.locator(".controls pre code").textContent()), `?${k}=${v} does not open the mixer on it`);

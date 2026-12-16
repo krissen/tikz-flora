@@ -6,7 +6,7 @@
 // the ornaments page draws every kind.
 //
 //   just test-site      (bakes and builds first; needs Google Chrome)
-//   SITE_URL=https://flora.alpacasoft.dev/ node site/tests/e2e.mjs
+//   SITE_URL=https://krissen.github.io/tikz-flora/ node site/tests/e2e.mjs
 //                       (checks a deployed site instead of a local preview)
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -17,7 +17,15 @@ import { NUMERIC_FIELDS } from "../src/lib/state.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = process.env.SITE_TEST_PORT || "4317";
-const URL = process.env.SITE_URL || `http://127.0.0.1:${PORT}/`;
+// The site's base, as Vite resolved it (vite.config.js): the local preview
+// is served under it, as on GitHub Pages. SITE_URL, when given, is the
+// published site's own root (which carries the base itself).
+const { default: viteConfig, SITE_ORIGIN } = await import("../vite.config.js");
+const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
+// The site's published address, from the same origin and base the pages are
+// filled from (vite.config.js).
+const SITE_URL = SITE_ORIGIN + BASE;
+const URL = process.env.SITE_URL ? (process.env.SITE_URL.endsWith("/") ? process.env.SITE_URL : process.env.SITE_URL + "/") : `http://127.0.0.1:${PORT}${BASE}`;
 const PAGES = { home: "", mixer: "mixer/", ornaments: "ornaments/", guide: "guide/" };
 const MIXER = URL + PAGES.mixer;
 const ORNAMENTS = URL + PAGES.ornaments;
@@ -48,6 +56,14 @@ try {
     try { if ((await fetch(URL)).ok) break; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 150));
   }
+  // The preview is served under the base, as on Pages: anything outside it
+  // is a 404, so an address built without the base cannot pass unnoticed.
+  if (!process.env.SITE_URL) {
+    for (const outside of ["/img/og.jpg", "/mixer/", "/tikzflora.zip", "/bake/manifest.json"]) {
+      const r = await fetch(new globalThis.URL(outside, URL));
+      check(r.status === 404, `the preview serves ${outside} outside the base (${r.status})`);
+    }
+  }
   for (const path of ["tikzflora.zip", "media/grow.mp4", "media/grow.gif", "img/og.jpg", "img/page-1.jpg", "bake/manifest.json",
     "img/colourway-0.jpg", "img/colourway-1.jpg", "img/colourway-2.jpg", "img/flora-margin.png",
     "img/title-1.jpg", "img/title-4.jpg", "bake/catalog.json",
@@ -59,30 +75,55 @@ try {
   // The GPU flags give headless Chrome hardware WebGL2, as browsers have.
   browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
-  const page = await context.newPage();
+  // Every page in the run fails the test on a page error, a console error,
+  // a failed request or a response of 400 or more, so no 404 passes.
   const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  const watched = new WeakSet();
+  const watch = (p) => {
+    if (watched.has(p)) return;
+    watched.add(p);
+    p.on("pageerror", (e) => errors.push(String(e)));
+    p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    p.on("response", (r) => { if (r.status() >= 400) errors.push(`${r.status()}: ${r.url()}`); });
+    p.on("requestfailed", (r) => errors.push(`request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
+  };
+  context.on("page", watch);
+  const page = await context.newPage();
+  watch(page);
 
   // Each page has its own title and link preview, marks itself in the nav,
-  // and links only to things that are served.
+  // and links only to things that are served. Every page's canonical, og:
+  // and twitter: addresses name the page under the site's own address.
   const titles = new Set();
   const links = new Set();
   for (const [name, path] of Object.entries(PAGES)) {
     await page.goto(URL + path);
     const og = (k) => page.locator(`meta[property="og:${k}"]`).getAttribute("content");
-    check(await og("image") === "https://flora.alpacasoft.dev/img/og.jpg", `${name}: og:image is not the absolute preview URL`);
-    check(await og("url") === `https://flora.alpacasoft.dev/${path}`, `${name}: og:url is ${await og("url")}`);
-    check(await page.locator('link[rel="canonical"]').getAttribute("href") === await og("url"), `${name}: canonical differs from og:url`);
+    const pageURL = SITE_URL + path;
+    check(await og("image") === SITE_URL + "img/og.jpg", `${name}: og:image is not the absolute preview URL`);
+    check(await og("url") === pageURL, `${name}: og:url is ${await og("url")}`);
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+    check(canonical === pageURL, `${name}: canonical is ${canonical}, not ${pageURL}`);
+    const twitter = await page.locator('meta[name="twitter:image"]').getAttribute("content");
+    check(twitter === SITE_URL + "img/og.jpg", `${name}: twitter:image is ${twitter}`);
     check(!!(await og("description")), `${name}: no og:description`);
     titles.add(await page.title());
     const current = await page.locator('[aria-current="page"]').first().getAttribute("href");
-    check(current === `/${path}`, `${name}: the nav marks ${current} as current`);
+    check(current === new globalThis.URL(URL).pathname + path, `${name}: the nav marks ${current} as current`);
     for (const href of await page.locator("a[href^='/']").evaluateAll((as) => as.map((a) => a.getAttribute("href")))) links.add(href.split("#")[0]);
   }
   check(titles.size === Object.keys(PAGES).length, `pages share titles: ${[...titles].join(" | ")}`);
+  // Follow every internal link: page links are loaded, every other link
+  // (the package, the video, the large pictures) is fetched.
   for (const href of links) {
-    const r = await fetch(new globalThis.URL(href, URL));
-    check(r.ok, `the link ${href} is not served (${r.status})`);
+    const u = new globalThis.URL(href, URL);
+    if (u.pathname.endsWith("/")) {
+      const r = await page.goto(u.href);
+      check(!!r && r.ok(), `the link ${href} is not served (${r?.status()})`);
+    } else {
+      const r = await fetch(u);
+      check(r.ok, `the link ${href} is not served (${r.status})`);
+    }
   }
   // Every value the mixer's progress bar takes, as it takes it.
   await page.addInitScript(() => {
@@ -1001,7 +1042,7 @@ try {
   // Phones: no page scrolls sideways, and the mixer's page stays in view
   // while the inks are chosen.
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  phone.on("pageerror", (e) => errors.push(String(e)));
+  watch(phone);
   for (const [name, path] of Object.entries(PAGES)) {
     await phone.goto(URL + path);
     const wide = await phone.evaluate(() => document.documentElement.scrollWidth);

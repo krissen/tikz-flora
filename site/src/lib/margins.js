@@ -382,8 +382,25 @@ export function startMargins({ doc = document, win = window } = {}) {
   ro.observe(doc.body);
   const onScroll = () => kick();
   win.addEventListener("scroll", onScroll, { passive: true });
-  // Laid out once the fonts have set the page's height.
-  Promise.resolve(doc.fonts?.ready).then(() => { if (!stopped) build(); });
+  // Laid out once the fonts have set the page's height and the page's own
+  // data (contentPending in content.js) has come: content fetched after
+  // load changes the height later, and laying out before it would plant a
+  // second run under the first. The wait is bounded, so a fetch that fails
+  // or hangs still gets a garden.
+  const MOST_MS = 3000;
+  function whenContent(done) {
+    const started = performance.now();
+    const tick = () => {
+      if (stopped) return;
+      const pending = doc.documentElement.dataset.floraContent === "pending";
+      if (!pending || performance.now() - started >= MOST_MS) return done();
+      win.setTimeout(tick, 50);
+    };
+    tick();
+  }
+  Promise.resolve(doc.fonts?.ready).then(() => {
+    if (!stopped) whenContent(() => { if (!stopped) build(); });
+  });
 
   const api = {
     // Change how the garden grows (TUNE's keys). New inks grow it afresh;
