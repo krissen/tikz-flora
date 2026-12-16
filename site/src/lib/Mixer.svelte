@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { meta as loadMeta, render, show, px, drawnBy } from "./render.js";
   import { setupLine, jobFromState, documentFor, patternDefaults, patternFromQuery, finishesFor, glintFor, TITLE_PAGES, ARCHES } from "./setup.js";
-  import { effectiveState } from "./state.js";
+  import { effectiveState, NUMERIC_FIELDS, numericOk } from "./state.js";
   import { shows } from "./visibility.js";
   import InkPicker from "./InkPicker.svelte";
   import COLOURWAYS from "./colourways.json";
@@ -241,18 +241,32 @@
     timer = setTimeout(grow, 500);
   }
 
-  // A number field keeps its last valid value: an emptied, zero,
-  // negative or out-of-range entry never reaches the state (the line
-  // would carry seed=null and the like, which the engine refuses), and
-  // leaving the field restores the valid value in it. Range sliders
-  // cannot be emptied and need no such guard.
-  function numField(e, min, max, apply) {
-    const el = e.currentTarget;
-    const v = Number(el.value);
-    if (el.value.trim() !== "" && Number.isFinite(v) && v >= min && v <= max) { apply(v); changed(); }
+  // A number field (bounds and wholeness in state.js's NUMERIC_FIELDS,
+  // from the theme's and engine's own rules) never puts an invalid
+  // entry into the state. While typing, a valid entry applies at once
+  // and an invalid one leaves the state alone. Leaving the field (or
+  // Enter) with invalid text restores the value the field held when it
+  // was focused — not the last valid intermediate digit — in field and
+  // state alike, so what the field shows is what the line writes.
+  function numFocus(get) {
+    return (e) => { e.currentTarget.dataset.origin = String(get()); };
   }
-  function revertNum(e, current) {
-    e.currentTarget.value = current;
+  function numInput(field, apply) {
+    return (e) => {
+      if (numericOk(field, e.currentTarget.value)) { apply(Number(e.currentTarget.value)); changed(); }
+    };
+  }
+  function numCommit(field, get, apply) {
+    return (e) => {
+      const el = e.currentTarget;
+      if (numericOk(field, el.value)) { apply(Number(el.value)); changed(); }
+      else {
+        const origin = Number(el.dataset.origin ?? get());
+        apply(origin);
+        el.value = origin;
+        changed();
+      }
+    };
   }
 
   // The project keeps every setting but the page: the same layout by name
@@ -368,11 +382,11 @@
       {#if stage.mode !== "off"}
       <label class="row" title="stage width — The margin on the decorated side (0.39\paperwidth by default)">
         <span>Stage width (mm)</span>
-        <input type="number" min="20" max="100" step="0.5" value={stage.width} oninput={(e) => numField(e, 20, 100, (v) => { stage.width = v; })} onchange={(e) => revertNum(e, stage.width)}>
+        <input type="number" min={NUMERIC_FIELDS.stageWidth.min} max={NUMERIC_FIELDS.stageWidth.max} step="0.5" value={stage.width} onfocus={numFocus(() => stage.width)} oninput={numInput("stageWidth", (v) => { stage.width = v; })} onchange={numCommit("stageWidth", () => stage.width, (v) => { stage.width = v; })}>
       </label>
       <label class="row" title="stage margin — The text margin on the other side (12mm by default)">
         <span>Stage margin (mm)</span>
-        <input type="number" min="0" max="40" step="1" value={stage.margin} oninput={(e) => numField(e, 0, 40, (v) => { stage.margin = v; })} onchange={(e) => revertNum(e, stage.margin)}>
+        <input type="number" min={NUMERIC_FIELDS.stageMargin.min} max={NUMERIC_FIELDS.stageMargin.max} step="1" value={stage.margin} onfocus={numFocus(() => stage.margin)} oninput={numInput("stageMargin", (v) => { stage.margin = v; })} onchange={numCommit("stageMargin", () => stage.margin, (v) => { stage.margin = v; })}>
       </label>
       <p class="hint">The preview shows the stage at its standard measures (62.4 mm decorated side, 12 mm text margin); other measures apply in your document.</p>
       {/if}
@@ -382,7 +396,7 @@
         {#if on("perimeterwidth")}
         <label class="row" title="perimeterwidth — The width in mm of a perimeter band">
           <span>Perimeter width</span>
-          <input type="range" min="4" max="40" step="1" bind:value={band.width} oninput={changed}>
+          <input type="range" min={NUMERIC_FIELDS.perimeterWidth.min} max={NUMERIC_FIELDS.perimeterWidth.max} step="1" bind:value={band.width} oninput={changed}>
           <output>{band.width}</output>
         </label>
         {/if}
@@ -445,6 +459,9 @@
           <span class="dots original"><i></i><i></i><i></i><i></i></span>
           Original blue
         </button>
+        {#if way !== "original" && !COLOURWAYS.some((c) => c.key === way)}
+        <p class="hint" data-way-name>Colourway: {way}</p>
+        {/if}
       </div>
       <div class="spin">
         {#if eff.randomiseHasEffect}
@@ -475,7 +492,7 @@
         {#if on("seed")}
         <label class="row">
           <span>New pattern</span>
-          <input type="number" min="1" max="99999" value={seed} oninput={(e) => numField(e, 1, 99999, (v) => { seed = v; })} onchange={(e) => revertNum(e, seed)}>
+          <input type="number" min={NUMERIC_FIELDS.seed.min} max={NUMERIC_FIELDS.seed.max} step="1" value={seed} onfocus={numFocus(() => seed)} oninput={numInput("seed", (v) => { seed = v; })} onchange={numCommit("seed", () => seed, (v) => { seed = v; })}>
         </label>
         <p class="spin"><button type="button" onclick={reroll}>Reroll pattern</button></p>
         {/if}
@@ -532,7 +549,7 @@
       {#if on("seed")}
       <label class="row">
         <span>Seed</span>
-        <input type="number" min="1" max="99999" value={seed} oninput={(e) => numField(e, 1, 99999, (v) => { seed = v; })} onchange={(e) => revertNum(e, seed)}>
+        <input type="number" min={NUMERIC_FIELDS.seed.min} max={NUMERIC_FIELDS.seed.max} step="1" value={seed} onfocus={numFocus(() => seed)} oninput={numInput("seed", (v) => { seed = v; })} onchange={numCommit("seed", () => seed, (v) => { seed = v; })}>
       </label>
       <p class="spin"><button type="button" onclick={reroll}>New shapes</button></p>
       {/if}
@@ -589,11 +606,11 @@
         {#if growth.mode === "timed"}
         <label class="row">
           <span>Duration (s)</span>
-          <input type="number" min="1" max="60" value={growth.duration} oninput={(e) => numField(e, 1, 60, (v) => { growth.duration = v; })} onchange={(e) => revertNum(e, growth.duration)}>
+          <input type="number" min={NUMERIC_FIELDS.growthDuration.min} max={NUMERIC_FIELDS.growthDuration.max} step="0.5" value={growth.duration} onfocus={numFocus(() => growth.duration)} oninput={numInput("growthDuration", (v) => { growth.duration = v; })} onchange={numCommit("growthDuration", () => growth.duration, (v) => { growth.duration = v; })}>
         </label>
         <label class="row">
           <span>Frame rate (fps)</span>
-          <input type="number" min="1" max="30" value={growth.fps} oninput={(e) => numField(e, 1, 30, (v) => { growth.fps = v; })} onchange={(e) => revertNum(e, growth.fps)}>
+          <input type="number" min={NUMERIC_FIELDS.growthFps.min} max={NUMERIC_FIELDS.growthFps.max} step="1" value={growth.fps} onfocus={numFocus(() => growth.fps)} oninput={numInput("growthFps", (v) => { growth.fps = v; })} onchange={numCommit("growthFps", () => growth.fps, (v) => { growth.fps = v; })}>
         </label>
         {/if}
         <p class="hint">Growth is the beamer-floral theme's reveal across overlays;

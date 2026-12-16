@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { NUMERIC_FIELDS } from "../src/lib/state.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = process.env.SITE_TEST_PORT || "4317";
@@ -715,13 +716,34 @@ try {
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
     check(/colourway=tsuki-mi/.test(await m.locator(".controls pre code").textContent()),
       `?way= does not take every catalog colourway: ${await m.locator(".controls pre code").textContent()}`);
+    check((await m.locator(".controls [data-way-name]").textContent()).includes("tsuki-mi"),
+      "a link-only colourway is not named in the panel");
     await m.close();
   }
 
-  // Every number field keeps its last valid value: empty, zero, negative
-  // and out-of-range entries never reach the state or the line.
+  // Every number field follows one bounds table (state.js
+  // NUMERIC_FIELDS, from the theme's and engine's own rules): empty, 0,
+  // negative, too large and (in whole-number fields) fractional entries
+  // never reach the state, and leaving the field with invalid text
+  // restores the value it held at focus. Field, line and captured job
+  // say the same thing afterwards.
   {
     const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await m.addInitScript(() => {
+      window.__jobs = [];
+      const Orig = window.Worker;
+      window.Worker = class extends Orig {
+        postMessage(msg, transfer) {
+          try {
+            if (msg && msg.kind === "render") {
+              const { spec, page, px, ...rest } = msg;
+              window.__jobs.push(JSON.parse(JSON.stringify(rest)));
+            }
+          } catch { /* the capture must never break the mixer */ }
+          return super.postMessage(msg, transfer);
+        }
+      };
+    });
     await m.goto(`${MIXER}?project=beamer&expression=flora&layout=left`);
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
     await m.getByRole("button", { name: "Right", exact: true }).click();
@@ -730,24 +752,59 @@ try {
     await m.waitForTimeout(800);
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
     const line = () => m.locator(".controls pre code").textContent();
+    const lastJob = () => m.evaluate(() => window.__jobs.at(-1));
     const numInput = (label) => m.locator(".controls .row", { has: m.locator("span", { hasText: label }) }).locator('input[type="number"]');
-    const badLine = /seed=(null|0|-)|stage (width|margin)=(null|0|-)|growth (duration|fps)=(null|0|-)|seed=\d{6,}|stage width=\d{4}/;
-    for (const [label, want] of [["Seed", "11"], ["Stage width (mm)", "62.4"], ["Stage margin (mm)", "12"], ["Duration (s)", "8"], ["Frame rate (fps)", "20"]]) {
+    const badLine = /seed=(null|0|-)|stage (width|margin)=(null|0|-)|growth (duration|fps)=(null|0|-)|growth fps=\d+\.\d/;
+    const FIELDS = [
+      ["seed", "Seed", (v) => `seed=${v}`],
+      ["stageWidth", "Stage width (mm)", (v) => `stage width=${v}mm`],
+      ["stageMargin", "Stage margin (mm)", (v) => `stage margin=${v}mm`],
+      ["growthDuration", "Duration (s)", (v) => `growth duration=${v}`],
+      ["growthFps", "Frame rate (fps)", (v) => `growth fps=${v}`],
+    ];
+    for (const [field, label, lineFor] of FIELDS) {
+      const t = NUMERIC_FIELDS[field];
       const input = numInput(label);
-      await input.scrollIntoViewIfNeeded();
       check(await input.count() === 1, `${label}: not exactly one number input`);
-      // Restore the known valid value before each case (a 0 margin is a
-      // deliberate, accepted entry that the line then omits).
-      const setValid = async () => { await input.fill(want); await m.keyboard.press("Tab"); };
-      for (const bad of ["", "0", "-5", "999999"]) {
-        await setValid();
+      const shown = async () => Number(await input.inputValue());
+      const startVal = field === "seed" ? 11 : field === "stageWidth" ? 62.4 : field === "stageMargin" ? 12 : field === "growthDuration" ? 8 : 20;
+      await input.scrollIntoViewIfNeeded();
+      // Typing past the table maximum restores the focus-time value.
+      await input.click();
+      await input.pressSequentially(String(t.max * 10), { delay: 30 });
+      await m.keyboard.press("Enter");
+      await m.keyboard.press("Tab");
+      check((await shown()) === startVal, `${label}: typing past the maximum left ${await input.inputValue()}, want its focus value ${startVal}`);
+      check(!badLine.test(await line()), `${label}: typing past the maximum put a bad value on the line: ${await line()}`);
+      if (field === "seed") check((await lastJob()).seed === startVal, `seed: the job seed is ${(await lastJob()).seed}, want ${startVal}`);
+      // Empty, zero and negative revert to the focus value.
+      for (const bad of ["", "0", "-5"]) {
+        await input.click();
         await input.fill(bad);
         await m.keyboard.press("Tab");
-        const shown = await input.inputValue();
-        const okShown = label === "Stage margin (mm)" && bad === "0" ? shown === "0" : shown === want;
-        check(okShown, `${label} with "${bad}" shows ${shown}, want ${bad === "0" && label === "Stage margin (mm)" ? "0 (accepted, omitted from the line)" : want}`);
+        check((await shown()) === startVal, `${label} with "${bad}" shows ${await input.inputValue()}, want ${startVal}`);
         check(!badLine.test(await line()), `${label} with "${bad}" put a bad value on the line: ${await line()}`);
       }
+      // A fraction in a whole-number field reverts; in a decimal field it applies.
+      await input.click();
+      await input.fill("12.5");
+      await m.keyboard.press("Tab");
+      if (t.integer) {
+        check((await shown()) === startVal, `${label} with 12.5 shows ${await input.inputValue()}, want ${startVal}`);
+        check(!/growth fps=12\.5|seed=12\.5/.test(await line()), `${label} with 12.5 wrote a fraction: ${await line()}`);
+      } else {
+        check((await shown()) === 12.5, `${label} with 12.5 shows ${await input.inputValue()}, want 12.5`);
+        check((await line()).includes(lineFor("12.5")), `${label} with 12.5: the line lacks ${lineFor("12.5")}: ${await line()}`);
+      }
+      // Ordinary typing keeps working digit by digit.
+      await input.click();
+      await input.fill("");
+      const target = field === "growthFps" ? "60" : field === "seed" ? "123" : "45";
+      await input.pressSequentially(target, { delay: 40 });
+      await m.keyboard.press("Tab");
+      check((await shown()) === Number(target), `${label} typed ${target} shows ${await input.inputValue()}, want ${target}`);
+      check((await line()).includes(lineFor(target)), `${label} typed ${target} is not on the line: ${await line()}`);
+      if (field === "seed") check((await lastJob()).seed === Number(target), `seed typed ${target}: the job seed is ${(await lastJob()).seed}`);
     }
     await m.close();
   }

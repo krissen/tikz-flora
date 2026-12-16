@@ -18,6 +18,35 @@ import { shows } from "./visibility.js";
 // The title-page layouts: lettered whole pages, exempt from the stage.
 export const TITLE_PAGE_LAYOUTS = new Set(["flank", "wreath", "bouquet", "scrollwork"]);
 
+// The panel's number fields and their bounds, in one table: the field
+// handlers in Mixer.svelte and the tests read it, so what a field shows
+// is always what the line writes. Bounds come from the rules'
+// owners: the seed is a number in the engine (settings.lua's seed
+// define; the panel's input bounds 1..99999 stand), growth duration is
+// positive and finite and growth fps an integer 1..60 (the theme's
+// defines, beamer-floral.lua), stage width and margin are positive
+// lengths there (its stage_dimension; the panel's maxima stand). The
+// perimeter width is a slider and cannot be emptied; its bounds are
+// the slider's.
+export const NUMERIC_FIELDS = {
+  seed: { min: 1, max: 99999, integer: true },
+  stageWidth: { min: 1, max: 100, integer: false },
+  stageMargin: { min: 1, max: 40, integer: false },
+  growthDuration: { min: 1, max: 60, integer: false },
+  growthFps: { min: 1, max: 60, integer: true },
+  perimeterWidth: { min: 4, max: 40, integer: true },
+};
+
+// `v` as a number-field entry stands if it is finite, inside the
+// field's bounds, and whole where the field takes no fraction.
+export function numericOk(field, v) {
+  const spec = NUMERIC_FIELDS[field];
+  if (!spec || v === null || v === undefined || String(v).trim() === "") return false;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < spec.min || n > spec.max) return false;
+  return !spec.integer || Number.isInteger(n);
+}
+
 const partDefaults = (meta) => meta?.parts
   ? Object.fromEntries(meta.parts.map((p) => Array.isArray(p) ? [p[0], p[1]] : [p.key, p.default]))
   : {};
@@ -168,10 +197,9 @@ export function effectiveState(raw = {}, meta = null) {
     }
   }
   // An emptied or nonsense seed never reaches the line as null: the
-  // panel keeps its last valid value (the input handlers below), and
+  // panel keeps its last valid value (the number-field handlers), and
   // this fallback covers any other path into the state.
-  const seedNum = Number(raw.seed);
-  const seed = raw.seed !== null && raw.seed !== undefined && raw.seed !== "" && Number.isFinite(seedNum) && seedNum > 0 ? seedNum : 11;
+  const seed = numericOk("seed", raw.seed) ? Number(raw.seed) : 11;
 
   return {
     project, expression, layout, paintedLayout, backdrop, staged, titleLayout,
