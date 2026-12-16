@@ -246,6 +246,9 @@ site-bake seed="3" CW="site/src/lib/colourways.json":
     cp build/grow-lorem-3.mp4 site/public/media/grow.mp4
     cp build/grow-lorem-3.gif site/public/media/grow.gif
     magick -size 1200x630 xc:'#f5f2eb' \( site/public/img/colourway-0.jpg -resize x560 \) -geometry +12+35 -composite \( site/public/img/colourway-1.jpg -resize x560 \) -geometry +402+35 -composite \( site/public/img/colourway-2.jpg -resize x560 \) -geometry +792+35 -composite -quality 86 site/public/img/og.jpg
+    # The stamp site-publish checks: which source version the baked data
+    # came from, and whether it came from a tree with uncommitted changes.
+    printf '{"source":"%s","dirty":%s,"baked":"%s"}\n' "$(git rev-parse HEAD)" "$(git status --porcelain | grep -q . && echo true || echo false)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > site/public/bake/stamp.json
 
 # The site with hot reload at http://127.0.0.1:5174/ (run site-bake first).
 site-dev:
@@ -280,17 +283,21 @@ test-site:
     cd site && npm ci --no-audit --no-fund --silent && npm run build --silent
     node site/tests/base-sweep.mjs
     cd site && npx vite build --base=/prov/ --outDir ../build/prov-site --emptyOutDir --logLevel warn
-    node site/tests/base-sweep.mjs /prov/ build/prov-site
+    node site/tests/base-sweep.mjs --base /prov/ --dist build/prov-site
+    node site/tests/publish.mjs
     node site/tests/pattern-keys.mjs
     node site/tests/state-matrix.mjs
     node site/tests/panel-visibility.mjs
     node site/tests/e2e.mjs
     node site/tests/margins-e2e.mjs
 
-# Builds and publishes the site at https://flora.alpacasoft.dev (Cloudflare
-# Workers; wrangler creates the DNS record for the custom domain).
-site-deploy: site-bake
-    cd site && npm ci --no-audit --no-fund --silent && npm run build --silent && npx wrangler deploy
+# Publishes the baked site: builds it, checks every address under the base,
+# and commits dist/ (with an empty .nojekyll) to gh-pages, locally. PUSH, the
+# word push, also pushes gh-pages to origin; without it the recipe says what
+# would be pushed. Refuses a dirty worktree, missing baked data, or data baked
+# from another version than HEAD (just site-bake stamps it).
+site-publish push="":
+    tools/site-publish.sh {{ if push == "push" { "--push" } else { "" } }}
 
 # Integration tests for the shipout measurer and \floraletters (need
 # lualatex).

@@ -1,17 +1,33 @@
 // The base sweep: read the built dist/ and fail on every root-absolute
-// address that lacks the base, whatever the file type. The base is the
-// argument, or Vite's resolved configuration when no argument is given.
+// address that lacks the base, whatever the file type.
+//
+//   node site/tests/base-sweep.mjs [--base BASE] [--dist DIR]
+//
+// The base is --base, or Vite's resolved configuration when it is left
+// out; the directory is --dist, or the site's own dist/.
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
-// The directory to sweep: an argument, or the site's own dist/.
-const DIST = process.argv[3] ? join(process.cwd(), process.argv[3]) : join(SITE, "dist");
 
-// The base: an argument, or the base Vite resolved from vite.config.js
+let base;
+let dist = join(SITE, "dist");
+const args = process.argv.slice(2);
+while (args.length) {
+  const flag = args.shift();
+  if (flag === "--base") base = args.shift();
+  else if (flag === "--dist") dist = join(process.cwd(), args.shift());
+  else {
+    console.error(`base-sweep: unknown argument ${flag}`);
+    process.exit(2);
+  }
+}
+const DIST = dist;
+
+// The base: --base, or the base Vite resolved from vite.config.js
 // (imported as a module, not read out of the file text).
-let BASE = process.argv[2];
+let BASE = base;
 if (BASE === undefined) {
   const { default: viteConfig } = await import("../vite.config.js");
   BASE = viteConfig.base;
