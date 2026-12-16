@@ -44,7 +44,7 @@
       <p>This fork of tikz-flora builds on
         <a href="https://github.com/wn-mitch/tikz-flora">wn-mitch's tikz-flora</a>
         and the <a href="https://github.com/wn-mitch/flora">flora package</a>.
-        Written with Claude Code. MIT licence. Source on
+        MIT licence. Source on
         <a href="https://github.com/krissen/tikz-flora">GitHub</a>.</p>
     </div>
   </article>

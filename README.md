@@ -25,10 +25,6 @@ Wong, Zongker and Salesin,
 [Computer-Generated Floral Ornament](https://grail.cs.washington.edu/projects/ornament/ornament.pdf)
 (SIGGRAPH 1998).
 
-tikz-flora was written with Claude Code, Anthropic's coding agent. The art
-direction, the tuning against the reference and the choice of what to keep
-were done by hand.
-
 ## Setup
 
 You need a TeX distribution with **LuaLaTeX** (TeX Live 2023 or later,
