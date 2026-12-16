@@ -72,7 +72,7 @@ const cases = [
   ["deviant", C({ pattern: { name: "kikko", hero: "none" } }), true],
   ["stray", C({ pattern: { name: "sikku_kolam", hero: "none" } }), false],
   // saturation/lighten: the hero motif carries them where fills bypass them
-  ["saturation", C({ pattern: { name: "asanoha", hero: "none" } }), false],
+  ["saturation", C({ pattern: { name: "asanoha", hero: "none" } }), true], // reads it (dark pages), so always shown
   ["saturation", C({ pattern: { name: "asanoha", hero: "rose" } }), true],
   ["lighten", C({ pattern: { name: "overlapping_circles", hero: "rose" } }), true],
   ["lighten", C({ pattern: { name: "overlapping_circles", hero: "none" } }), false],
