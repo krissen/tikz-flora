@@ -96,10 +96,35 @@ for (const at of data.contexts) {
     if (EXEMPT.has(k)) continue;
     const cell = at.keys?.[k];
     if (cell === undefined) continue;
+    // Where the pattern's verdict over every mode stands (data.patterns),
+    // the plain page's cell is one mode's measurement and the verdict is
+    // checked above instead.
+    if (at.layout === "left" && at.hero === "none" && data.patterns?.[at.pattern]?.[at.backdrop]?.[k] !== undefined) continue;
     const on = shows(k, ctx, data);
     check(on === (cell === 1), `${k} on ${at.name}: control ${on}, measured ${cell}`);
   }
 }
+// One case per patterned-cell key (ORDER #19): states the plain page's
+// zero used to hide. Each fails on the rule before the verdicts (a228b9a):
+// the light ones hidden by P(pattern), the dark verdict-zero ones shown
+// by the old dark branch.
+{
+  const cases = [
+    // [key, project, layout, pattern, hero, backdrop, shown]
+    ["saturation", "beamer", "bouquet", "overlapping_circles", "rose", "light", true],
+    ["lighten", "beamer", "bouquet", "overlapping_circles", "rose", "light", true],
+    ["stray", "beamer", "bouquet", "overlapping_circles", "rose", "light", true],
+    ["finish", "article", "left", "celtic_knot", "rosette", "light", true],
+    ["glint", "beamer", "surround", "sikku_kolam", "none", "dark", false],
+    ["deviant", "beamer", "surround", "sikku_kolam", "none", "dark", false],
+    ["mix", "beamer", "surround", "celtic_knot", "none", "dark", false],
+  ];
+  for (const [k, project, layout, pattern, hero, backdrop, want] of cases) {
+    const on = shows(k, { project, expression: "geometry", layout, backdrop, pattern: { name: pattern, hero }, randomInk: false }, data);
+    check(on === want, `${k} on ${project}/${layout}/${pattern}/${hero}/${backdrop}: control ${on}, want ${want}`);
+  }
+}
+
 // The hero's gilding against each hero's own measurement.
 for (const h of heroes) {
   const on = shows("herogilding", { project: "article", expression: "geometry", layout: "left", backdrop: "light", pattern: { name: "rosette_lattice", hero: h } }, data);

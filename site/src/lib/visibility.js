@@ -54,11 +54,6 @@ export function shows(key, ctx, data) {
   const here = cell(at(ctx.expression, project, ctx.layout)?.keys?.[key]);
   const base = cell(at(ctx.expression, "article", "left")?.keys?.[key]);
   if (here !== undefined && here !== base) return here === 1;
-  // On a dark page away from the plain one, a key the reference row turns
-  // on in this layout stays on: measured on dark pages (saturation and
-  // lighten on asanoha's slide layouts, stray on overlapping_circles'
-  // wreath), where the plain dark page itself leaves them off.
-  if (ctx.backdrop === "dark" && here === 1 && ctx.layout !== "left") return true;
   // P(pattern), its plain page on A4 (dark contexts on a dark page); for
   // Flora the reference is all there is. Where the pattern's cells were
   // measured over every mode (data.patterns), the verdict there stands in
