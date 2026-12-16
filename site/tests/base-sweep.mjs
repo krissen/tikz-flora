@@ -1,20 +1,21 @@
 // The base sweep: read the built dist/ and fail on every root-absolute
-// address that lacks the base, whatever the file type. The base is read
-// from vite.config.js, so the base stays the one source.
+// address that lacks the base, whatever the file type. The base is the
+// argument, or Vite's resolved configuration when no argument is given.
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
-const DIST = join(SITE, "dist");
+// The directory to sweep: an argument, or the site's own dist/.
+const DIST = process.argv[3] ? join(process.cwd(), process.argv[3]) : join(SITE, "dist");
 
-const configText = await readFile(join(SITE, "vite.config.js"), "utf8");
-const match = configText.match(/base:\s*["']([^"']+)["']/);
-if (!match) {
-  console.error("base-sweep: no base in vite.config.js");
-  process.exit(1);
+// The base: an argument, or the base Vite resolved from vite.config.js
+// (imported as a module, not read out of the file text).
+let BASE = process.argv[2];
+if (BASE === undefined) {
+  const { default: viteConfig } = await import("../vite.config.js");
+  BASE = viteConfig.base;
 }
-const BASE = match[1];
 
 // Root-absolute addresses: HTML attribute values, CSS url() and JS
 // string/template literals that start with a single "/".
@@ -24,6 +25,20 @@ const PATTERNS = [
   /["'](\/[^"'\s]*)["']/g,
   /`(\/[^`]*)`/g,
 ];
+
+// Strings that look like paths but are not addresses, each with its reason:
+// - wasmoon's virtual filesystem mounts these device nodes in the worker.
+// - the Node glue bundled with wasmoon fakes these environment paths.
+// - the Lua page cache joins this file name to a directory (embedded
+//   lua/flora/cache.lua: dir .. "/index.lua").
+// - render.worker.js mounts the generator's Lua sources under this
+//   virtual prefix inside wasmoon, never served over HTTP.
+const NON_ADDRESSES = new Set([
+  "/dev", "/dev/", "/dev/null", "/dev/shm", "/dev/shm/tmp", "/dev/stderr", "/dev/stdin", "/dev/stdout", "/dev/tty", "/dev/tty1",
+  "/home", "/home/web_user", "/proc", "/proc/self", "/proc/self/fd", "/tmp",
+  "/index.lua",
+  "/lua/flora/",
+]);
 
 // A path: "/", segments separated by "/", with a trailing "/" allowed.
 function isPathLike(url) {
@@ -40,15 +55,11 @@ async function walk(dir) {
   return out;
 }
 
-// The pdf.js and render worker bundles hold Node, pdf.js and Lua code,
-// not URLs.
-const isVendorBundle = (file) => {
-  const base = file.split("/").pop();
-  return /^pdf\.worker/.test(base) || /^render\.worker/.test(base);
-};
+// The pdf.js worker bundle holds Node, pdf.js and Lua code, not URLs.
+const isPdfWorkerBundle = (file) => /^pdf\.worker/.test(file.split("/").pop());
 
 const allFiles = await walk(DIST);
-const files = allFiles.filter((file) => !isVendorBundle(file));
+const files = allFiles.filter((file) => !isPdfWorkerBundle(file));
 const bad = [];
 for (const file of files) {
   const textBuf = await readFile(file);
@@ -63,7 +74,9 @@ for (const file of files) {
       // A template literal is checked on its static part, before the
       // first interpolation.
       const staticPart = m[1].includes("${") ? m[1].split("${")[0] : m[1];
-      if (isPathLike(staticPart)) bad.push(`${rel}: ${m[1]}`);
+      if (!isPathLike(staticPart)) continue; // not an address
+      if (NON_ADDRESSES.has(m[1]) || NON_ADDRESSES.has(staticPart)) continue;
+      bad.push(`${rel}: ${m[1]}`);
     }
   }
 }

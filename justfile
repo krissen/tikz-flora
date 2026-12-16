@@ -279,6 +279,8 @@ test-garden: garden
 test-site:
     cd site && npm ci --no-audit --no-fund --silent && npm run build --silent
     node site/tests/base-sweep.mjs
+    cd site && npx vite build --base=/prov/ --outDir ../build/prov-site --emptyOutDir --logLevel warn
+    node site/tests/base-sweep.mjs /prov/ build/prov-site
     node site/tests/pattern-keys.mjs
     node site/tests/state-matrix.mjs
     node site/tests/panel-visibility.mjs

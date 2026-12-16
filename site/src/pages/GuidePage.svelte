@@ -1,6 +1,7 @@
 <script>
   import Shell from "../lib/Shell.svelte";
   import Guide from "../lib/Guide.svelte";
+  import { url } from "../lib/urls.js";
 
   const CONTENTS = [
     ["g-install", "Install"], ["g-first", "A first page"], ["g-overleaf", "On Overleaf"],
@@ -12,7 +13,7 @@
 <Shell page="guide">
   <article class="guide">
     <!-- The guide's own outer margin grows flora, as the package's pages do. -->
-    <figure class="flora" aria-hidden="true"><img src="/tikz-flora/img/flora-margin.png" width="268" height="1053" alt=""></figure>
+    <figure class="flora" aria-hidden="true"><img src={url("img/flora-margin.png")} width="268" height="1053" alt=""></figure>
     <header class="lead">
       <p class="sc rubric">From the zip to a page</p>
       <h1>The guide</h1>

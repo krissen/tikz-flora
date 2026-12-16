@@ -1,5 +1,6 @@
 <script>
   import { onMount } from "svelte";
+  import { url } from "./urls.js";
   import { meta as loadMeta, render, show, px, drawnBy } from "./render.js";
   import { setupLine, jobFromState, documentFor, patternDefaults, patternFromQuery, finishesFor, glintFor, TITLE_PAGES, ARCHES } from "./setup.js";
   import { effectiveState, NUMERIC_FIELDS, numericOk } from "./state.js";
@@ -157,7 +158,7 @@
 
   async function start() {
     try {
-      const [m, man] = await Promise.all([loadMeta(), fetch("/tikz-flora/bake/manifest.json").then((r) => r.json())]);
+      const [m, man] = await Promise.all([loadMeta(), fetch(url("bake/manifest.json")).then((r) => r.json())]);
       meta = m;
       allPages = man;
       pattern = patternFromQuery(query, m);
@@ -209,7 +210,7 @@
 
   async function spec(p) {
     if (!specs.has(p)) {
-      const r = await fetch(`/tikz-flora/bake/spec-${p}.lua`);
+      const r = await fetch(url(`bake/spec-${p}.lua`));
       if (!r.ok) throw new Error(`no baked page ${p}`);
       specs.set(p, await r.text());
     }
@@ -591,7 +592,7 @@
             </label>
           {/each}
         {/each}
-        <p class="hint"><a href="/tikz-flora/ornaments/">See every kind on the ornaments page.</a></p>
+        <p class="hint"><a href={url("ornaments/")}>See every kind on the ornaments page.</a></p>
       </details>
       {/if}
       {/if}
@@ -662,7 +663,7 @@
       </details>
       {/if}
       {/if}
-      <p class="hint"><a href="/tikz-flora/guide/#g-reference">Every setting and value</a> is listed in the guide.</p>
+      <p class="hint"><a href={url("guide/#g-reference")}>Every setting and value</a> is listed in the guide.</p>
     {/if}
     {#if line}
       <h2 class="sc">LaTeX settings</h2>
@@ -672,7 +673,7 @@
         {#if project !== "beamer"}<button type="button" onclick={() => copy("document")}>{copied === "document" ? "Copied" : "Copy complete document"}</button>{/if}
       </p>
       <p class="hint">The document compiles with <code>lualatex</code> beside the unzipped
-        <a href="/tikz-flora/tikzflora.zip" download>tikzflora.zip</a>. Your own text grows its own shapes.</p>
+        <a href={url("tikzflora.zip")} download>tikzflora.zip</a>. Your own text grows its own shapes.</p>
     {/if}
   </div>
 
@@ -685,10 +686,10 @@
         <i style:transform={loading ? undefined : `scaleX(${progress})`}></i>
       </div>
       {#if pages.length}
-        <img src={`/tikz-flora/bake/text-${variant}.png`} alt="The example page's text">
+        <img src={url(`bake/text-${variant}.png`)} alt="The example page's text">
         {#if lettered}
           <div class="letters" aria-hidden="true"
-            style={`background:${letterInk};-webkit-mask-image:url(/tikz-flora/bake/letters-${variant}.png);mask-image:url(/tikz-flora/bake/letters-${variant}.png)`}></div>
+            style={`background:${letterInk};-webkit-mask-image:url(${url(`bake/letters-${variant}.png`)});mask-image:url(${url(`bake/letters-${variant}.png`)})`}></div>
         {/if}
       {/if}
     </div>
