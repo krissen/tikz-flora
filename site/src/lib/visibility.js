@@ -1,75 +1,91 @@
-// When a control shows in the mixer, from the measurement.
-//
-// A control shows unless the measurement says the setting changed nothing in
-// the state the mixer is in. The measurement (src/lib/settings-effect.json)
-// is written by tools/settings_effect.lua (`just settings-effect`,
-// docs/testing.md) and has two parts:
-//
-//   reference   R(expression, page kind, layout)[key]: one reference content
-//               per expression (kikko for Geometry, plain flora for Flora),
-//               every layout, both page kinds (A4 or slide; Book is A4).
-//   contexts    P(pattern)[key]: one line per pattern (and the other measured
-//               states), on A4, layout left.
-//
-// The rule: if R for the state differs from R(expression, A4, left), the page
-// has decided the key - answer R for the state. Otherwise answer P(pattern).
-// So perimeterwidth, 0 on a pattern page, still shows in a band where R turns
-// it on, while a key the band turns off is off there. A key, pattern or hero
-// not measured shows the control (better a control that does nothing than a
-// setting nobody can reach); site/tests/panel-visibility.mjs fails for a
-// catalog entry the file lacks and asks for the measurement again.
+// When a control shows in the mixer: conditions over the state, each with
+// the reason it can be read in the engine (lua/flora/). A control is
+// hidden only where the engine cannot use the key in that state, for a
+// reason that holds at every size and seed; otherwise it shows — a
+// control seen without effect on this page is the lesser fault. The
+// measurement (tools/settings_effect.lua --sample, site/tests/withheld.mjs)
+// is the check on these conditions, not their source. An unknown key
+// shows, so a new engine key is reachable before it is classified.
 //
 // `ctx` is the mixer's state as this module reads it:
 //   { project: "article" | "book" | "beamer",
 //     expression: "flora" | "geometry",
 //     layout: a layout name, backdrop: "light" | "dark",
 //     pattern: { name, hero }, randomInk: whether an ink is random }
+// `data.patterns` is the catalog's per-pattern key lists (reads, glint):
+// what each pattern's painter can use, from the engine's own tables.
 
 const hasPattern = (c) => c.pattern.name !== "";
 const hasHero = (c) => c.pattern.hero && c.pattern.hero !== "none";
 
-// The conditions the measurement is not about. Nothing else is decided here.
+// The conditions the engine is not about. Nothing else is decided here.
 export const SHOWS = {
   // Growth is the beamer-floral theme's key, not the engine's.
   growth: (c) => c.project === "beamer",
   // Left out of the panel on purpose (site/README.md): free text, a
-  // compile's cache, a print resolution.
+  // compile's cache, a print resolution, the baked page's furniture.
   tune: () => false,
   cache: () => false,
   giltdpi: () => false,
+  header: () => false,
 };
+
+// The keys a pattern's painter reads (pattern.lua's PATTERN keys and the
+// pattern's name itself); per-pattern availability is the catalog's reads.
+const PATTERN_KEYS = new Set([
+  "pattern",
+  "edge", "hero", "outer", "scale", "patternpalette", "saturation", "finish",
+  "bands", "ground", "ends", "panels", "starfill", "gapfill", "alternate",
+  "glint", "herogilding", "deviant", "stray", "lighten", "bandwidth",
+  "joint", "cellcolour",
+]);
+// Flora's keys, which the pattern branch never reaches (compose.lua paints
+// the pattern instead of the flora, ornaments and all).
+const FLORA_KEYS = new Set(["mix", "visitors", "ornaments", "gilt", "giltenv", "giltlook"]);
 
 // Whether a control shows.
 export function shows(key, ctx, data) {
   const cond = SHOWS[key];
   if (cond) return cond(ctx);
-  // The spin picks new random inks: it is for a random ink only.
+  const hasP = hasPattern(ctx);
+  // The spin picks new random inks: it is for a random ink only
+  // (mix.lua's resolve reads spin only to re-pick random parts).
   if (key === "spin") return Boolean(ctx.randomInk);
-  // A hero's gilding is the hero's, measured on the image.
-  if (key === "herogilding") return hasPattern(ctx) && hasHero(ctx) && data?.heroes?.[ctx.pattern.hero]?.herogilding !== 0;
-  const project = ctx.project === "beamer" ? "beamer" : "article";
-  const at = (expression, kind, layout) => (data?.reference ?? []).find((x) => x.expression === expression && x.project === kind && x.layout === layout);
-  // The cells are numbers, 0 or 1 (a JSON table).
-  const cell = (v) => (v === undefined ? undefined : Number(v));
-  const here = cell(at(ctx.expression, project, ctx.layout)?.keys?.[key]);
-  const base = cell(at(ctx.expression, "article", "left")?.keys?.[key]);
-  if (here !== undefined && here !== base) return here === 1;
-  // P(pattern), its plain page on A4 (dark contexts on a dark page); for
-  // Flora the reference is all there is. Where the pattern's cells were
-  // measured over every mode (data.patterns), the verdict there stands in
-  // for the plain page's cell: 1 if any mode changed the page, 0 only if
-  // every mode measured zero.
-  const plainCell = (name, key) => {
-    const plain = (data?.contexts ?? []).find((x) => x.pattern === name && x.layout === "left" && x.expression === "geometry" && x.backdrop === ctx.backdrop && x.hero === "none" && x.randomInk === 0);
-    const verdict = data?.patterns?.[name]?.[ctx.backdrop]?.[key];
-    return verdict !== undefined ? verdict : cell(plain?.keys?.[key]);
-  };
-  // A flora state with no reference row of its own (a random ink) is its measured context.
-  const f = { project: ctx.project, expression: ctx.expression, layout: ctx.layout, backdrop: ctx.backdrop, pattern: ctx.pattern.name, hero: ctx.pattern.hero ?? "none", randomInk: ctx.randomInk ? 1 : 0 };
-  const exact = (data?.contexts ?? []).find((x) => Object.entries(f).every(([k, v]) => x[k] === v));
-  const p = ctx.pattern.name === "" ? cell(here ?? exact?.keys?.[key]) : plainCell(ctx.pattern.name, key);
-  return p === undefined || p !== 0;
+  // The Fill pick lives in Geometry (its own section there).
+  if (key === "pattern") return ctx.expression === "geometry";
+  if (PATTERN_KEYS.has(key)) {
+    // No pattern, no pattern keys: pattern.lua is reached only with one
+    // (compose.lua), so its keys change nothing on a flora page.
+    if (!hasP) return false;
+    // The hero disc is not painted in a perimeter band (pattern.lua
+    // paints it only outside the band).
+    if ((key === "hero" || key === "herogilding") && ctx.layout === "perimeter") return false;
+    if (key === "herogilding") return hasHero(ctx);
+    // Saturation and lighten reach the hero motif's colours even where
+    // the pattern's own fills bypass them (pattern.lua's role shares).
+    if ((key === "saturation" || key === "lighten") && hasHero(ctx)) return true;
+    // Per-pattern availability from the catalog's reads (the engine's
+    // own tables: touches gates, painter choices).
+    const reads = data?.patterns?.find((p) => p.name === ctx.pattern.name)?.reads;
+    return !reads || reads.includes(key);
+  }
+  // Flora's keys under a pattern: the pattern branch paints no flora.
+  if (FLORA_KEYS.has(key) && hasP) return false;
+  // The perimeter band's keys live on the perimeter layout only
+  // (frames.band / pattern.lua's band); its flora form and density are
+  // the flora band's (compose.lua's flora_band), never a pattern's.
+  if (key === "perimeterwidth") return ctx.layout === "perimeter";
+  if (key === "perimeterflora" || key === "perimeterdensity")
+    return ctx.layout === "perimeter" && !hasP;
+  // Palette: in Flora every part paints. Under a pattern, blooms,
+  // leaves and sprays still derive the pattern's roles when no
+  // colourway is chosen (pattern.lua's M.roles) — reachable there
+  // through the roles themselves, so the parts stay hidden (the same
+  // effect by another visible control). With no pattern chosen the
+  // page is flora and every part paints.
+  if (key === "palette") return !hasP;
+  return true;
 }
 
 // The keys left out of the panel on purpose, not for lack of effect.
-export const LEFT_OUT = new Set(["tune", "cache", "giltdpi"]);
+export const LEFT_OUT = new Set(["tune", "cache", "giltdpi", "header"]);

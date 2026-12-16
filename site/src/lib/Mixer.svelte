@@ -1,9 +1,8 @@
 <script>
   import { onMount } from "svelte";
   import { meta as loadMeta, render, show, px, drawnBy } from "./render.js";
-  import { setupLine, colourParts, documentFor, patternDefaults, patternParts, patternFromQuery, finishesFor, TITLE_PAGES, ARCHES } from "./setup.js";
+  import { setupLine, colourParts, documentFor, patternDefaults, patternParts, patternFromQuery, finishesFor, glintFor, TITLE_PAGES, ARCHES } from "./setup.js";
   import { shows } from "./visibility.js";
-  import EFFECT from "./settings-effect.json";
   import InkPicker from "./InkPicker.svelte";
   import COLOURWAYS from "./colourways.json";
   import { face } from "./ink.js";
@@ -105,6 +104,7 @@
   let offered = $derived.by(() => {
     const out = { ...pat.choices };
     if (out.finish) out.finish = finishesFor(pattern.name, out.finish, meta);
+    if (out.glint) out.glint = glintFor(pattern.name, out.glint, meta);
     return out;
   });
   // A finish the pattern no longer takes falls back to the default.
@@ -137,7 +137,7 @@
     pattern: { name: pattern.name, hero: pattern.hero ?? "none" },
     randomInk: anyRandom,
   });
-  const on = (k) => shows(k, ctx, EFFECT);
+  const on = (k) => shows(k, ctx, { patterns: meta?.catalog.patterns });
   // What an untouched pattern role paints: the chosen colourway's role
   // (its :L:share stripped to the ink), or, with no colourway, the ink of
   // the palette part the role derives from (pattern.lua's ROLE_KEYS);
@@ -430,7 +430,7 @@
       {/if}
       {/if}
 
-      {#if expression === "flora" && on("palette")}
+      {#if on("palette")}
       <h2 class="sc">Inks</h2>
       {#each meta.parts as [part]}
         <div class="row">

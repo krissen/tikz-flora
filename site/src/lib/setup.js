@@ -111,6 +111,17 @@ export function patternDefaults(meta) {
 // only on the patterns that name it). A group's members are as the mixer
 // lists them: an opt-in pattern belongs to its own name and to symbol only.
 // With no pattern chosen every finish is offered (the controls are off).
+// The glint values a pattern can use (catalog patterns[].glint, from the
+// touches module's gates): a mode is offered where some pattern the name
+// can pick takes it, as finishesFor.
+export function glintFor(name, choices, meta) {
+  const patterns = meta?.catalog?.patterns ?? [];
+  const members = patterns.filter((p) => p.name === name || (p.tags.includes(name) && (!p.opt_in || name === "symbol")));
+  if (members.length === 0) return choices;
+  const allowed = new Set(members.flatMap((p) => p.glint ?? []));
+  return choices.filter((v) => v === "off" || allowed.has(v));
+}
+
 export function finishesFor(name, choices, meta) {
   const patterns = meta?.catalog?.patterns ?? [];
   const members = patterns.filter((p) => p.name === name || (p.tags.includes(name) && (!p.opt_in || name === "symbol")));
