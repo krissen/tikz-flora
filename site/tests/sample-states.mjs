@@ -65,11 +65,9 @@ while (states.size < count) {
   const project = pick(["article", "book", "beamer"]);
   const expression = pick(["flora", "geometry"]);
   const layout = pick(layouts);
-  // Geometry sometimes has the flora fill (no pattern), sometimes a group.
-  const pattern = expression === "geometry"
-    ? (rnd() < 0.15 ? "-" : pick([...patterns, ...groups]))
-    : "-";
-  const hero = expression === "geometry" && pattern !== "-" ? pick(heroes) : "none";
+  // Geometry always has a pattern (sometimes a group); Flora none.
+  const pattern = expression === "geometry" ? pick([...patterns, ...groups]) : "-";
+  const hero = expression === "geometry" ? pick(heroes) : "none";
   const backdrop = rnd() < 0.5 ? "light" : "dark";
   const stage = project === "beamer" && rnd() < 0.35 ? pick(["left", "right"]) : "-";
   const edge = expression === "geometry" && pattern !== "-" && rnd() < 0.35 ? pick(EDGES) : "-";
@@ -93,12 +91,9 @@ for (const s of [
       project, expression: "geometry", layout, pattern: "truchet", hero: "none", backdrop: "dark", stage: "-", edge: "-",
     }))),
 ]) add(s);
-// The cases the random draw can miss: Geometry with the flora fill, a
-// staged page, the guilloche edge, and a group name.
+// The cases the random draw can miss: a staged page, the guilloche
+// edge, and a group name.
 for (const s of [
-  { project: "article", expression: "geometry", layout: "left", pattern: "-", hero: "none", backdrop: "light", stage: "-", edge: "-" },
-  { project: "book", expression: "geometry", layout: "surround", pattern: "-", hero: "none", backdrop: "dark", stage: "-", edge: "-" },
-  { project: "beamer", expression: "geometry", layout: "perimeter", pattern: "-", hero: "none", backdrop: "light", stage: "right", edge: "-" },
   { project: "beamer", expression: "geometry", layout: "perimeter", pattern: "kikko", hero: "rosette", backdrop: "light", stage: "right", edge: "-" },
   { project: "beamer", expression: "flora", layout: "left", pattern: "-", hero: "none", backdrop: "dark", stage: "left", edge: "-" },
   { project: "article", expression: "geometry", layout: "left", pattern: "truchet", hero: "none", backdrop: "light", stage: "-", edge: "guilloche" },

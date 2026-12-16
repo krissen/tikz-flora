@@ -27,7 +27,7 @@ const keys = catalog.settings.map((s) => s.key);
 // LEFT_OUT with its reason in visibility.js. The panel's keys are read
 // from the panel itself (Mixer.svelte, which the build compiles), not
 // from a list kept here: every shows() gate the template calls, the
-// pattern-key loop over the catalog's keys, the Fill select, the mix
+// pattern-key loop over the catalog's keys, the Pattern select, the mix
 // sliders (the visitors among them), the layout radios, the spin button
 // and the growth section. A control taken out of the panel drops its key
 // here and fails until it returns or is given a stated reason. A new
@@ -65,7 +65,7 @@ const cases = [
   ["edge", C({ expression: "flora", pattern: { name: "", hero: "none" } }), false],
   ["edge", C({}), true],
   ["pattern", C({ expression: "flora", pattern: { name: "", hero: "none" } }), false],
-  ["pattern", C({ pattern: { name: "", hero: "none" } }), true],
+  ["pattern", C({}), true],
   // per-pattern reads from the catalog
   ["panels", C({ pattern: { name: "sikku_kolam", hero: "none" } }), true],
   ["panels", C({ pattern: { name: "kikko", hero: "none" } }), false],
@@ -124,7 +124,6 @@ const cases = [
   // palette: flora's parts; under a pattern the roles carry the effect
   ["palette", C({ expression: "flora", pattern: { name: "", hero: "none" } }), true],
   ["palette", C({}), false],
-  ["palette", C({ pattern: { name: "", hero: "none" } }), true],
   // left out on purpose, growth only in Beamer
   ["header", C({}), false],
   ["tune", C({}), false],

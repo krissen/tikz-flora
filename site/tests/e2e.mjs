@@ -321,11 +321,11 @@ try {
   await pat.locator("select").selectOption("japanese");
   await settled();
   check(/pattern=japanese, edge=cell/.test(await code()), `a group is not in the line: ${await code()}`);
-  await pat.locator("select").selectOption("");
-  await settled();
-  check(!/pattern|edge=|outer=|scale=/.test(await code()), `flora still has pattern keys in the line: ${await code()}`);
+  check(await pat.locator("select option[value='']").count() === 0, "the pattern pick still offers Flora");
   // Back to Flora for the panel's remaining controls.
   await page.getByRole("button", { name: "Flora", exact: true }).click();
+  await settled();
+  check(!/pattern=|edge=|outer=|scale=/.test(await code()), `flora still has pattern keys in the line: ${await code()}`);
 
   // A ?pattern= that names nothing is ignored: the mixer starts on flora.
   // (A page of its own, so the state above stays.)
@@ -333,7 +333,10 @@ try {
   const freshCode = () => fresh.locator(".controls pre code").textContent();
   await fresh.goto(MIXER + "?pattern=nonesuch");
   await fresh.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
-  check(!/pattern/.test(await freshCode()) && await fresh.locator("details.pattern select").inputValue() === "", `an unknown ?pattern= is not ignored: ${await freshCode()}`);
+  check(!/pattern/.test(await freshCode()) && await fresh.getByRole("button", { name: "Flora", exact: true }).getAttribute("aria-pressed") === "true", `an unknown ?pattern= does not open on Flora: ${await freshCode()}`);
+  await fresh.goto(MIXER + "?expression=geometry");
+  await fresh.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
+  check(/pattern=kikko/.test(await freshCode()), `?expression=geometry with no pattern does not open on kikko: ${await freshCode()}`);
   await fresh.goto(MIXER + "?pattern=truchet");
   await fresh.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
   check(/pattern=truchet/.test(await freshCode()), `?pattern=truchet is not kept: ${await freshCode()}`);
@@ -548,10 +551,11 @@ try {
   }
 
   // The captured worker job is the page the line describes, through click
-  // sequences forth and back: Geometry with the flora fill carries the
-  // flora settings in both, Flora with a pattern retained shows and paints
-  // flora, and a staged perimeter page paints its side (hero reachable,
-  // band width gone), with the band width reaching the painter.
+  // sequences forth and back: Geometry always paints a pattern (kikko the
+  // first time, the remembered one after), Flora with a pattern retained
+  // shows and paints flora, and a staged perimeter page paints its side
+  // (hero reachable, band width gone), with the band width reaching the
+  // painter.
   {
     const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
     await m.addInitScript(() => {
@@ -586,18 +590,16 @@ try {
     check(/mix=\{[^}]*leaves=0/.test(await code()), `the flora weights are not in the line: ${await code()}`);
     let job = await lastJob();
     check(job.pattern === "" && job.mix.leaves === 0, `the flora job does not carry the weights: ${JSON.stringify(job.pattern)}`);
+    const floraSum = await sheetSumOn();
     await m.getByRole("button", { name: "Geometry", exact: true }).click();
     await settled();
     job = await lastJob();
-    check(job.pattern === "" && job.mix.leaves === 0, `geometry with the flora fill paints a pattern or drops the weights: ${JSON.stringify(job)}`);
-    check(/mix=\{[^}]*leaves=0/.test(await code()), `geometry with the flora fill drops the weights from the line: ${await code()}`);
-    await openAll();
-    check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 1,
-      "geometry with the flora fill hides the flora shapes");
-    await m.locator("details.pattern select").selectOption("kikko");
-    await settled();
-    job = await lastJob();
-    check(/^pattern=kikko/.test(job.pattern ?? ""), `the pattern job is not a pattern: ${job.pattern}`);
+    check(/^pattern=kikko/.test(job.pattern ?? ""), `geometry from flora does not paint kikko first: ${job.pattern}`);
+    check(/pattern=kikko/.test(await code()) && !/mix=\{/.test(await code()), `geometry's line is not the pattern's: ${await code()}`);
+    check((await sheetSumOn()) !== floraSum, "geometry from flora did not repaint");
+    check(await m.locator("details.pattern select").inputValue() === "kikko", "geometry's pattern pick is not kikko");
+    check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 0,
+      "geometry shows the flora shapes");
     await m.getByRole("button", { name: "Flora", exact: true }).click();
     await settled();
     job = await lastJob();
@@ -607,6 +609,12 @@ try {
     check(await m.locator(".controls h2", { hasText: /^Inks$/ }).count() === 1, "flora with a retained pattern hides the inks");
     check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 1,
       "flora with a retained pattern hides the shapes");
+    await m.getByRole("button", { name: "Geometry", exact: true }).click();
+    await settled();
+    job = await lastJob();
+    check(/^pattern=kikko/.test(job.pattern ?? "") && /pattern=kikko/.test(await code())
+      && await m.locator("details.pattern select").inputValue() === "kikko",
+      `back to Geometry does not resume kikko: ${job.pattern} / ${await code()}`);
 
     await m.goto(`${MIXER}?project=beamer&expression=geometry&pattern=kikko&hero=rosette&layout=perimeter`);
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });

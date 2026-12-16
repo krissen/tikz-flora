@@ -1,5 +1,5 @@
 // The class test for the mixer's effective state (src/lib/state.js): over
-// a matrix of raw choices, the page the setup line alone describes is the
+// a matrix of raw choices (Geometry always with its pattern), the page the setup line alone describes is the
 // page the worker job paints, and no key shows() hides on the effective
 // page reaches either. The line keeps the theme's layout plus its stage
 // keys where the job carries the painted layout; growth and stage are
@@ -153,9 +153,10 @@ function assertState(raw, label) {
   const lineMap = parseParts(line.replace(/^\\florasetup\{/, "").replace(/\}$/, ""));
   check(("stage" in lineMap) === (raw.project === "beamer" && raw.stage.mode !== "off"),
     `${where}: stage on the line is ${lineMap.stage}, stage choice ${raw.stage.mode} on ${raw.project}`);
-  // Which page it is.
-  const wantPattern = raw.expression === "geometry" && raw.pattern.name !== "";
-  check(eff.isPattern === wantPattern && eff.patternName === (wantPattern ? raw.pattern.name : ""),
+  // Which page it is: Geometry always has a pattern (kikko when none is
+  // named yet), Flora never paints the retained one.
+  const wantPattern = raw.expression === "geometry";
+  check(eff.isPattern === wantPattern && eff.patternName === (wantPattern ? (raw.pattern.name || "kikko") : ""),
     `${where}: active pattern "${eff.patternName}", want pattern page ${wantPattern}`);
   if (eff.pageFlora) {
     check(!("pattern" in ls) && job.pattern === "", `${where}: a flora page carries a pattern`);
@@ -182,7 +183,7 @@ function assertState(raw, label) {
 
 for (const project of ["article", "book", "beamer"])
   for (const expression of ["flora", "geometry"])
-    for (const name of ["", "kikko"])
+    for (const name of ["kikko"])
       for (const layout of ["left", "perimeter", "title"])
         for (const mode of ["off", "right"])
           for (const hero of ["none", "rosette"])
@@ -249,8 +250,9 @@ for (const name of ["truchet", "celtic_knot", "overlapping_circles", "asanoha"])
   r = assertState(raw, "sequence geometry without a pattern name cleared");
   check(r.eff.isPattern, "sequence: geometry with a name is not a pattern page");
   raw.pattern.name = "";
-  r = assertState(raw, "sequence geometry with flora fill");
-  check(r.eff.pageFlora && "mix" in r.ls, `sequence geometry flora fill: flora settings missing: ${r.line}`);
+  r = assertState(raw, "sequence geometry with no pattern named");
+  check(r.eff.isPattern && r.eff.patternName === "kikko" && r.ls.pattern === "kikko",
+    `sequence geometry unnamed: the safe fallback pattern is missing: ${r.line}`);
 }
 
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }

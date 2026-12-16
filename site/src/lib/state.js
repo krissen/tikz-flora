@@ -5,12 +5,14 @@
 // setup line (setup.js) and the worker job — reads only the effective
 // state this module derives from them, never the raw choices.
 //
-// The effective page is flora unless the expression is Geometry with a
-// pattern (or group) named: in Flora the named pattern is not active, and
-// Geometry with Fill=Flora is a flora page whose flora controls show and
-// whose line carries the flora settings. The painted layout counts the
-// stage (a staged Beamer page is painted as its stage's side layout);
-// the line itself keeps the theme's layout plus its stage keys.
+// The effective page is the pattern named in Geometry (Geometry always
+// has one: entering it with none named falls back to kikko, so a state
+// where none is named yet — the catalog not yet loaded, say — still
+// paints a pattern page, never a flora fill), and flora in Flora, where
+// the named pattern is retained in the raw choices but not active. The
+// painted layout counts the stage (a staged Beamer page is painted as
+// its stage's side layout); the line itself keeps the theme's layout
+// plus its stage keys.
 import { shows } from "./visibility.js";
 
 // The title-page layouts: lettered whole pages, exempt from the stage.
@@ -93,7 +95,7 @@ export function effectiveState(raw = {}, meta = null) {
   const paintedLayout = staged ? stage.mode : layout;
 
   const rawPattern = raw.pattern ?? {};
-  const patternName = expression === "geometry" ? (rawPattern.name ?? "") : "";
+  const patternName = expression === "geometry" ? (rawPattern.name || "kikko") : "";
   const isPattern = patternName !== "";
   const pageFlora = !isPattern;
 

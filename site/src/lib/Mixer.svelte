@@ -41,10 +41,12 @@
   let project = $state(["article", "book", "beamer"].includes(query.get("project")) ? query.get("project") : "article");
   let expression = $state(query.get("expression") === "flora" || query.get("expression") === "geometry"
     ? query.get("expression") : (query.get("pattern") ? "geometry" : "flora"));
-  // What fills the page, as \florasetup's pattern, edge, hero, outer and
-  // scale: no name is flora, else a pattern or group name (?pattern=asanoha
-  // opens on one; ?edge=, ?hero=, ?outer= and ?scale= on their values). The
-  // keys besides the name are the catalog's pattern_keys, set once it loads.
+  // What fills the page in Geometry, as \florasetup's pattern, edge, hero,
+  // outer and scale: a pattern or group name, remembered across the
+  // expression switch (?pattern=asanoha opens on one; ?edge=, ?hero=,
+  // ?outer= and ?scale= on their values). Entering Geometry with none
+  // named picks kikko. The keys besides the name are the catalog's
+  // pattern_keys, set once it loads.
   let pattern = $state({ name: query.get("pattern") ?? "", roles: {} });
   // The colourway chosen, as state: the inks are not guessed back into one.
   // It starts at the first colourway, whose inks and seed the panel opens
@@ -161,8 +163,13 @@
       pattern = patternFromQuery(query, m);
       // A role nobody has picked stands at the colourway's own ("look").
       for (const role of m.catalog.pattern_roles) pattern.roles[role.key] ??= "look";
-      // ?pattern= stays only when it names a pattern or a listed group.
-      if (pattern.name && !patterns.some((p) => p.name === pattern.name) && !patternGroups.some(([t]) => t === pattern.name)) pattern.name = "";
+      // ?pattern= stays only when it names a pattern or a listed group;
+      // an unknown one opens on Flora, as it did before Geometry always
+      // carried a pattern. Geometry with none named opens on kikko.
+      if (pattern.name && !patterns.some((p) => p.name === pattern.name) && !patternGroups.some(([t]) => t === pattern.name)) {
+        pattern.name = "";
+        expression = "flora";
+      } else if (expression === "geometry" && !pattern.name) pattern.name = "kikko";
       mix = Object.fromEntries(m.kinds.map(([k, , , d]) => [k, d]));
       ornaments = Object.fromEntries(m.ornaments.flatMap((s) => s.kinds.map(([k, , d]) => [k, d])));
       // Visitors start on here, so the mixer shows them.
@@ -315,7 +322,7 @@
       <fieldset class="choices">
         <legend class="sc">Expression</legend>
         {#each [["flora", "Flora"], ["geometry", "Geometry"]] as [k, name]}
-          <button type="button" aria-pressed={expression === k} onclick={() => { expression = k; changed(); }}>{name}</button>
+          <button type="button" aria-pressed={expression === k} onclick={() => { expression = k; if (k === "geometry" && !pattern.name) pattern.name = "kikko"; changed(); }}>{name}</button>
         {/each}
       </fieldset>
       <fieldset class="layouts">
@@ -425,7 +432,58 @@
         {/if}
       </div>
       <p class="hint">The shapes stay put; only the inks change.</p>
-      {#if eff.isPattern && on("patternpalette")}
+      {/if}
+
+      {#if expression === "geometry"}
+      <details class="pattern" open>
+        <summary>Pattern</summary>
+        <label class="row">
+          <span>Pattern</span>
+          <select bind:value={pattern.name} onchange={changed}>
+            <optgroup label="Groups">
+              {#each patternGroups as [t, m]}<option value={t}>{t.replaceAll("_", " ")} ({m.length})</option>{/each}
+            </optgroup>
+            <optgroup label="Patterns">
+              {#each patterns as p}<option value={p.name} title={p.title}>{shortTitle(p)}</option>{/each}
+            </optgroup>
+          </select>
+        </label>
+        <p class="hint">Pick a pattern, or a group to draw one of its patterns per page. Its keys follow below.</p>
+        {#if on("seed")}
+        <label class="row">
+          <span>New pattern</span>
+          <input type="number" min="1" max="99999" bind:value={seed} onchange={changed}>
+        </label>
+        <p class="spin"><button type="button" onclick={reroll}>Reroll pattern</button></p>
+        {/if}
+        {#if on("density")}
+        <label class="row" title={hint("density")}>
+          <span>Distance to text</span>
+          <input type="range" min="0.2" max="2" step="0.1" bind:value={mix.density} oninput={changed}>
+          <output>{mix.density}</output>
+        </label>
+        {/if}
+        {#each pat.keys as k}
+          {#if !on(k)}{:else if pat.choices[k]}
+            {#if k === "hero"}<p class="hint">Corner motif: one large radial motif at a top corner, which the cells give way to.</p>{/if}
+            <span class="grouplabel" id={`pl-${k}`} title={keyTitle(k)}>{patternLabel(k)}</span>
+            <div class="choices" role="group" aria-labelledby={`pl-${k}`} data-pattern-key={k}>
+              {#each offered[k] as v}
+                <button type="button" aria-pressed={pattern[k] === v}
+                  title={keyTitle(k)} onclick={() => { pattern[k] = v; changed(); }}>{v.replaceAll("_", " ")}</button>
+              {/each}
+            </div>
+          {:else if pat.range[k]}
+            <label class="row" title={keyTitle(k)} data-pattern-key={k}>
+              <span>{patternLabel(k)}</span>
+              <input type="range" min={pat.range[k][0]} max={pat.range[k][1]} step="0.05" bind:value={pattern[k]} oninput={changed}>
+              <output>{pattern[k]}</output>
+            </label>
+          {/if}
+        {/each}
+      </details>
+      {/if}
+      {#if on("patternpalette")}
         <h4 title="What paints each part of the pattern">Pattern inks</h4>
         {#each meta.catalog.pattern_roles as role}
           <div class="row">
@@ -434,7 +492,6 @@
           </div>
         {/each}
         <p class="hint">A role left alone takes the colourway's own.</p>
-      {/if}
       {/if}
 
       {#if on("palette")}
@@ -497,56 +554,6 @@
         <p class="hint"><a href="/ornaments/">See every kind on the ornaments page.</a></p>
       </details>
       {/if}
-      {/if}
-      {#if expression === "geometry"}
-      <details class="pattern" open={!!pattern.name}>
-        <summary>Pattern</summary>
-        <label class="row">
-          <span>Fill</span>
-          <select bind:value={pattern.name} onchange={changed}>
-            <option value="">Flora</option>
-            <optgroup label="Groups">
-              {#each patternGroups as [t, m]}<option value={t}>{t.replaceAll("_", " ")} ({m.length})</option>{/each}
-            </optgroup>
-            <optgroup label="Patterns">
-              {#each patterns as p}<option value={p.name} title={p.title}>{shortTitle(p)}</option>{/each}
-            </optgroup>
-          </select>
-        </label>
-        <p class="hint">Pick a pattern, or a group to draw one of its patterns per page. Its keys follow below.</p>
-        {#if eff.isPattern && on("seed")}
-        <label class="row">
-          <span>New pattern</span>
-          <input type="number" min="1" max="99999" bind:value={seed} onchange={changed}>
-        </label>
-        <p class="spin"><button type="button" onclick={reroll}>Reroll pattern</button></p>
-        {/if}
-        {#if eff.isPattern && on("density")}
-        <label class="row" title={hint("density")}>
-          <span>Distance to text</span>
-          <input type="range" min="0.2" max="2" step="0.1" bind:value={mix.density} oninput={changed}>
-          <output>{mix.density}</output>
-        </label>
-        {/if}
-        {#each pat.keys as k}
-          {#if !on(k)}{:else if pat.choices[k]}
-            {#if k === "hero"}<p class="hint">Corner motif: one large radial motif at a top corner, which the cells give way to.</p>{/if}
-            <span class="grouplabel" id={`pl-${k}`} title={keyTitle(k)}>{patternLabel(k)}</span>
-            <div class="choices" role="group" aria-labelledby={`pl-${k}`} data-pattern-key={k}>
-              {#each offered[k] as v}
-                <button type="button" aria-pressed={pattern[k] === v} disabled={!pattern.name}
-                  title={keyTitle(k)} onclick={() => { pattern[k] = v; changed(); }}>{v.replaceAll("_", " ")}</button>
-              {/each}
-            </div>
-          {:else if pat.range[k]}
-            <label class="row" title={keyTitle(k)} data-pattern-key={k}>
-              <span>{patternLabel(k)}</span>
-              <input type="range" min={pat.range[k][0]} max={pat.range[k][1]} step="0.05" disabled={!pattern.name} bind:value={pattern[k]} oninput={changed}>
-              <output>{pattern[k]}</output>
-            </label>
-          {/if}
-        {/each}
-      </details>
       {/if}
       {#if project === "beamer"}
       <details class="growth">

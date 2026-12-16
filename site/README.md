@@ -122,7 +122,8 @@ in the line's guide, not the panel. A link to the mixer opens the choices
 its query names: `project`, `expression`, `layout`, `way` (a colourway, with
 its seed; `way=original` the package's own), `backdrop`, `gilt`, `giltenv`
 and `giltlook`, and `pattern` with its keys and `patternpalette` roles
-(unknown values are skipped). It does not carry the seed (beyond a
+(unknown values are skipped; `expression=geometry` with no `pattern` opens
+on kikko, and an unknown `pattern` opens on Flora). It does not carry the seed (beyond a
 colourway's own), the mix and ornament weights, the palette inks, the band
 keys, the stage, Growth or the title lettering: those start at their
 defaults, or at the opened colourway's inks. The mixer reads the query when

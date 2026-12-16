@@ -123,9 +123,9 @@ Some text.
   <h3 id="g-mixer">The mixer panel</h3>
   <p>
     Project (Article, Book, Beamer) and expression (Flora, Geometry) stand fixed at the
-    panel's top, with the colourway; the sections below follow the page chosen — Flora's
-    shapes and inks on a flora page (Geometry with <em>Fill: Flora</em> is one), the
-    pattern's controls under a pattern. A control is hidden only where the engine cannot
+    panel's top, with the colourway; the sections below follow the expression — Flora's
+    shapes and inks in Flora, the pattern's controls (always a named pattern) in
+    Geometry. A control is hidden only where the engine cannot
     use its setting at all in that state; it may still show where this page happens not
     to change. In Geometry the labels are
     geometric (<em>Placement</em> for layout, <em>Cell size</em>, <em>Distance to text</em>,

@@ -9,7 +9,7 @@
 //
 // `ctx` is the effective state (state.js): the layout that is painted
 // (the stage counted), the active pattern (empty on a flora page), and
-// the panel's expression, which only the Fill control itself reads:
+// the panel's expression, which only the Pattern control itself reads:
 //   { project: "article" | "book" | "beamer",
 //     expression: "flora" | "geometry",
 //     layout: a layout name, backdrop: "light" | "dark",
@@ -53,7 +53,7 @@ export function shows(key, ctx, data) {
   // The spin picks new random inks: it is for a random ink only
   // (mix.lua's resolve reads spin only to re-pick random parts).
   if (key === "spin") return Boolean(ctx.randomInk);
-  // The Fill pick lives in Geometry (its own section there).
+  // The Pattern pick lives in Geometry (its own section there).
   if (key === "pattern") return ctx.expression === "geometry";
   if (PATTERN_KEYS.has(key)) {
     // No pattern, no pattern keys: pattern.lua is reached only with one
