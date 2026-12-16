@@ -83,6 +83,13 @@ function run.bands()
     end
     local nc = B.NARROW[2]
     out("bands", "narrow " .. p.name, page_text(B.spec(p.name, nc[3], nc[2], false, "light", nc[4])))
+    if p.name == "stars_4_6_12" then
+      -- The narrow slide again with edge=cell: the band is narrower
+      -- than two cells, so the sparser ring's band exception decides
+      -- what stays -- a change there must show in this fingerprint.
+      out("bands", "band stars_4_6_12 cell narrow",
+        page_text(B.spec("stars_4_6_12", 12, { "16:9", 160, 90 }, "cell", "light", { 25, 10, 8, 12 })))
+    end
     for _, layout in ipairs({ "left", "surround", "centered" }) do
       for _, edge in ipairs({ "cell", "fade", "dissolve", "border" }) do
         local spec = { width = 300, height = 240, text = { x0 = 130, y0 = 30, x1 = 280, y1 = 210 }, seed = 7,
