@@ -8,6 +8,9 @@ import { resolve } from "node:path";
 const PAGES = ["index", "mixer/index", "ornaments/index", "guide/index"];
 
 export default defineConfig({
+  // The site is published under https://krissen.github.io/tikz-flora/,
+  // so the base is the one place it is set.
+  base: "/tikz-flora/",
   plugins: [svelte()],
   server: { fs: { allow: [".."] } },
   worker: { format: "es" },

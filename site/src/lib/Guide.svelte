@@ -41,7 +41,7 @@ Some text.
   import { onMount } from "svelte";
   let cat = $state(null);
   onMount(async () => {
-    try { cat = await fetch("/bake/catalog.json").then((r) => r.json()); } catch { cat = null; }
+    try { cat = await fetch("/tikz-flora/bake/catalog.json").then((r) => r.json()); } catch { cat = null; }
   });
   const ARCH = (a) => `${a[0]} to ${a[1]} degrees`;
 </script>
@@ -59,7 +59,7 @@ Some text.
 
   <h3>2. Get the package</h3>
   <p>
-    <a href="/tikzflora.zip" download>Download tikzflora.zip</a> and unzip
+    <a href="/tikz-flora/tikzflora.zip" download>Download tikzflora.zip</a> and unzip
     it into a folder of its own. It holds <code>tikzflora.sty</code>, <code>tikzflora-boot.lua</code>,
     the generator in <code>lua/flora/</code>, a worked example
     <code>example.tex</code>, and a <code>latexmkrc</code> that selects
@@ -116,7 +116,7 @@ Some text.
     page. A non-blue ink also repaints that part's rims, grain and contours,
     so with every part set only a few pen lines stay navy. With
     <code>random</code>, <code>spin=N</code> picks again and changes only
-    the colours. The <a href="/mixer/">mixer</a> shows every ink as a
+    the colours. The <a href="/tikz-flora/mixer/">mixer</a> shows every ink as a
     swatch.
   </p>
 
@@ -179,7 +179,7 @@ Some text.
   <h3 id="g-reference">7. Every option</h3>
   <p>
     Read from the package itself, so it lists exactly what it accepts. The
-    <a href="/mixer/">mixer</a> has a control for each option except <code>tune</code> (free
+    <a href="/tikz-flora/mixer/">mixer</a> has a control for each option except <code>tune</code> (free
     text for the package's own tuning), <code>cache</code> (a compile's render cache),
     <code>giltdpi</code> (a print resolution) and <code>header</code> (the baked page's
     furniture, which the preview cannot show).

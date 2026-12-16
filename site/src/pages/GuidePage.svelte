@@ -12,7 +12,7 @@
 <Shell page="guide">
   <article class="guide">
     <!-- The guide's own outer margin grows flora, as the package's pages do. -->
-    <figure class="flora" aria-hidden="true"><img src="/img/flora-margin.png" width="268" height="1053" alt=""></figure>
+    <figure class="flora" aria-hidden="true"><img src="/tikz-flora/img/flora-margin.png" width="268" height="1053" alt=""></figure>
     <header class="lead">
       <p class="sc rubric">From the zip to a page</p>
       <h1>The guide</h1>

@@ -13,7 +13,7 @@
       header mark, the pendant, and on title pages the crest, flourish,
       tailpiece and corners) picks one ornament kind by weight. Set the
       weights with <code>{"ornaments={moon=2, night=0}"}</code> or in the
-      <a href="/mixer/">mixer</a>.</p>
+      <a href="/tikz-flora/mixer/">mixer</a>.</p>
     <p class="note aside caption">A new kind is one Lua file that registers
       itself; this page draws it with the rest. Each kind is shown with three
       seeds and labelled with the name its weight goes by.</p>

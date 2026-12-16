@@ -26,14 +26,14 @@
   ];
   // The rest of the site, as a contents list.
   const doors = [
-    ["/mixer/", "The mixer", "Choose plants, inks and ornaments; the package grows the page in your browser and writes the settings."],
-    ["/ornaments/", "Ornaments", "Every gilt piece by its place on the page, from cartouches to title corners."],
-    ["/guide/", "The guide", "Install, compile a first page, and every key the package takes."],
+    ["/tikz-flora/mixer/", "The mixer", "Choose plants, inks and ornaments; the package grows the page in your browser and writes the settings."],
+    ["/tikz-flora/ornaments/", "Ornaments", "Every gilt piece by its place on the page, from cartouches to title corners."],
+    ["/tikz-flora/guide/", "The guide", "Install, compile a first page, and every key the package takes."],
   ];
   // Each picture on the page, as the viewer (Lightbox.svelte) shows it: its
   // image, the large copy site-bake makes of it, and its words. Clicking a
   // picture opens its group there.
-  const view = (name, alt, caption) => ({ small: `/img/${name}.jpg`, large: `/img/large/${name}.jpg`, alt, caption });
+  const view = (name, alt, caption) => ({ small: `/tikz-flora/img/${name}.jpg`, large: `/tikz-flora/img/large/${name}.jpg`, alt, caption });
   const FRONT = [view("page-1", "The title page of the example document, with a painted plant up each side meeting at the foot round a gilt crest", "The example document's title page")];
   const SEASON_VIEWS = SEASONS.map((c) => view(`colourway-${c.i}`, `The same page of text with its margin grown in ${c.name.toLowerCase()} inks`, `${c.name}: colourway=${c.key}`));
   const TITLE_VIEWS = TITLES.map(([key, name, what], i) => view(`title-${i + 1}`, `A title page in the ${name.toLowerCase()} layout: ${what.toLowerCase()}`, `${name}: layout=${key}`));
@@ -63,8 +63,8 @@
         fountain-pen inks and finished with gilt. Pick the plants and inks;
         the package does the rest when the document compiles.</p>
       <p class="actions">
-        <a class="button primary" href="/tikzflora.zip" download>Download the package</a>
-        <a class="button" href="/mixer/">Open the mixer</a>
+        <a class="button primary" href="/tikz-flora/tikzflora.zip" download>Download the package</a>
+        <a class="button" href="/tikz-flora/mixer/">Open the mixer</a>
       </p>
       <p class="also">Growing a web page instead? <a href="#engine">web-flora</a>
         is the same garden as a TypeScript package.</p>
@@ -84,7 +84,7 @@
           <a class="enlarge" href={SEASON_VIEWS[i].large} onclick={(e) => enlarge(e, SEASON_VIEWS, i)}>
             <img class="paper" src={SEASON_VIEWS[i].small} width="910" height="1287" loading="lazy" alt={SEASON_VIEWS[i].alt}></a>
           <figcaption class="caption">
-            <span class="line"><span class="sc">{c.name}</span> <a href={`/mixer/?way=${c.key}`}>Use these inks</a></span>
+            <span class="line"><span class="sc">{c.name}</span> <a href={`/tikz-flora/mixer/?way=${c.key}`}>Use these inks</a></span>
             <code>colourway={c.key}</code>
           </figcaption>
         </figure>
@@ -107,7 +107,7 @@
           <a class="enlarge" href={TITLE_VIEWS[i].large} onclick={(e) => enlarge(e, TITLE_VIEWS, i)}>
             <img class="paper" src={TITLE_VIEWS[i].small} width="910" height="1287" loading="lazy" alt={TITLE_VIEWS[i].alt}></a>
           <figcaption class="caption">
-            <span class="line"><span class="sc">{name}</span> <a href={`/mixer/?layout=${key}`}>Try it</a></span>
+            <span class="line"><span class="sc">{name}</span> <a href={`/tikz-flora/mixer/?layout=${key}`}>Try it</a></span>
             <code>layout={key}</code>
           </figcaption>
         </figure>
@@ -122,9 +122,9 @@
       <p class="sc rubric">Plate III</p>
       <h2 id="grow">Watch it grow</h2>
     </header>
-    <video class="paper growth" src="/media/grow.mp4" poster="/img/page-3.jpg" controls muted playsinline preload="none"
+    <video class="paper growth" src="/tikz-flora/media/grow.mp4" poster="/tikz-flora/img/page-3.jpg" controls muted playsinline preload="none"
       width="910" height="1287" aria-label="Page 3 of the example as its margin flora grows from the root">
-      <a href="/media/grow.gif">The animation as a GIF</a>
+      <a href="/tikz-flora/media/grow.gif">The animation as a GIF</a>
     </video>
     <div class="note side">
       <p>The plant starts at its root and grows along the stems. Then the
@@ -173,7 +173,7 @@
           <tr><th scope="row">Written in</th><td>Lua, run by LuaLaTeX</td><td>TypeScript, run in the browser</td></tr>
           <tr><th scope="row">Paints</th><td>The PDF, as it compiles</td><td>A canvas, with WebGL2 or 2D</td></tr>
           <tr><th scope="row">Get it</th>
-            <td><a href="/tikzflora.zip" download>tikzflora.zip</a></td>
+            <td><a href="/tikz-flora/tikzflora.zip" download>tikzflora.zip</a></td>
             <td><a href={NPM}>@alpaca-software/web-flora</a> on npm; source on <a href={REPO}>GitHub</a></td></tr>
         </tbody>
       </table>

@@ -23,16 +23,16 @@
   function dials() {
     import("./dials.js").then((d) => d.toggleDials(garden), (e) => console.error(e));
   }
-  const NAV = [["mixer", "/mixer/", "Mixer"], ["ornaments", "/ornaments/", "Ornaments"], ["guide", "/guide/", "Guide"]];
+  const NAV = [["mixer", "/tikz-flora/mixer/", "Mixer"], ["ornaments", "/tikz-flora/ornaments/", "Ornaments"], ["guide", "/tikz-flora/guide/", "Guide"]];
 </script>
 
 <header class="head" class:tool>
-  <a class="title" href="/" aria-current={page === "home" ? "page" : undefined}>tikz-flora</a>
+  <a class="title" href="/tikz-flora/" aria-current={page === "home" ? "page" : undefined}>tikz-flora</a>
   <nav aria-label="Pages">
     {#each NAV as [k, href, label]}
       <a class="sc" {href} aria-current={page === k ? "page" : undefined}>{label}</a>
     {/each}
-    <a class="sc get" href="/tikzflora.zip" download>Download</a>
+    <a class="sc get" href="/tikz-flora/tikzflora.zip" download>Download</a>
   </nav>
 </header>
 
@@ -56,7 +56,7 @@
       Lua, the margins and the ornaments between them by flora, its
       TypeScript engine.</p>
     <p class="sc">
-      <a href="/guide/#credits">Credits</a> · MIT licence ·
+      <a href="/tikz-flora/guide/#credits">Credits</a> · MIT licence ·
       <a href="https://github.com/wn-mitch/tikz-flora">Source on GitHub</a>
     </p>
   </footer>
