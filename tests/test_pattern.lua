@@ -9,6 +9,7 @@ local Paint = require("flora.paint")
 local P = require("flora.progression")
 local Rng = require("flora.rng")
 local Pattern = require("flora.pattern")
+local K = require("flora.pat_kit")
 
 -- How much a frame paints: its painting operators (strokes and fills). A
 -- frame's bytes are not a measure of it: a cell still being swept carries
@@ -70,20 +71,23 @@ for _, p in ipairs(Patterns.list) do H.check(listed[p.name], p.name .. ": missin
 for _, p in ipairs(Patterns.list) do
   local cells = p.cells({ x0 = 0, y0 = 0, x1 = 200, y1 = 200, size = p.scale, rng = Rng.new(1) })
   if cells[1].tile then
-    local count, keys = {}, {}
+    -- Edge midpoints counted by nearness (K.nearset): the same midpoint
+    -- computed from the two tiles' own vertices differs by rounding
+    -- noise, which a printed decimal key splits at its boundaries.
+    local seen, inside = K.nearset(1e-4), {}
     for _, c in ipairs(cells) do
       local T = c.tile
       for i = 1, #T do
         local a, b = T[i], T[i % #T + 1]
         local mx, my = (a[1] + b[1]) / 2, (a[2] + b[2]) / 2
-        local k = string.format("%.1f,%.1f", mx, my)
-        count[k] = (count[k] or 0) + 1
-        if mx > 40 and mx < 160 and my > 40 and my < 160 then keys[#keys + 1] = k end
+        local e = seen:find(mx, my)
+        if e then e.n = e.n + 1 else e = { n = 1 }; seen:add(mx, my, e) end
+        if mx > 40 and mx < 160 and my > 40 and my < 160 then inside[#inside + 1] = e end
       end
     end
     local odd = 0
-    for _, k in ipairs(keys) do if count[k] ~= 2 then odd = odd + 1 end end
-    H.check(#keys > 20 and odd == 0, p.name .. ": " .. odd .. " tile edges inside the box are not shared by two tiles")
+    for _, e in ipairs(inside) do if e.n ~= 2 then odd = odd + 1 end end
+    H.check(#inside > 20 and odd == 0, p.name .. ": " .. odd .. " tile edges inside the box are not shared by two tiles")
   end
 end
 

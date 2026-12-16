@@ -1066,11 +1066,13 @@ function M.reweave(filter)
               pages = pages + 1
               local bad = 0
               for _, e in ipairs(again.entries) do
-                local k = e.v
-                local f = first:find(e.x, e.y)
-                if f and not k.turn then
-                  compared = compared + 1
-                  if math.abs(f.a - k.a) > 1e-9 then bad = bad + 1 end
+                if not e.dead then
+                  local k = e.v
+                  local f = first:find(e.x, e.y)
+                  if f and not k.turn then
+                    compared = compared + 1
+                    if math.abs(f.a - k.a) > 1e-9 then bad = bad + 1 end
+                  end
                 end
               end
               if bad > 0 then

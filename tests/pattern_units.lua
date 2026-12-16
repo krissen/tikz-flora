@@ -8,6 +8,8 @@
 -- truchet's c.arcs) that meet no other end, inside box {x0, y0, x1, y1}
 -- (the page: a line running off the paper ends there by design).
 
+local K = require("flora.pat_kit")
+
 local M = {}
 
 local function inside(x, y, P)
@@ -49,19 +51,21 @@ function M.count(kept, box)
     end
     if not found then lone = lone + 1 end
   end
-  local count = {}
-  local function key(q) return string.format("%.1f,%.1f", q[1], q[2]) end
+  -- Ends meeting counted by nearness (K.nearset): one end computed
+  -- from the two pieces' own points differs by rounding noise, which
+  -- a printed decimal key splits at its boundaries.
+  local seen = K.nearset(1e-4)
   for _, p in ipairs(pieces) do
     local a, b = ends(p)
-    count[key(a)] = (count[key(a)] or 0) + 1
-    count[key(b)] = (count[key(b)] or 0) + 1
+    for _, q in ipairs({ a, b }) do
+      local e = seen:find(q[1], q[2])
+      if e then e.n = e.n + 1 else seen:add(q[1], q[2], { n = 1 }) end
+    end
   end
   local open = 0
-  for k, n in pairs(count) do
-    local x, y = k:match("^(.-),(.-)$")
-    x, y = tonumber(x), tonumber(y)
-    local inbox = not box or (x > box[1] and x < box[3] and y > box[2] and y < box[4])
-    if n % 2 == 1 and inbox then open = open + 1 end
+  for _, e in ipairs(seen.entries) do
+    local inbox = not box or (e.x > box[1] and e.x < box[3] and e.y > box[2] and e.y < box[4])
+    if e.v.n % 2 == 1 and inbox then open = open + 1 end
   end
   return lone, open
 end
