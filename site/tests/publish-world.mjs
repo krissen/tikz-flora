@@ -1,0 +1,91 @@
+// One scratch world for the publish tests (publish.mjs and
+// publish-push.mjs): a repository with baked data and a dist beside it, and
+// a bare origin in the same directory. Nothing here touches the real
+// repository.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+
+export function world(parent, script) {
+  const dir = mkdtempSync(join(parent, "world-"));
+  const repo = join(dir, "repo");
+  const origin = join(dir, "origin.git");
+  const dist = join(dir, "dist");
+  mkdirSync(repo);
+  mkdirSync(dist);
+
+  const inRepo = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  const git = (...args) => {
+    const r = inRepo(...args);
+    if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const inOrigin = (...args) => spawnSync("git", ["--git-dir", origin, ...args], { cwd: dir, encoding: "utf8" });
+  const originGit = (...args) => {
+    const r = inOrigin(...args);
+    if (r.status !== 0) throw new Error(`git --git-dir origin.git ${args.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const write = (path, text) => {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), text);
+  };
+
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "test@example.invalid");
+  git("config", "user.name", "Test");
+  // The baked data is ignored build output, as in the real repository, so
+  // it is on disk but not in the worktree's status.
+  write(".gitignore", "site/public/\nignored.txt\n");
+  write("README.md", "scratch\n");
+  write("site/package.json", JSON.stringify({ name: "scratch-site", private: true }));
+  // The check from step 2, as the script calls it: --dist names the sweep.
+  write("site/tests/base-sweep.mjs", `
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const args = process.argv.slice(2);
+const dist = args[args.indexOf("--dist") + 1];
+if (readFileSync(join(dist, "index.html"), "utf8").includes("BAD")) {
+  console.error("base-sweep: FAIL");
+  process.exit(1);
+}
+console.log("base-sweep: ok");
+`);
+  git("add", "-A");
+  git("commit", "-q", "-m", "Initial");
+  const head = git("rev-parse", "HEAD");
+
+  write("site/public/bake/manifest.json", "[]");
+  write("site/public/bake/catalog.json", "{}");
+  write("site/public/tikzflora.zip", "zip");
+  write("site/public/img/og.jpg", "jpg");
+  const stamp = (source, dirty = false) => write("site/public/bake/stamp.json", JSON.stringify({ source, dirty, baked: "2026-12-16T00:00:00Z" }));
+  stamp(head);
+
+  writeFileSync(join(dist, "index.html"), '<a href="/tikz-flora/x">x</a>\n');
+  writeFileSync(join(dist, "app.js"), "const x = 1;\n");
+
+  spawnSync("git", ["init", "-q", "--bare", origin], { cwd: dir });
+  git("remote", "add", "origin", origin);
+
+  const run = (...args) => spawnSync("sh", [script, "--repo", repo, "--dist", dist, ...args], { encoding: "utf8" });
+  const localTip = () => inRepo("rev-parse", "-q", "--verify", "refs/heads/gh-pages").stdout.trim();
+  const originTip = () => inOrigin("rev-parse", "-q", "--verify", "refs/heads/gh-pages").stdout.trim();
+  const count = (ref) => Number(inRepo("rev-list", "--count", ref).stdout.trim());
+  // A commit on the branch named, in the repository named (repo or origin).
+  const commitOn = (where, parent, message) => {
+    const g = where === "origin" ? originGit : git;
+    const tree = g("rev-parse", parent + "^{tree}");
+    const sha = g("commit-tree", tree, "-p", parent, "-m", message);
+    g("update-ref", "refs/heads/gh-pages", sha, parent);
+    return sha;
+  };
+  return {
+    dir, repo, origin, dist, head, run, git, originGit,
+    localTip, originTip, count, commitOn,
+    seedOrigin: () => originGit("fetch", "-q", repo, "refs/heads/gh-pages:refs/heads/gh-pages"),
+    files: (ref) => inRepo("ls-tree", "-r", "-z", "--name-only", ref).stdout.split("\0").filter(Boolean).sort().join("\n"),
+    distFiles: () => readdirSync(dist, { recursive: true })
+      .map((f) => relative(dist, join(dist, String(f)))).sort().join("\n"),
+  };
+}

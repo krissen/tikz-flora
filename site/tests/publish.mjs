@@ -11,10 +11,11 @@
 // SITE_PUBLISH_UNDER_TEST, a path, runs another script instead of this
 // repository's (to show this test fails on an earlier version).
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { world as makeWorld } from "./publish-world.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCRIPT = process.env.SITE_PUBLISH_UNDER_TEST || join(ROOT, "tools", "site-publish.sh");
@@ -22,93 +23,7 @@ let failures = 0;
 const check = (cond, msg) => { if (!cond) { failures++; console.error("FAIL: " + msg); } };
 
 const work = mkdtempSync(join(tmpdir(), "site-publish-test-"));
-
-// One scratch world: a repository with baked data and a dist, and a bare
-// origin beside it.
-function world() {
-  const dir = mkdtempSync(join(work, "world-"));
-  const repo = join(dir, "repo");
-  const origin = join(dir, "origin.git");
-  const dist = join(dir, "dist");
-  mkdirSync(repo);
-  mkdirSync(dist);
-
-  const inRepo = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
-  const git = (...args) => {
-    const r = inRepo(...args);
-    if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
-    return r.stdout.trim();
-  };
-  const inOrigin = (...args) => spawnSync("git", ["--git-dir", origin, ...args], { cwd: dir, encoding: "utf8" });
-  const originGit = (...args) => {
-    const r = inOrigin(...args);
-    if (r.status !== 0) throw new Error(`git --git-dir origin.git ${args.join(" ")}: ${r.stderr}`);
-    return r.stdout.trim();
-  };
-  const write = (path, text) => {
-    mkdirSync(dirname(join(repo, path)), { recursive: true });
-    writeFileSync(join(repo, path), text);
-  };
-
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "test@example.invalid");
-  git("config", "user.name", "Test");
-  // The baked data is ignored build output, as in the real repository, so
-  // it is on disk but not in the worktree's status.
-  write(".gitignore", "site/public/\nignored.txt\n");
-  write("README.md", "scratch\n");
-  write("site/package.json", JSON.stringify({ name: "scratch-site", private: true }));
-  // The check from step 2, as the script calls it: --dist names the sweep.
-  write("site/tests/base-sweep.mjs", `
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-const args = process.argv.slice(2);
-const dist = args[args.indexOf("--dist") + 1];
-if (readFileSync(join(dist, "index.html"), "utf8").includes("BAD")) {
-  console.error("base-sweep: FAIL");
-  process.exit(1);
-}
-console.log("base-sweep: ok");
-`);
-  git("add", "-A");
-  git("commit", "-q", "-m", "Initial");
-  const head = git("rev-parse", "HEAD");
-
-  const MANIFEST = "[]";
-  write("site/public/bake/manifest.json", MANIFEST);
-  write("site/public/bake/catalog.json", "{}");
-  write("site/public/tikzflora.zip", "zip");
-  write("site/public/img/og.jpg", "jpg");
-  const stamp = (source, dirty = false) => write("site/public/bake/stamp.json", JSON.stringify({ source, dirty, baked: "2026-12-16T00:00:00Z" }));
-  stamp(head);
-
-  writeFileSync(join(dist, "index.html"), '<a href="/tikz-flora/x">x</a>\n');
-  writeFileSync(join(dist, "app.js"), "const x = 1;\n");
-
-  spawnSync("git", ["init", "-q", "--bare", origin], { cwd: dir });
-  git("remote", "add", "origin", origin);
-
-  const run = (...args) => spawnSync("sh", [SCRIPT, "--repo", repo, "--dist", dist, ...args], { encoding: "utf8" });
-  const localTip = () => inRepo("rev-parse", "-q", "--verify", "refs/heads/gh-pages").stdout.trim();
-  const originTip = () => inOrigin("rev-parse", "-q", "--verify", "refs/heads/gh-pages").stdout.trim();
-  const count = (ref) => Number(inRepo("rev-list", "--count", ref).stdout.trim());
-  // A commit on the branch named, in the repository named (repo or origin).
-  const commitOn = (where, parent, message) => {
-    const g = where === "origin" ? originGit : git;
-    const tree = g("rev-parse", parent + "^{tree}");
-    const sha = g("commit-tree", tree, "-p", parent, "-m", message);
-    g("update-ref", "refs/heads/gh-pages", sha, parent);
-    return sha;
-  };
-  return {
-    dir, repo, origin, dist, head, run, git, originGit,
-    localTip, originTip, count, commitOn,
-    seedOrigin: () => originGit("fetch", "-q", repo, "refs/heads/gh-pages:refs/heads/gh-pages"),
-    files: (ref) => git("ls-tree", "-r", "--name-only", ref).split("\n").filter(Boolean).sort().join("\n"),
-    distFiles: () => readdirSync(join(dist), { recursive: true })
-      .map((f) => relative(dist, join(dist, String(f)))).sort().join("\n"),
-  };
-}
+const world = () => makeWorld(work, SCRIPT);
 
 const says = (r, pattern) => pattern.test(r.stdout + r.stderr);
 const tail = (r) => (r.stdout + r.stderr).trim().split("\n").slice(-6).join("\n");
@@ -153,12 +68,15 @@ try {
     check(w.git("show", "gh-pages:index.html") === '<a href="/tikz-flora/y">y</a>', "changed publish: index.html is not the new dist's");
     check(says(r, /waiting to be pushed/), `changed publish: it does not say it waits: ${tail(r)}`);
 
-    // A file in dist/ that an ignore file names is still published.
+    // A file in dist/ that an ignore file names is still published, and so
+    // is one whose name git quotes (anything not ASCII).
     writeFileSync(join(w.dist, "ignored.txt"), "kept\n");
+    writeFileSync(join(w.dist, "sida med ä och 空.txt"), "kept too\n");
     r = w.run();
-    check(r.status === 0, `ignored file: exit ${r.status}: ${tail(r)}`);
-    check(w.git("cat-file", "-e", "gh-pages:ignored.txt") === "", "ignored file: ignored.txt is not on gh-pages");
-    check(w.files("gh-pages") === w.distFiles(), "ignored file: the commit's files are not dist/'s");
+    check(r.status === 0, `odd file names: exit ${r.status}: ${tail(r)}`);
+    check(w.git("cat-file", "-e", "gh-pages:ignored.txt") === "", "odd file names: ignored.txt is not on gh-pages");
+    check(w.git("cat-file", "-e", "gh-pages:sida med ä och 空.txt") === "", "odd file names: the non-ASCII file is not on gh-pages");
+    check(w.files("gh-pages") === w.distFiles(), "odd file names: the commit's files are not dist/'s");
   }
 
   {

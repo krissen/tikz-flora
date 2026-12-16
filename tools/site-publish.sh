@@ -141,11 +141,13 @@ gitdir=$(gitc rev-parse --absolute-git-dir)
   GIT_INDEX_FILE=$tmp/index git --git-dir "$gitdir" --work-tree "$dist" add -A -f .
 )
 # The commit must hold every file of dist/, whatever the ignore files say.
-GIT_INDEX_FILE=$tmp/index gitc ls-files | LC_ALL=C sort > "$tmp/index-files"
-( cd "$dist" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort ) > "$tmp/dist-files"
-if ! cmp -s "$tmp/index-files" "$tmp/dist-files"; then
-  echo "site-publish: the commit would not hold every file of dist/; refusing" >&2
-  diff -u "$tmp/dist-files" "$tmp/index-files" >&2 || true
+# -z for names git would quote (spaces, accents, anything not ASCII); the
+# byte count is zero exactly when nothing is listed.
+extra=$(GIT_INDEX_FILE=$tmp/index git --git-dir "$gitdir" --work-tree "$dist" ls-files -o -z | wc -c | tr -d ' ')
+missing=$(GIT_INDEX_FILE=$tmp/index git --git-dir "$gitdir" --work-tree "$dist" ls-files -d -z | wc -c | tr -d ' ')
+if [ "$extra" -ne 0 ] || [ "$missing" -ne 0 ]; then
+  echo "site-publish: the commit would not hold every file of dist/ ($extra bytes of names not added, $missing missing); refusing" >&2
+  GIT_INDEX_FILE=$tmp/index git --git-dir "$gitdir" --work-tree "$dist" ls-files -o | head -20 >&2
   exit 1
 fi
 tree=$(GIT_INDEX_FILE=$tmp/index gitc write-tree)
@@ -176,7 +178,10 @@ if [ -n "$local_tip" ] && [ "$local_tip" != "$origin_tip" ]; then
 fi
 if [ "$push" = yes ]; then
   if [ "$ahead" = yes ]; then
-    gitc push origin gh-pages
+    if ! gitc push origin gh-pages; then
+      echo "site-publish: origin refused the push of gh-pages; the local commit is kept" >&2
+      exit 1
+    fi
   else
     echo "site-publish: already published; origin's gh-pages is ${origin_tip:-absent}"
   fi

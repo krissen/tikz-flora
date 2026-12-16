@@ -292,6 +292,12 @@ test-site:
     node site/tests/e2e.mjs
     node site/tests/margins-e2e.mjs
 
+# The push cases of the publish script (site/tests/publish-push.mjs): it
+# creates a bare origin of its own and pushes to it. Not part of test-site,
+# which pushes nothing.
+test-site-push:
+    node site/tests/publish-push.mjs
+
 # Publishes the baked site: builds it, checks every address under the base,
 # and commits dist/ (with an empty .nojekyll) to gh-pages, locally. PUSH, the
 # word push, also pushes gh-pages to origin; without it the recipe says what
