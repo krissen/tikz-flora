@@ -6,7 +6,7 @@
 // the ornaments page draws every kind.
 //
 //   just test-site      (bakes and builds first; needs Google Chrome)
-//   SITE_URL=https://flora.alpacasoft.dev/ node site/tests/e2e.mjs
+//   SITE_URL=https://krissen.github.io/tikz-flora/ node site/tests/e2e.mjs
 //                       (checks a deployed site instead of a local preview)
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -20,8 +20,11 @@ const PORT = process.env.SITE_TEST_PORT || "4317";
 // The site's base, as Vite resolved it (vite.config.js): the local preview
 // is served under it, as on GitHub Pages. SITE_URL, when given, is the
 // published site's own root (which carries the base itself).
-const { default: viteConfig } = await import("../vite.config.js");
+const { default: viteConfig, SITE_ORIGIN } = await import("../vite.config.js");
 const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
+// The site's published address, from the same origin and base the pages are
+// filled from (vite.config.js).
+const SITE_URL = SITE_ORIGIN + BASE;
 const URL = process.env.SITE_URL ? (process.env.SITE_URL.endsWith("/") ? process.env.SITE_URL : process.env.SITE_URL + "/") : `http://127.0.0.1:${PORT}${BASE}`;
 const PAGES = { home: "", mixer: "mixer/", ornaments: "ornaments/", guide: "guide/" };
 const MIXER = URL + PAGES.mixer;
@@ -89,15 +92,20 @@ try {
   watch(page);
 
   // Each page has its own title and link preview, marks itself in the nav,
-  // and links only to things that are served.
+  // and links only to things that are served. Every page's canonical, og:
+  // and twitter: addresses name the page under the site's own address.
   const titles = new Set();
   const links = new Set();
   for (const [name, path] of Object.entries(PAGES)) {
     await page.goto(URL + path);
     const og = (k) => page.locator(`meta[property="og:${k}"]`).getAttribute("content");
-    check(await og("image") === "https://flora.alpacasoft.dev/img/og.jpg", `${name}: og:image is not the absolute preview URL`);
-    check(await og("url") === `https://flora.alpacasoft.dev/${path}`, `${name}: og:url is ${await og("url")}`);
-    check(await page.locator('link[rel="canonical"]').getAttribute("href") === await og("url"), `${name}: canonical differs from og:url`);
+    const pageURL = SITE_URL + path;
+    check(await og("image") === SITE_URL + "img/og.jpg", `${name}: og:image is not the absolute preview URL`);
+    check(await og("url") === pageURL, `${name}: og:url is ${await og("url")}`);
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+    check(canonical === pageURL, `${name}: canonical is ${canonical}, not ${pageURL}`);
+    const twitter = await page.locator('meta[name="twitter:image"]').getAttribute("content");
+    check(twitter === SITE_URL + "img/og.jpg", `${name}: twitter:image is ${twitter}`);
     check(!!(await og("description")), `${name}: no og:description`);
     titles.add(await page.title());
     const current = await page.locator('[aria-current="page"]').first().getAttribute("href");

@@ -2,7 +2,7 @@
   "name": "tikz-flora-site",
   "private": true,
   "type": "module",
-  "description": "flora.alpacasoft.dev: the guide and live mixer for tikz-flora",
+  "description": "The guide and live mixer for tikz-flora, published at krissen.github.io/tikz-flora",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

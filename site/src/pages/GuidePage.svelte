@@ -41,8 +41,11 @@
         and Asa Gray (1887), via Project Gutenberg. The mixer runs the
         package's Lua with <a href="https://github.com/ceifa/wasmoon">wasmoon</a>
         and draws it with <a href="https://mozilla.github.io/pdf.js/">pdf.js</a>.</p>
-      <p>Written with Claude Code. MIT licence. Source on
-        <a href="https://github.com/wn-mitch/tikz-flora">GitHub</a>.</p>
+      <p>This fork of tikz-flora builds on
+        <a href="https://github.com/wn-mitch/tikz-flora">wn-mitch's tikz-flora</a>
+        and the <a href="https://github.com/wn-mitch/flora">flora package</a>.
+        Written with Claude Code. MIT licence. Source on
+        <a href="https://github.com/krissen/tikz-flora">GitHub</a>.</p>
     </div>
   </article>
 </Shell>

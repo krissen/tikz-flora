@@ -58,7 +58,7 @@
       TypeScript engine.</p>
     <p class="sc">
       <a href={url("guide/#credits")}>Credits</a> · MIT licence ·
-      <a href="https://github.com/wn-mitch/tikz-flora">Source on GitHub</a>
+      <a href="https://github.com/krissen/tikz-flora">Source on GitHub</a>
     </p>
   </footer>
 {/if}
