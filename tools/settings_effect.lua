@@ -403,6 +403,11 @@ local function fields_of(name)
     f.pattern = expr == "geometry" and "kikko" or ""
   elseif kind == "pattern" then f.pattern = rest
   elseif kind == "pattern-dark" then f.pattern, f.backdrop = rest, "dark"
+  elseif kind == "pm" then
+    -- pm/<pattern>/<kind>/<layout>/<backdrop>/<hero> (pattern-cells.mjs)
+    local pat, sort, l, bd, hero = rest:match("^([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)$")
+    f.pattern, f.layout, f.backdrop, f.hero = pat, l, bd, hero
+    f.project = sort == "slide" and "beamer" or "article"
   elseif kind == "pattern-kikko" then f.pattern, f.layout = "kikko", rest
   elseif kind == "slide-pattern" then f.project, f.pattern, f.layout = "beamer", "kikko", rest
   elseif kind == "slide-flora" then f.project, f.expression = "beamer", "flora"
@@ -468,6 +473,42 @@ local function write_data(path, cells, work, order)
   lines[#lines + 1] = '  "contexts": ['
   lines[#lines + 1] = table.concat(rows, ",\n")
   lines[#lines + 1] = '  ],'
+  -- The pattern cells measured over every mode (pm/ contexts): a zero
+  -- stands only where every mode measures zero, so the verdict per
+  -- pattern, backdrop and key is 1 if any mode changed the page.
+  local pats = {}
+  for name, cell in pairs(cells) do
+    local pat, _, _, bd = name:match("^pm/([^/]+)/([^/]+)/([^/]+)/([^/]+)/")
+    if pat then
+      pats[pat] = pats[pat] or {}
+      pats[pat][bd] = pats[pat][bd] or {}
+      for k, v in pairs(cell) do
+        if v == "1" then pats[pat][bd][k] = 1
+        elseif (v == "0" or v == "E") and pats[pat][bd][k] == nil then pats[pat][bd][k] = 0 end
+      end
+    end
+  end
+  local patnames = {}
+  for p in pairs(pats) do patnames[#patnames + 1] = p end
+  table.sort(patnames)
+  local patlines = {}
+  for _, p in ipairs(patnames) do
+    local bds = {}
+    for _, bd in ipairs({ "dark", "light" }) do
+      if pats[p][bd] then
+        local kv = {}
+        local ks = {}
+        for k in pairs(pats[p][bd]) do ks[#ks + 1] = k end
+        table.sort(ks)
+        for _, k in ipairs(ks) do kv[#kv + 1] = string.format('"%s": %d', k, pats[p][bd][k]) end
+        bds[#bds + 1] = string.format('"%s": { %s }', bd, table.concat(kv, ", "))
+      end
+    end
+    patlines[#patlines + 1] = string.format('    "%s": { %s }', p, table.concat(bds, ", "))
+  end
+  lines[#lines + 1] = '  "patterns": {'
+  lines[#lines + 1] = table.concat(patlines, ",\n")
+  lines[#lines + 1] = '  },'
   local hs = {}
   for _, h in ipairs(require("flora.pattern_hero").names()) do
     if h ~= "none" then
