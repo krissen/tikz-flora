@@ -52,7 +52,8 @@ for (const r of rows) {
   // visible control — the pattern roles for palette inks under a pattern,
   // the distance-to-text slider for mix's density kind. Reported apart,
   // not counted as hidden with effect.
-  const covered = ctx.expression === "geometry" && ctx.pattern.name !== "" && (key === "palette" || key === "mix");
+  const covered = (ctx.expression === "geometry" && ctx.pattern.name !== "" && (key === "palette" || key === "mix"))
+    || (key === "pattern" && ctx.expression === "flora"); // the expression switch is the pattern control
   if (covered && cell === "1") { coveredBy[key] = (coveredBy[key] ?? 0) + 1; continue; }
   if (!on && cell === "1") { hidden++; hiddenBy[key] = (hiddenBy[key] ?? 0) + 1; console.error(`FAIL: ${key} hidden on ${id} but changes the page`); }
   if (on && cell === "0") shownNoEffectBy[key] = (shownNoEffectBy[key] ?? 0) + 1;

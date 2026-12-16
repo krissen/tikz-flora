@@ -81,17 +81,22 @@ function M.build()
     -- painter reads through pattern.lua's own options are listed first.
     -- tests/test_pattern_reads.lua paints each pattern and fails when
     -- this list and the painter disagree.
-    local reads = { "pattern", "hero", "outer", "scale", "bandwidth", "patternpalette" }
+    local reads = { "pattern", "edge", "hero", "outer", "scale", "patternpalette" }
     local function put(k) reads[#reads + 1] = k end
     -- Saturation and lighten reach a pattern's fills through role_inks'
-    -- shares (pattern.lua); these painters take their cell colours
-    -- outside those shares, so the keys reach only the hero motif there
-    -- (tests/test_pattern_reads.lua paints it).
-    local NO_SHARE = { asanoha = true, celtic_knot = true, overlapping_circles = true, truchet = true }
-    if not NO_SHARE[p.name] then put("saturation"); put("lighten") end
-    -- Edge meets the field generically except where a field panel lays
-    -- its own edge (celtic_knot, pattern.lua's field_panel).
-    if p.name ~= "celtic_knot" then put("edge") end
+    -- shares (pattern.lua:581,603); these painters take their cell
+    -- colours outside those shares, so the keys reach only the hero
+    -- motif there (tests/test_pattern_reads.lua paints it; asanoha's
+    -- saturation still reaches its fills on a dark page, so it stays).
+    local NO_SHARE = { celtic_knot = true, overlapping_circles = true, truchet = true }
+    if not NO_SHARE[p.name] then put("saturation") end
+    local NO_LIGHT = { asanoha = true, celtic_knot = true, overlapping_circles = true, truchet = true }
+    if not NO_LIGHT[p.name] then put("lighten") end
+    -- Bandwidth sizes a pattern's own band turns (truchet's hairpins,
+    -- pat_truchet.lua; cosmatesque's frame line under joint=frame,
+    -- pat_cosmatesque.lua) and the generic band ink (pattern.lua:690);
+    -- cosmatesque's stones otherwise take no band width.
+    if p.name ~= "cosmatesque" then put("bandwidth") end
     -- Bands: the band character (pattern.lua's band_ink), except where
     -- the painter draws no bands (cosmatesque's stones).
     if p.name ~= "cosmatesque" then put("bands") end
