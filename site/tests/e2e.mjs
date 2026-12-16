@@ -806,6 +806,18 @@ try {
       check((await shown()) === Number(target), `${label} typed ${target} shows ${await input.inputValue()}, want ${target}`);
       check((await line()).includes(lineFor(target)), `${label} typed ${target} is not on the line: ${await line()}`);
       if (field === "seed") { await m.waitForTimeout(900); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); check((await lastJob()).seed === Number(target), `seed typed ${target}: the job seed is ${(await lastJob()).seed}`); }
+      // A value confirmed with Enter becomes the value an invalid next
+      // entry falls back to (not the older focus value).
+      const confirmed = field === "seed" ? "42" : field === "growthFps" ? "30" : field === "stageMargin" ? "20" : field === "growthDuration" ? "10" : "50";
+      await input.click();
+      await input.fill(confirmed);
+      await m.keyboard.press("Enter");
+      check((await shown()) === Number(confirmed), `${label} confirmed ${confirmed} with Enter shows ${await input.inputValue()}`);
+      await input.fill(String(t.max * 10));
+      await m.keyboard.press("Tab");
+      check((await shown()) === Number(confirmed), `${label}: invalid entry after Enter-confirm shows ${await input.inputValue()}, want the confirmed ${confirmed}`);
+      check((await line()).includes(lineFor(confirmed)), `${label}: the confirmed ${confirmed} is not on the line after the invalid entry: ${await line()}`);
+      if (field === "seed") { await m.waitForTimeout(900); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); check((await lastJob()).seed === Number(confirmed), `seed: the job seed is ${(await lastJob()).seed}, want the confirmed ${confirmed}`); }
     }
     await m.close();
   }
