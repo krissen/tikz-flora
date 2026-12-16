@@ -26,6 +26,7 @@ local WEIGHTS = {
   { "caught:units on sikku_kolam", 7 }, { "caught:units on celtic_knot", 15 }, { "caught:tiling on khatam", 4 },
   { "caught:onecolour on hexagram_lattice", 4 }, { "caught:onpanel on sikku_kolam", 10 }, { "caught:holes on hexagram_lattice", 4 },
   { "caught:between on hexagram_lattice", 4 }, { "block:ringhole", 60 },
+  { "caught:fragments on kikko", 2 },
   { "block:lacquer", 9 }, { "block:density0", 7 }, { "block:defaults", 40 }, { "block:unitdraw", 43 }, { "block:groundtime", 175 },
   { "block:fadeunder", 35 }, { "block:reweave", 158 }, { "block:aliases", 2 }, { "block:field scale", 79 },
 }
@@ -605,6 +606,28 @@ if S.mine("block:aliases") then
   H.check(#bad2 > 0, "the alias check missed an alias the field no longer reads")
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation alias: %d of 4 pages differ", #bad2)) end
 end
+
+-- A cell standing alone.
+local kikko_cells2 = kikko.cells
+caught("fragments", "kikko", function()
+  kikko.cells = function(env)
+    -- A cell inside the field with every cell round it (within four times
+    -- the cells' spacing) taken away: it stands alone in a clearing.
+    local out = kikko_cells2(env)
+    local c = mid_cell(out, env)
+    if not c then return out end
+    local near = math.huge
+    for _, o in ipairs(out) do
+      local d = (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2
+      if o ~= c and d > 1e-6 and d < near then near = d end
+    end
+    local keep = {}
+    for _, o in ipairs(out) do
+      if o == c or (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2 > 4 * near * 4 then keep[#keep + 1] = o end
+    end
+    return keep
+  end
+end, function() kikko.cells = kikko_cells2 end)
 
 -- One ring gone from the kept cells, for every pattern: the mid kept
 -- cell's ring neighbours taken out of the kept list after painting
