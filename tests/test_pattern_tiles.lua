@@ -261,6 +261,30 @@ do
     local info = Pattern.field_edges(pt.pattern.all, gg, pt.pattern.onpage or {})
     H.check(info.share[byk[keptat]] == 0, "band: the kept dodecagon is alone by the count (share 0)")
   end
+
+  -- The band exception's invariant, on the painted page: in a band, no
+  -- alone cell remains kept except of the sparser kind (the dodecagon),
+  -- at every width, both margin sets and both hard edges. A hexagon or
+  -- square left alone in a band is a loose tile the exception must not
+  -- save -- its ring exceeding the usual radius by rounding noise
+  -- (1e-14 pt) is not the sparser kind.
+  for _, w in ipairs({ 6, 8, 10, 12, 16 }) do
+    for mi, margins in ipairs({ false, { 25, 10, 8, 12 } }) do
+      for _, ed in ipairs({ "cell", "fade" }) do
+        local sp = B.spec("stars_4_6_12", w, { "16:9", 160, 90 }, ed, "light", margins or nil)
+        Paint.reset_resources()
+        local p2 = Compose.page(sp)
+        local info = Pattern.field_edges(p2.pattern.all, p2.pattern.kept, p2.pattern.onpage or {})
+        for _, k in ipairs(p2.pattern.kept) do
+          if info.share[k] == 0 then
+            H.check(k.cell.kind == 12, string.format(
+              "band %dmm margins=%d edge=%s: alone %s cell kept at %.1f,%.1f",
+              w, mi, ed, tostring(k.cell.kind), k.cell.x, k.cell.y))
+          end
+        end
+      end
+    end
+  end
 end
 
 H.done("pattern tiles")

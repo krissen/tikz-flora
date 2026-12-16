@@ -2061,14 +2061,16 @@ function M.paint(spec, pt)
   -- dissolve itself and stay. A layout that places itself (c.fixed) keeps
   -- its own. One stated exception, from M.field_edges' rule: in a
   -- perimeter band narrower than two cells, an alone cell of the sparser
-  -- ring (its ring beyond the usual radius) is not pruned -- the band
-  -- fits only that kind across, so its row is the band, not loose tiles.
+  -- ring (its ring beyond the usual radius by more than rounding noise,
+  -- 1e-9 relative -- a hexagon's ring can exceed the radius by 1e-14 pt
+  -- of pure computation noise) is not pruned -- the band fits only that
+  -- kind across, so its row is the band, not loose tiles.
   if edge ~= "dissolve" and #kept > 1 then
     local lone = M.field_edges(cells, kept, onpage)
     local band_row = band and band.w < 2 * size
     local keep2 = {}
     for _, k in ipairs(kept) do
-      if lone.share[k] == 0 and not k.cell.fixed and not (band_row and lone.ring[k] > lone.nd) then
+      if lone.share[k] == 0 and not k.cell.fixed and not (band_row and lone.ring[k] > lone.nd * (1 + 1e-9)) then
         if base.ground then bare[#bare + 1] = { cell = k.cell, a = 1, jitter = k.jitter } end
       else
         keep2[#keep2 + 1] = k
