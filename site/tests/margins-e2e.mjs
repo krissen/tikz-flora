@@ -45,7 +45,11 @@ for (let y = 0; y <= 4200; y += 300) assert.ok(targetRow(y, 800, 5000) >= y + 60
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = process.env.SITE_TEST_PORT_MARGINS || "4318";
-const URL = `http://127.0.0.1:${PORT}/`;
+// The site's base, as Vite resolved it: the preview serves each page only
+// under it, as on GitHub Pages.
+const { default: viteConfig } = await import("../vite.config.js");
+const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
+const URL = `http://127.0.0.1:${PORT}${BASE}`;
 let failures = 0;
 const check = (ok, msg) => { if (!ok) { failures++; console.error("FAIL: " + msg); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -63,6 +67,8 @@ try {
     const p = await browser.newPage({ viewport: { width: 1280, height: 800 }, ...o });
     p.on("pageerror", (e) => errors.push(`${path}: ${e}`));
     p.on("console", (m) => { if (m.type() === "error") errors.push(`${path}: ${m.text()}`); });
+    p.on("response", (r) => { if (r.status() >= 400) errors.push(`${path}: ${r.status()}: ${r.url()}`); });
+    p.on("requestfailed", (r) => errors.push(`${path}: request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
     await p.goto(URL + path);
     return p;
   };
@@ -329,6 +335,9 @@ try {
     const visit = async () => {
       const p = await ctx.newPage();
       p.on("pageerror", (e) => errors.push(`cache: ${e}`));
+      p.on("console", (m) => { if (m.type() === "error") errors.push(`cache: ${m.text()}`); });
+      p.on("response", (r) => { if (r.status() >= 400) errors.push(`cache: ${r.status()}: ${r.url()}`); });
+      p.on("requestfailed", (r) => errors.push(`cache: request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
       await p.goto(URL);
       await p.waitForFunction(() => window.__floraMargins?.state.tiles[0]?.state === "done", null, { timeout: 60000 });
       const t = await p.evaluate(() => window.__floraMargins.state.tiles[0].timing);

@@ -18,7 +18,11 @@ for (const arg of process.argv.slice(2)) {
   if (i < 1) throw new Error(`expected key=value, got ${arg}`);
   query.set(arg.slice(0, i), arg.slice(i + 1));
 }
-const url = `http://127.0.0.1:${PORT}/tools/renderers.html?${query}`;
+// The site's base, as Vite resolved it: the dev server serves the bench
+// page only under it, as on GitHub Pages.
+const { default: viteConfig } = await import("../vite.config.js");
+const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
+const url = `http://127.0.0.1:${PORT}${BASE}tools/renderers.html?${query}`;
 
 const server = spawn("npx", ["vite", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], { cwd: SITE, stdio: ["ignore", "ignore", "inherit"] });
 let browser, failed = false;

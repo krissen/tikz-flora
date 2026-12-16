@@ -23,7 +23,11 @@ if (!out) throw new Error("usage: node site/tools/pattern-audit.mjs OUTDIR [back
 const opts = Object.fromEntries(process.argv.slice(3).map((a) => a.split("=")));
 mkdirSync(out, { recursive: true });
 const PORT = process.env.PATTERN_AUDIT_PORT || "5179";
-const URL = `http://127.0.0.1:${PORT}/mixer/`;
+// The site's base, as Vite resolved it: the dev server serves the mixer
+// only under it, as on GitHub Pages.
+const { default: viteConfig } = await import("../vite.config.js");
+const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
+const URL = `http://127.0.0.1:${PORT}${BASE}mixer/`;
 
 const catalog = JSON.parse(readFileSync(join(SITE, "public/bake/catalog.json"), "utf8"));
 const names = opts.patterns ? opts.patterns.split(",") : catalog.patterns.map((p) => p.name);
