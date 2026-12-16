@@ -118,7 +118,15 @@ perimeter band's controls stand with the layout choice, as does the
 stage. Four engine keys have no control on purpose: `tune` (free text for
 the package's own tuning), `cache` (a compile's render cache), `giltdpi`
 (a print resolution) and `header` (the baked page's furniture) — they are
-in the line's guide, not the panel.
+in the line's guide, not the panel. A link to the mixer opens the choices
+its query names: `project`, `expression`, `layout`, `way` (a colourway, with
+its seed; `way=original` the package's own), `backdrop`, `gilt`, `giltenv`
+and `giltlook`, and `pattern` with its keys and `patternpalette` roles
+(unknown values are skipped). It does not carry the seed (beyond a
+colourway's own), the mix and ornament weights, the palette inks, the band
+keys, the stage, Growth or the title lettering: those start at their
+defaults, or at the opened colourway's inks. The mixer reads the query when
+it loads; changing a control does not write the query back.
 
 LuaLaTeX runs Lua 5.3 and wasmoon runs Lua 5.4. `just test-lua54` checks
 that both paint identical pages.
