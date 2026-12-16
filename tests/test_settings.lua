@@ -84,5 +84,24 @@ do
   local listed = {}
   for _, p in ipairs(require("flora.catalog").build().pattern_keys) do listed[p.key] = true end
   for k in pairs(Settings.PATTERN) do H.check(listed[k], "catalog pattern_keys lacks " .. k) end
+  -- The mixer's preview carries every pattern key: pattern_preview copies
+  -- each Settings.PATTERN key from the pattern parts into its spec field,
+  -- so a key the preview dropped would paint in the document but not in
+  -- the preview (or the reverse).
+  local probe = {
+    edge = "cell", hero = "rose", outer = "margin", scale = "1.5", saturation = "0.9",
+    finish = "lines", bands = "line", bandwidth = "2", ground = "panel", ends = "whole",
+    panels = "off", lighten = "0.2", joint = "flush", cellcolour = "single", starfill = "split",
+    gapfill = "paper", alternate = "rows", glint = "on", herogilding = "on", deviant = "on", stray = "on",
+  }
+  local parts = { "pattern=asanoha" }
+  for k, v in pairs(probe) do parts[#parts + 1] = k .. "=" .. v end
+  local parsed = Settings.parse(table.concat(parts, ", "))
+  local spec = Settings.pattern_preview({}, table.concat(parts, ", "), "")
+  for k in pairs(Settings.PATTERN) do
+    H.check(probe[k] ~= nil, "the preview probe has no value for " .. k)
+    H.check(spec[Settings.SPEC[k]] == parsed[k] and parsed[k] ~= Settings.PATTERN[k],
+      "pattern_preview drops or alters " .. k)
+  end
 end
 H.done("settings")

@@ -181,8 +181,16 @@ const PAGE = { starfill: "khatam", gapfill: "khatam", alternate: "hexagram_latti
 // ends=closed, panels=on and the star patterns' own choices).
 const VALUE = { ground: "panel", ends: "bleed", panels: "off", joint: "flush", cellcolour: "single", starfill: "split", gapfill: "paper", alternate: "rows" };
 // What else the page needs for the key to show: herogilding gilds the hero's
-// lines, and no hero is on the page unless one is asked for.
-const QUERY = { herogilding: "hero=guilloche" };
+// lines, and no hero is on the page unless one is asked for. Cellcolour
+// shows only at half cell size: at scale 1 the cosmatesque cells on the
+// baked page each show every colour already, so single, varied and auto
+// (the pattern's varied) paint the same page there; at scale 0.5 the
+// smallest cells show one colour and single lays them all in it.
+// No VALUE below may be the key's default (auto for most): a default
+// value cannot show an effect, and the browser loop asserts the change.
+const QUERY = { herogilding: "hero=guilloche", cellcolour: "scale=0.5" };
+for (const [k, v] of Object.entries(VALUE))
+  check(String(v) !== String(pat.defaults[k]), `${k}=${v} is the default (${pat.defaults[k]}), so it cannot show an effect`);
 if (!existsSync(join(SITE, "dist/mixer/index.html"))) check(false, "site/dist is not built (npm run build in site/)");
 else {
   const PORT = process.env.PATTERN_KEYS_PORT || "4318";
