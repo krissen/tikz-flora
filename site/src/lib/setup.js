@@ -31,20 +31,23 @@ export function setupLine(state, meta) {
   }
   if (isPattern) parts.push(...patternParts(pattern, meta));
   // Growth (beamer-floral, not the engine): off writes nothing; timed also
-  // carries its duration and frame rate when they are set.
+  // carries its duration and frame rate when they are set to a positive
+  // number. An emptied field reads back as null, 0 or negative here and
+  // writes nothing, like the theme's own positive lengths require.
+  const positive = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) && Number(v) > 0;
   if (project === "beamer" && growth && growth.mode && growth.mode !== "off") {
     parts.push(`growth=${growth.mode}`);
     if (growth.mode === "timed") {
-      if (growth.duration !== undefined && growth.duration !== "") parts.push(`growth duration=${growth.duration}`);
-      if (growth.fps !== undefined && growth.fps !== "") parts.push(`growth fps=${growth.fps}`);
+      if (positive(growth.duration)) parts.push(`growth duration=${growth.duration}`);
+      if (positive(growth.fps)) parts.push(`growth fps=${growth.fps}`);
     }
   }
   // The theme's stage (beamer-floral, like growth): Beamer only, and only
   // what differs from its defaults (0.39 paperwidth = 62.4mm on 16:9, 12mm).
   if (project === "beamer" && stage && stage.mode && stage.mode !== "off") {
     parts.push(`stage=${stage.mode}`);
-    if (stage.width !== undefined && stage.width !== "" && Number(stage.width) !== 62.4) parts.push(`stage width=${stage.width}mm`);
-    if (stage.margin !== undefined && stage.margin !== "" && Number(stage.margin) !== 12) parts.push(`stage margin=${stage.margin}mm`);
+    if (positive(stage.width) && Number(stage.width) !== 62.4) parts.push(`stage width=${stage.width}mm`);
+    if (positive(stage.margin) && Number(stage.margin) !== 12) parts.push(`stage margin=${stage.margin}mm`);
   }
   // The perimeter band's keys, on the painted perimeter layout only
   // (a staged perimeter page is painted as its side, bandless): the
@@ -163,6 +166,7 @@ const GEOMETRY = {
   centered: "a4paper,left=4.6cm,right=4.6cm,top=3.5cm,bottom=3.5cm",
   title: "a4paper,margin=3.2cm,top=5cm",
   surround: "a4paper,margin=3.2cm",
+  perimeter: "a4paper,margin=3.2cm",
   flank: "a4paper,margin=2.5cm",
   wreath: "a4paper,margin=2.5cm",
   bouquet: "a4paper,margin=2.5cm",

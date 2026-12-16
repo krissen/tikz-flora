@@ -145,12 +145,25 @@ for (const [name, k, v] of [["celtic_knot", "ends", "bleed"], ["asanoha", "finis
     ["beamer", "off", 80, 20, ""],
     ["beamer", "right", 62.4, 12, "stage=right"],
     ["beamer", "left", 80, 10, "stage=left, stage width=80mm, stage margin=10mm"],
+    // An emptied measure (null, 0, negative, empty) writes nothing.
+    ["beamer", "right", null, 0, "stage=right"],
+    ["beamer", "left", "", -3, "stage=left"],
   ];
   const lines = [];
   for (const [project, mode, width, margin, want] of cases) {
     const line = setupLine(effectiveState({ ...base, project, expression: "flora", stage: { mode, width, margin } }, smeta), smeta);
     check(want ? line.includes(want) : !line.includes("stage"), `${project}/${mode}/${width}/${margin} gives "${line}", want ${want || "no stage"}`);
+    check(!/stage (width|margin)=(null|0|-)/.test(line), `${project}/${mode}/${width}/${margin} wrote a bad measure: ${line}`);
     lines.push(line);
+  }
+  // Growth's duration and fps follow the same rule.
+  for (const [duration, fps, wantDur, wantFps] of [
+    [null, null, false, false], [0, -2, false, false], ["", 0, false, false],
+    [9, 25, true, true], [8, 0, true, false],
+  ]) {
+    const line = setupLine(effectiveState({ ...base, project: "beamer", expression: "flora", growth: { mode: "timed", duration, fps } }, smeta), smeta);
+    check(line.includes("growth duration=") === wantDur && line.includes("growth fps=") === wantFps,
+      `growth ${duration}/${fps} gives "${line}"`);
   }
   // The theme's own parser takes the stage lines (its definitions loaded
   // over this repo's engine settings, as the theme loads them).
