@@ -6,11 +6,29 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
-// The machine's git setup (hooks, ignore files, signing) must not reach the
-// tests: every git call and the script itself run with no global or system
-// configuration. Each scratch repository sets what it needs (identity, its
-// own .gitignore).
-export const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+// The environment every git call and the script itself run in. The
+// machine's git setup (hooks, ignore files, signing, identity) must not
+// reach the tests, nor the GIT_* variables of a surrounding git call (a
+// hook's GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, ...). The identity is set
+// here, for both scratch repositories and the script, and
+// user.useConfigOnly forbids git to guess one: a missing identity fails
+// here rather than on another machine.
+export const GIT_ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.invalid",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.invalid",
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "user.useConfigOnly",
+  GIT_CONFIG_VALUE_0: "true",
+};
+for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX"]) {
+  delete GIT_ENV[name];
+}
 
 export function world(parent, script) {
   const dir = mkdtempSync(join(parent, "world-"));
@@ -40,8 +58,6 @@ export function world(parent, script) {
   };
 
   git("init", "-q", "-b", "main");
-  git("config", "user.email", "test@example.invalid");
-  git("config", "user.name", "Test");
   // The baked data is ignored build output, as in the real repository, so
   // it is on disk but not in the worktree's status.
   write(".gitignore", "site/public/\nignored.txt\n");
