@@ -328,7 +328,7 @@
         {/each}
       </fieldset>
 
-      {#if project === "beamer"}
+      {#if project === "beamer" && !eff.titleLayout}
       <fieldset class="choices">
         <legend class="sc">Stage</legend>
         {#each [["off", "Off"], ["right", "Right"], ["left", "Left"]] as [k, name]}

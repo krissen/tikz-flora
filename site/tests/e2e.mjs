@@ -482,6 +482,7 @@ try {
     await m.goto(`${MIXER}?project=beamer&layout=wreath`);
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
     check(await m.getByRole("radio", { name: "Wreath" }).isChecked(), "the beamer Wreath layout is not chosen");
+    check(await m.locator("legend", { hasText: /^Stage$/ }).count() === 0, "the stage buttons show on a title layout, where the stage does not apply");
     check((await m.locator(".sheet img").getAttribute("src")).includes("text-22"), "the beamer title layout is not on the title slide");
     await m.close();
   }
