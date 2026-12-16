@@ -1595,6 +1595,56 @@ do
   end
 end
 
+-- ends=whole under outer=margin (truchet, sikku_kolam: cells that fall
+-- away as units): a band with no cell on the paper is dropped in
+-- choose, so the kept cells are the painted ones -- none lies wholly
+-- outside the paper, none is left out by the fits check at painting,
+-- and no stray is reported laid on an empty page.
+do
+  local function whole_page(name, layout, scale, seed)
+    local sp = { width = 455, height = 256, seed = seed, layout = layout,
+      text = { x0 = 150, y0 = 50, x1 = 390, y1 = 205 } }
+    local lines, y = {}, 196
+    while y > 50 do lines[#lines + 1] = { x0 = 150, x1 = 390, y = y, y0 = y - 2, y1 = y + 8, h = 8, d = 2 }; y = y - 14 end
+    sp.lines = lines
+    Settings.to_spec(Settings.merge(Settings.from_spec(sp),
+      Settings.parse("pattern=" .. name .. ", ends=whole, outer=margin, deviant=on, stray=on"
+        .. (layout == "perimeter" and ", edge=cell" or "") .. ", scale=" .. scale)), sp)
+    sp.layout = layout
+    Paint.reset_resources()
+    return Compose.page(sp)
+  end
+  local function off_paper(c)
+    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+    for _, q in ipairs(c.verts) do
+      x0, y0, x1, y1 = math.min(x0, q[1]), math.min(y0, q[2]), math.max(x1, q[1]), math.max(y1, q[2])
+    end
+    return x1 < 0 or x0 > 455 or y1 < 0 or y0 > 256
+  end
+  for _, name in ipairs({ "truchet", "sikku_kolam" }) do
+    for _, layout in ipairs({ "left", "surround", "perimeter" }) do
+      for _, sc in ipairs({ 0.5, 1.5 }) do
+        for _, seed in ipairs({ 1, 3 }) do
+          local pt = whole_page(name, layout, sc, seed)
+          local off = 0
+          for _, k in ipairs(pt.pattern.kept) do if off_paper(k.cell) then off = off + 1 end end
+          local where = name .. " " .. layout .. " scale " .. sc .. " seed " .. seed
+          H.check(off == 0, where .. ": " .. off .. " kept cells lie entirely outside the paper")
+          H.check((pt.pattern.unfit or 0) == 0, where .. ": " .. (pt.pattern.unfit or 0)
+            .. " kept cells left out by the fits check at painting")
+        end
+      end
+    end
+  end
+  -- The empty page: every band off the paper (left, scale 1.5, seed 3).
+  -- Before the drop in choose, 28 cells stood in kept, none painted,
+  -- and the report said a stray was laid.
+  local pt = whole_page("truchet", "left", 1.5, 3)
+  H.check(#pt.pattern.kept == 0, "truchet left scale 1.5 seed 3: kept is not empty on the empty page")
+  H.check(not (pt.pattern.touches and pt.pattern.touches.stray),
+    "truchet left scale 1.5 seed 3: a stray is reported laid on an empty page")
+end
+
 -- Phyllotaxis: 840 seeds, filled, with no stroke round them.
 do
   local Hero = require("flora.pattern_hero")

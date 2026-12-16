@@ -1982,7 +1982,12 @@ function M.paint(spec, pt)
     kept, offered, bare = {}, 0, {}
     -- Cells that fall away as units: one draw and one verdict per group,
     -- the group kept only when every cell of it that lies on the page
-    -- would be placed, and as far as its least kept cell.
+    -- would be placed, and as far as its least kept cell. A group with
+    -- no cell on the page falls too, dropped here: under outer=margin
+    -- judge still places a cell wholly outside the paper, so without
+    -- this the group stands in kept until the fits check at painting
+    -- leaves it out, and the counts (cells, offered, coverage, the
+    -- touches report) include bands that were never painted.
     local groups = {}
     local verdict = {}
     for _, c in ipairs(list) do
@@ -1993,7 +1998,7 @@ function M.paint(spec, pt)
       local r, jitter = fall:next(), stagger:next()
       local g
       if opts.units and c.group then
-        g = groups[c.group] or { r = r, a = 1, placed = true }
+        g = groups[c.group] or { r = r, a = 1, placed = true, on = false }
         groups[c.group] = g
         r = g.r
       end
@@ -2002,6 +2007,7 @@ function M.paint(spec, pt)
       verdict[#verdict + 1] = { c = c, placed = placed, a = a, grounds = grounds, jitter = jitter, r = r }
       if g then
         if onpage[c] then
+          g.on = true
           g.placed = g.placed and placed
           if placed then g.a = math.min(g.a, a) end
         end
@@ -2010,7 +2016,7 @@ function M.paint(spec, pt)
     for _, v in ipairs(verdict) do
       local placed, a = v.placed, v.a
       local g = opts.units and v.c.group and groups[v.c.group]
-      if g then placed, a = g.placed, g.placed and g.a or 0 end
+      if g then placed, a = g.on and g.placed, g.on and g.placed and g.a or 0 end
       if placed then
         offered = offered + 1
         if a > 0 then
@@ -2329,8 +2335,10 @@ function M.paint(spec, pt)
     -- move (deviant, stray) no longer has its ends at the joints the
     -- drawing laid out, so its ends and its neighbours' are free ends
     -- there however the marks were calculated. A cell left out by
-    -- the fits check below cannot be one judge kept, so it needs no
-    -- place in the predicate.
+    -- the fits check below was never one judge kept — judge measures
+    -- the same footprint on the same field, and choose drops a group
+    -- with no cell on the page (how wholly off-page bands reached
+    -- kept before) — so it needs no place in the predicate.
     if c.annotate then
       local inplace = function(kk)
         local q = plan and plan.at[kk]
@@ -2349,7 +2357,9 @@ function M.paint(spec, pt)
     -- The same precondition for the cell itself, its outline and what it
     -- lays (M.footprint), as judge placed it.
     if not fits("cell", M.footprint(c, base), width / 2 + (c.pad or 0)) then
-      -- Left out. judge keeps no such cell; this holds should it ever.
+      -- Left out. judge kept no such cell (the same footprint on the
+      -- same field, off-page groups dropped in choose), so this holds
+      -- should that ever change.
       pt.pattern_unfit = (pt.pattern_unfit or 0) + 1
     elseif grow then
       -- A "watch it grow" frame (spec.grow, tools/grow-frame.sh) shows a
