@@ -78,6 +78,12 @@ const cases = [
   ["lighten", C({ pattern: { name: "overlapping_circles", hero: "none" } }), false],
   ["finish", C({ pattern: { name: "celtic_knot", hero: "rose" } }), true],
   ["finish", C({ pattern: { name: "celtic_knot", hero: "none" } }), false],
+  // the guilloche band is painted in the role colours, so the same keys
+  // reach it where the fills bypass them, with no hero present
+  ["saturation", C({ pattern: { name: "truchet", hero: "none", edge: "guilloche" } }), true],
+  ["saturation", C({ pattern: { name: "truchet", hero: "none", edge: "cell" } }), false],
+  ["lighten", C({ pattern: { name: "overlapping_circles", hero: "none", edge: "guilloche" } }), true],
+  ["finish", C({ pattern: { name: "celtic_knot", hero: "none", edge: "guilloche" } }), true],
   // hero/herogilding: not in a perimeter band; gilding needs a hero
   ["hero", C({ layout: "perimeter" }), false],
   ["hero", C({}), true],

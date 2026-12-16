@@ -65,8 +65,11 @@ export function shows(key, ctx, data) {
     if (key === "herogilding") return hasHero(ctx);
     // Saturation, lighten and the lines finish reach the hero motif's
     // colours even where the pattern's own fills bypass them
-    // (pattern.lua's role shares and lines flag, on the hero colours).
-    if ((key === "saturation" || key === "lighten" || key === "finish") && hasHero(ctx)) return true;
+    // (pattern.lua's role shares and lines flag, on the hero colours),
+    // and likewise the guilloche band, which is painted in the role
+    // colours round the text (pattern.lua's band_ink on its cell inks).
+    if ((key === "saturation" || key === "lighten" || key === "finish")
+      && (hasHero(ctx) || ctx.pattern.edge === "guilloche")) return true;
     // Per-pattern availability from the catalog's reads (the engine's
     // own tables: touches gates, painter choices).
     const reads = data?.patterns?.find((p) => p.name === ctx.pattern.name)?.reads;

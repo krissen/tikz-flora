@@ -198,6 +198,16 @@ for (const project of ["article", "book", "beamer"])
 // Groups are patterns too.
 assertState(makeRaw({ expression: "geometry", pattern: { ...makeRaw().pattern, name: "japanese" } }), "group");
 
+// The guilloche edge opens saturation, lighten and finish on the patterns
+// whose fills bypass them (the band is painted in the role colours).
+for (const name of ["truchet", "celtic_knot", "overlapping_circles", "asanoha"]) {
+  const r = assertState(makeRaw({
+    expression: "geometry",
+    pattern: { ...makeRaw().pattern, name, edge: "guilloche", hero: "none" },
+  }), "guilloche edge");
+  check(r.ls.saturation !== undefined, `guilloche edge on ${name}: saturation was dropped`);
+}
+
 // A click sequence forth and back: every step's line and job agree, and
 // the raw choices come back when the user returns to them.
 {
