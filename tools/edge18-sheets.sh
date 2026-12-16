@@ -1,5 +1,5 @@
 #!/bin/sh
-# ORDER #18's sheets (tools/edge18_variants.lua rendered into OUT/render18),
+# The sheets (tools/edge18_variants.lua rendered into OUT/render18),
 # one question each, into OUT/sheets18: every value of ground, with
 # magnified crops of where the ground ends; celtic_knot's field panel under
 # ends=closed and ends=bleed, with a magnified corner; finish=lacquer in

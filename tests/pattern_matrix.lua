@@ -80,20 +80,46 @@ local Patterns = require("flora.patterns")
 local Pattern = require("flora.pattern")
 local Color = require("flora.color")
 local Inks = require("flora.inks")
+local K = require("flora.pat_kit")
 local Rng = require("flora.rng")
 
 local M = {}
 local Units = dofile("tests/pattern_units.lua")
 local Panel = dofile("tests/pattern_panel.lua")
 
--- How many of the kept cells have no kept cell near them: nearer than
--- 1.6 times the usual distance to a cell's nearest kept neighbour.
-function M.isolated(kept)
-  local cells = {}
-  for _, k in ipairs(kept) do cells[#cells + 1] = k.cell end
-  if #cells < 2 then return 0 end
-  local info = Pattern.field_edges(cells, kept, {})
-  return info.isolated
+-- How many of the kept cells have no kept cell in their ring. Counted
+-- against the laid list (info.all), not the kept list alone: the ring
+-- is the cell's own in the laid pattern, so a hole in the kept cells
+-- does not widen it over the hole (counting against the kept list
+-- alone measured each cell's nearest kept neighbour and hid exactly
+-- the lone cells this check exists to catch).
+function M.isolated(info)
+  if #info.kept < 2 then return 0 end
+  return Pattern.field_edges(info.all, info.kept, info.onpage or {}).isolated
+end
+
+-- One ring gone from the kept cells, after painting (the engine is
+-- untouched; the kept list is edited here): the mid kept cell's ring
+-- neighbours (within 1.6 median nearest distances in the laid list)
+-- taken out, the cell itself kept. Returns the isolated counts on the
+-- page before and after the surgery: a counting that measures rings
+-- from the kept list alone grows its ring over the hole and misses
+-- the lone cell; counting against the laid list alarms.
+function M.ring_hole(info)
+  local med = Pattern.field_edges(info.all, {}, {}).nd / 1.6
+  local c, bd
+  for _, k in ipairs(info.kept) do
+    local d = (k.cell.x - 60) ^ 2 + (k.cell.y - 120) ^ 2
+    if not bd or d < bd then c, bd = k.cell, d end
+  end
+  if not c then return M.isolated(info), 0 end
+  local r2 = (1.6 * med) ^ 2
+  local kept2 = {}
+  for _, k in ipairs(info.kept) do
+    if k.cell == c or (k.cell.x - c.x) ^ 2 + (k.cell.y - c.y) ^ 2 > r2 then kept2[#kept2 + 1] = k end
+  end
+  local holed = M.isolated({ all = info.all, kept = kept2, onpage = info.onpage })
+  return M.isolated(info), holed
 end
 
 local function key(c) return string.format("%.4f,%.4f,%.4f", c[1], c[2], c[3]) end
@@ -267,13 +293,16 @@ local function on_segment(q, a, b, eps)
   return (q[1] - px) ^ 2 + (q[2] - py) ^ 2 <= eps * eps
 end
 function M.between(info)
-  local at = {}
-  for _, k in ipairs(info.kept) do at[Pattern.cell_key(k.cell)] = k.cell end
+  -- Kept cells by place, matched by nearness (K.nearset): a between
+  -- position is a neighbour's centre computed another way, a rounding
+  -- error from the centre itself.
+  local at = K.nearset(1e-4)
+  for _, k in ipairs(info.kept) do at:add(k.cell.x, k.cell.y, k.cell) end
   local bad = 0
   for _, k in ipairs(info.kept) do
     for _, pl in ipairs(k.cell.plates or {}) do
       local cells = {}
-      for _, q in ipairs(pl.between or {}) do cells[#cells + 1] = at[Pattern.cell_key({ x = q[1], y = q[2] })] end
+      for _, q in ipairs(pl.between or {}) do cells[#cells + 1] = at:find(q[1], q[2]) end
       -- Only the plates the field lays: every cell they lie between kept.
       if pl.between and #cells == #pl.between then
         local P = points(pl[1])
@@ -318,6 +347,20 @@ local function colours_per_star(kept, fillpaths)
     if n > 1 then bad = bad + 1 end
   end
   return bad
+end
+
+-- The ring-hole counts over a pattern's matrix pages (one colourway,
+-- filled, the three grounds, both backdrops): pages, plain, holed.
+function M.ring_hole_pages(name)
+  local pages, plain, holed = 0, 0, 0
+  for _, ground in ipairs({ "auto", "panel", "cells" }) do
+    for _, bd in ipairs({ "light", "dark" }) do
+      local spec = page(name, "colourway=tsuki-mi, finish=filled, ground=" .. ground .. ", backdrop=" .. bd)
+      local p, h = M.ring_hole(paint(spec).pt.pattern)
+      pages, plain, holed = pages + 1, plain + p, holed + h
+    end
+  end
+  return pages, plain, holed
 end
 
 function M.run(floors, filter)
@@ -395,8 +438,11 @@ function M.run(floors, filter)
             -- auto, one panel under panel (and auto on a dark backdrop).
             local gfills = 0
             if base.ground then for _, x in ipairs(rec.fills) do if key(x) == key(base.ground) then gfills = gfills + 1 end end end
+            -- A field ground laid under the cells: the ground role with
+            -- a ground lightness (cosmatesque's ground role is its
+            -- motif's own dark ground, laid nowhere under the cells).
             local has_ground = false
-            for _, r in ipairs(p.roles) do if r == "ground" then has_ground = true end end
+            for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has_ground = true end end
             if has_ground and finish == "filled" then
               if ground == "auto" and bd == "light" and base.ground then fail(c, "edge", "a ground on paper under ground=auto") end
               if (ground == "panel" or (ground == "auto" and bd == "dark")) and gfills ~= 1 then
@@ -436,7 +482,7 @@ function M.run(floors, filter)
             local bad_between = M.between(rec.pt.pattern)
             if bad_between > 0 then fail(c, "between", bad_between .. " plates between cells that leave their outlines") end
             -- fragments: kept cells with no kept neighbour.
-            local iso = M.isolated(rec.pt.pattern.kept)
+            local iso = M.isolated(rec.pt.pattern)
             c.isolated = #rec.pt.pattern.kept > 0 and iso / #rec.pt.pattern.kept or 0
             if floors.isolated and c.isolated > floors.isolated then
               fail(c, "fragments", string.format("%.1f %% of the cells stand alone", 100 * c.isolated))
@@ -768,8 +814,11 @@ M.FADE_COLOURWAYS = { "tsuki-mi", "ember", "usu-zumi", "winter" }
 function M.fadeunder(filter)
   local pages, compared, failures = 0, 0, {}
   for _, p in ipairs(Patterns.list) do
+    -- A field ground to fade under: the ground role with a ground
+    -- lightness (a pattern painting only its own motif ground, like
+    -- cosmatesque, lays none).
     local has = false
-    for _, r in ipairs(p.roles) do if r == "ground" then has = true end end
+    for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
       for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
         for _, bd in ipairs({ "light", "dark" }) do
@@ -816,6 +865,7 @@ M.DEFAULTS = {
   { "ground", "cells" }, { "ends", "cut" }, { "bands", "strap" }, { "bandwidth", "2" }, { "starfill", "split" },
   { "gapfill", "paper" }, { "alternate", "rows" }, { "panels", "on" }, { "lighten", "0.3" }, { "finish", "lines" },
   { "outer", "margin" }, { "edge", "cell" }, { "hero", "rosette" }, { "scale", "2" }, { "saturation", "1" },
+  { "joint", "flush" }, { "cellcolour", "single" },
 }
 function M.defaults(filter)
   local pages, failures = 0, {}
@@ -965,8 +1015,10 @@ M.GROW = { 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1 }
 function M.groundtime(filter, frames)
   local pages, checked, by, failures = 0, 0, {}, {}
   for _, p in ipairs(Patterns.list) do
+    -- A field ground to time: the ground role with a ground lightness
+    -- (see M.fadeunder).
     local has = false
-    for _, r in ipairs(p.roles) do if r == "ground" then has = true end end
+    for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
       for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
         local form = (ground == "panel" or ground == "auto") and "panel" or "piece"
@@ -1020,17 +1072,22 @@ function M.groundtime(filter, frames)
 end
 
 -- The pages of M.reweave: the field drawn once (pattern_opts.reweave =
--- false) and woven again, kolam by its closed ends, celtic_knot (whose
--- closed ends are its field panel) by pattern_opts. Returns the pages, the
--- cells compared and the failures.
+-- false) and woven again, kolam and truchet by their closed ends,
+-- celtic_knot (whose closed ends are its field panel) by pattern_opts.
+-- Returns the pages, the cells compared and the failures.
 M.EDGES = { "dissolve", "cell", "fade", "border", "guilloche" }
 function M.reweave(filter)
   local pages, compared, failures = 0, 0, {}
   local function shares(name, setup, layout, opts)
     local spec = page(name, setup, layout)
     spec.pattern_opts = opts
-    local by = {}
-    for _, k in ipairs(paint(spec).pt.pattern.kept) do by[Pattern.cell_key(k.cell)] = k end
+    -- Kept cells by place, matched by nearness (K.nearset) between the
+    -- two drawings: the woven cell stands where the first cell stood.
+    -- put, not add: at a place two cells share (a kolam dot and the loop
+    -- round it) the later cell is the match, as the engine's first
+    -- shares are put too.
+    local by = K.nearset(1e-4)
+    for _, k in ipairs(paint(spec).pt.pattern.kept) do by:put(k.cell.x, k.cell.y, k) end
     return by
   end
   for _, p in ipairs(Patterns.list) do
@@ -1046,11 +1103,14 @@ function M.reweave(filter)
               local again = shares(p.name, setup, layout, woven)
               pages = pages + 1
               local bad = 0
-              for cell, k in pairs(again) do
-                local f = first[cell]
-                if f and not k.turn then
-                  compared = compared + 1
-                  if math.abs(f.a - k.a) > 1e-9 then bad = bad + 1 end
+              for _, e in ipairs(again.entries) do
+                if not e.dead then
+                  local k = e.v
+                  local f = first:find(e.x, e.y)
+                  if f and not k.turn then
+                    compared = compared + 1
+                    if math.abs(f.a - k.a) > 1e-9 then bad = bad + 1 end
+                  end
                 end
               end
               if bad > 0 then

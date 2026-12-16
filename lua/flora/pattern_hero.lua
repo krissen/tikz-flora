@@ -83,31 +83,41 @@ local function rosette(x, y, R, ink)
 end
 
 -- Seeds set as a sunflower sets them: the k-th at radius c sqrt(k) and
--- k golden angles round, larger outward, in bands of colour from the gold
--- centre to the blooms' ink.
+-- k golden angles round, in bands of colour from the gold centre to the
+-- red rim. 840 seeds, each seed's radius a share of R that
+-- grows from 0.010 at the centre to 0.034 at the rim (0.010 + 0.024
+-- t^0.65 for the k-th of N, t = k/N; measured on the mock), so the seeds
+-- are very small at the centre and almost touching at the rim. No
+-- contour line round them.
 local function phyllotaxis(x, y, R, ink)
-  local N, BANDS = 420, 6
-  -- The outermost seed, its outline and its construction line within R.
-  local c = (R - 0.5) / (sqrt(N) + 0.6)
+  local N, BANDS = 840, 6
+  -- The outermost seed and its outline within R: the centres end at
+  -- 0.966R - 0.5, the largest seed's radius is 0.034R.
+  local c = (R * 0.966 - 0.5) / sqrt(N)
   local ga = pi * (3 - sqrt(5))
-  local bands = {}
-  for b = 1, BANDS do bands[b] = {} end
+  local bands, bandmax = {}, {}
+  for b = 1, BANDS do bands[b] = {}; bandmax[b] = 0 end
   for k = 1, N do
     local t = k / N
     local b = math.min(BANDS, math.floor(sqrt(t) * BANDS) + 1)
     local r, a = c * sqrt(k), k * ga
-    table.insert(bands[b], circle(x + r * cos(a), y + r * sin(a), c * (0.25 + 0.3 * t)))
+    local rad = R * (0.010 + 0.024 * t ^ 0.65)
+    bandmax[b] = math.max(bandmax[b], rad)
+    table.insert(bands[b], circle(x + r * cos(a), y + r * sin(a), rad))
   end
   local rings = {}
   for b = 1, BANDS do
     local t = (b - 1) / (BANDS - 1)
-    local fill = Paint.mix(ink.accent, ink.fill[1], t)
-    local rim = c * sqrt(N * (b / BANDS) ^ 2)
+    local fill = Paint.mix(ink.fill[1], ink.accent, t)
+    local rim = c * sqrt(N * (b / BANDS) ^ 2) + bandmax[b]
     rings[b] = { r = math.min(R, rim + 0.6 * c + 0.3),
       construct = function(pt) pt:stroke(bands[b], ink.line, 0.4, 1, { many = true }) end,
       paint = function(pt)
-        K.fill(pt, bands[b], fill, ink, { many = true, outline = true })
-        pt:stroke(bands[b], ink.band, 0.06 * c, 1, { many = true })
+        if ink.lines then
+          pt:stroke(bands[b], ink.band, ink.linew or 0.6, 1, { many = true })
+        else
+          K.fill(pt, bands[b], fill, ink, { many = true })
+        end
       end }
   end
   return rings
@@ -125,11 +135,12 @@ local function rose(x, y, R, ink)
   local ri = (Rr - 2 * r) * 0.62
   local sm = sin(pi / m)
   local rr = ri * sm / (1 + sm)
-  -- The window is a dark disc (the role `dark`, pattern.lua) with the
-  -- paper's light tracery, painted as it is on any backdrop, so its ground
+  -- The window is a dark disc (the role `dark`, pattern.lua) with light
+  -- tracery of its own role (ink.tracery, the paper by default, gold
+  -- under herogilding), painted as it is on any backdrop, so its ground
   -- stays darker than its tracery on a dark page too.
   -- Under the lines finish there is no disc, and the tracery is line work.
-  local light = ink.lines and ink.band or ink.paper or ink.core
+  local light = ink.lines and ink.band or ink.tracery or ink.core
   local dark = ink.dark or ink.band
   local rings = {}
   -- The inner rose.
@@ -255,7 +266,7 @@ local function guilloche(x, y, R, ink)
   return rings
 end
 
--- Turned circles (ORDER #12, after the study's sketch t-09): forty equal
+-- Turned circles: forty equal
 -- circles whose centres stand on a circle, turned evenly about the
 -- centre, so that together they fill a ring from a third of the radius
 -- to the whole; each circle a narrow band of fine lines. Not the
@@ -282,8 +293,8 @@ local function turned_circles(x, y, R, ink)
     end } }
 end
 
--- A disc of overlapping circles (ORDER #12, after the study's sketch
--- t-01): the circles of the overlapping-circles lattice, each through its
+-- A disc of overlapping circles: the circles of the
+-- overlapping-circles lattice, each through its
 -- six neighbours' centres, cut to a disc of three of their radii, inside a rim of two rings; the seven middle circles in
 -- the accent. A finite figure: the pattern overlapping_circles is the
 -- lattice without end.
@@ -349,8 +360,121 @@ local function circle_disc(x, y, R, ink)
   }
 end
 
+-- The cosmatesque roundel (pat_cosmatesque.lua's cell is the same
+-- figure without the ring): a hexagon of Sierpinski triangles in a ring of pointed
+-- triangles on a dark ground. The hexagon is six sectors; each sector is
+-- subdivided like a Sierpinski gasket to `depth`, its smallest upward
+-- triangles coloured in turn. The holes keep the hexagon's dark ground
+-- at every level but the smallest, whose inverted triangles are the
+-- paper, as in the mock. The ring is one dark annulus with 48 pointed
+-- triangles on it -- base on its inner edge, point outward to the rim,
+-- alternating red and gold -- inside a thin inner circle; there is
+-- no outer circle beyond the rim.
+--
+-- The grounds (hexagon and ring) are the dark role, painted as-is on
+-- any backdrop (the rose window's way, below), so the figure does not
+-- turn inside out on a dark page. Depth follows the size: the smallest
+-- triangle's side kept at least about 2.8 pt (1 mm), between 1 level
+-- and `cap` (4 for the hero disc, 2 for pat_cosmatesque.lua's cell).
+-- `shift` (pat_cosmatesque.lua's neighbour colouring) turns the
+-- leaf palette by that many places, at depth 1 only: there every leaf
+-- takes the one colour the shift names, where deeper cells already
+-- show all three within the cell.
+local function cosmatesque(x, y, R, ink, cap, shift)
+  cap = tonumber(cap) or 4
+  local u = R / 80
+  local Rh = 0.74 * R
+  local depth = math.max(1, math.min(cap,
+    math.floor(math.log(math.max(Rh / 2.8, 1)) / math.log(2))))
+  local turn = depth == 1 and (tonumber(shift) or 0) % 3 or 0
+  local ground = ink.dark or ink.band
+  local hex = {}
+  for k = 0, 5 do
+    local a = pi / 2 + k * pi / 3
+    hex[#hex + 1] = { x + Rh * cos(a), y + Rh * sin(a) }
+  end
+  local palette = { ink.accent, ink.fill[1], ink.fill[2] }
+  local leaves, holes = { {}, {}, {} }, {}
+  local function mid(a, b) return { (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 } end
+  local function sub(a, b, c, d, code)
+    local ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+    if d == 1 then
+      local ci = (code + turn) % 3 + 1
+      leaves[ci][#leaves[ci] + 1] = K.path({ a, ab, ca })
+      leaves[ci][#leaves[ci] + 1] = K.path({ b, bc, ab })
+      leaves[ci][#leaves[ci] + 1] = K.path({ c, ca, bc })
+      holes[#holes + 1] = K.path({ ab, bc, ca })
+      return
+    end
+    sub(a, ab, ca, d - 1, code * 3)
+    sub(b, bc, ab, d - 1, code * 3 + 1)
+    sub(c, ca, bc, d - 1, code * 3 + 2)
+  end
+  for k = 1, 6 do
+    sub({ x, y }, hex[k], hex[k % 6 + 1], depth, 0)
+  end
+  -- The ring: one dark annulus with 48 pointed triangles on it (measured
+  -- on the mock: 24 red and 24 gold), their bases on its inner edge
+  -- covering 82% of the turn, their points outward to the rim,
+  -- alternating red and gold.
+  local r1, r2, NT = 0.88 * R, 0.98 * R, 48
+  local tris = { {}, {} }
+  for k = 0, NT - 1 do
+    local a = 2 * pi * k / NT
+    local half = 0.82 * pi / NT
+    local apex = { x + r2 * cos(a), y + r2 * sin(a) }
+    local b0 = { x + r1 * cos(a - half), y + r1 * sin(a - half) }
+    local b1 = { x + r1 * cos(a + half), y + r1 * sin(a + half) }
+    tris[k % 2 + 1][#tris[k % 2 + 1] + 1] = K.path({ b0, b1, apex })
+  end
+  local annulus = { { "o", x, y, r2 }, { "o", x, y, r1 } }
+  local spokes = {}
+  for k = 1, 6 do spokes[#spokes + 1] = K.seg({ x, y }, hex[k]) end
+  local rings = {
+    { r = Rh + 0.6 * u,
+      construct = function(pt)
+        pt:stroke(K.path(hex), ink.line, 0.4, 1)
+        pt:stroke(spokes, ink.line, 0.4, 1, { many = true })
+      end,
+      paint = function(pt)
+        K.fill(pt, K.path(hex), ground, ink)
+        if #holes > 0 then K.fill(pt, holes, ink.paper, ink, { many = true }) end
+        for ci = 1, 3 do
+          if #leaves[ci] > 0 then K.fill(pt, leaves[ci], palette[ci], ink, { many = true, outline = true }) end
+        end
+        pt:stroke(K.path(hex), ground, 1.2 * u, 1)
+      end },
+    { r = R,
+      construct = function(pt)
+        pt:stroke(circle(x, y, r1), ink.line, 0.4, 1)
+        pt:stroke(circle(x, y, r2), ink.line, 0.4, 1)
+      end,
+      paint = function(pt)
+        K.fill(pt, annulus, ground, ink, { evenodd = true })
+        K.fill(pt, tris[1], ink.accent, ink, { many = true })
+        K.fill(pt, tris[2], ink.fill[1], ink, { many = true })
+        pt:stroke(circle(x, y, r2), ground, 1.8 * u, 1)
+        pt:stroke(circle(x, y, r1 - 0.02 * R), ink.band, 0.9 * u, 1)
+      end },
+  }
+  if not ink.lines then
+    for _, ring in ipairs(rings) do
+      for _, k in ipairs({ "paint", "construct" }) do
+        local f = ring[k]
+        ring[k] = function(pt)
+          pt.metal = pt.metal + 1
+          local ok, err = pcall(f, pt)
+          pt.metal = pt.metal - 1
+          if not ok then error(err, 0) end
+        end
+      end
+    end
+  end
+  return rings
+end
+
 M.motifs = { rosette = rosette, phyllotaxis = phyllotaxis, rose = rose, guilloche = guilloche,
-  turned_circles = turned_circles, circle_disc = circle_disc }
+  turned_circles = turned_circles, circle_disc = circle_disc, cosmatesque = cosmatesque }
 
 -- The roles (pattern.lua's M.roles) each motif paints with.
 M.roles = {
@@ -360,6 +484,7 @@ M.roles = {
   guilloche = { "band", "line", "a", "accent" },
   turned_circles = { "band", "line", "a" },
   circle_disc = { "band", "line", "a", "accent" },
+  cosmatesque = { "dark", "paper", "band", "line", "a", "b", "accent" },
 }
 
 -- The names hero= accepts, sorted, then none.

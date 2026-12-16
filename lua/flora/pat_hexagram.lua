@@ -7,7 +7,7 @@ local K = require("flora.pat_kit")
 local sqrt, cos, sin, rad = math.sqrt, math.cos, math.sin, math.rad
 
 -- The whole star is one figure in one colour, its six tips and its middle
--- alike, outlined in a thin dark line (ORDER #13). The rhombs between the
+-- alike, outlined in a thin dark line. The rhombs between the
 -- stars (each two triangles, one from each star's hexagon) lie between two
 -- stars and are laid only when both are kept (pattern.lua's plates,
 -- `between`), so the field ends along the stars' outline. The gapfill and

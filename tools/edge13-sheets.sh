@@ -1,5 +1,5 @@
 #!/bin/sh
-# ORDER #13's sheets (tools/edge13_variants.lua rendered into OUT/render13):
+# The knot sheets (tools/edge13_variants.lua rendered into OUT/render13):
 # the knot field running off the paper or closing inside it, in every
 # layout, on the slide and the A4 page; khatam's and hexagram's defaults and
 # keys; asanoha, seigaiha and kikko in gold on a ground. The text block is

@@ -9,6 +9,7 @@ local Paint = require("flora.paint")
 local P = require("flora.progression")
 local Rng = require("flora.rng")
 local Pattern = require("flora.pattern")
+local K = require("flora.pat_kit")
 
 -- How much a frame paints: its painting operators (strokes and fills). A
 -- frame's bytes are not a measure of it: a cell still being swept carries
@@ -70,20 +71,23 @@ for _, p in ipairs(Patterns.list) do H.check(listed[p.name], p.name .. ": missin
 for _, p in ipairs(Patterns.list) do
   local cells = p.cells({ x0 = 0, y0 = 0, x1 = 200, y1 = 200, size = p.scale, rng = Rng.new(1) })
   if cells[1].tile then
-    local count, keys = {}, {}
+    -- Edge midpoints counted by nearness (K.nearset): the same midpoint
+    -- computed from the two tiles' own vertices differs by rounding
+    -- noise, which a printed decimal key splits at its boundaries.
+    local seen, inside = K.nearset(1e-4), {}
     for _, c in ipairs(cells) do
       local T = c.tile
       for i = 1, #T do
         local a, b = T[i], T[i % #T + 1]
         local mx, my = (a[1] + b[1]) / 2, (a[2] + b[2]) / 2
-        local k = string.format("%.1f,%.1f", mx, my)
-        count[k] = (count[k] or 0) + 1
-        if mx > 40 and mx < 160 and my > 40 and my < 160 then keys[#keys + 1] = k end
+        local e = seen:find(mx, my)
+        if e then e.n = e.n + 1 else e = { n = 1 }; seen:add(mx, my, e) end
+        if mx > 40 and mx < 160 and my > 40 and my < 160 then inside[#inside + 1] = e end
       end
     end
     local odd = 0
-    for _, k in ipairs(keys) do if count[k] ~= 2 then odd = odd + 1 end end
-    H.check(#keys > 20 and odd == 0, p.name .. ": " .. odd .. " tile edges inside the box are not shared by two tiles")
+    for _, e in ipairs(inside) do if e.n ~= 2 then odd = odd + 1 end end
+    H.check(#inside > 20 and odd == 0, p.name .. ": " .. odd .. " tile edges inside the box are not shared by two tiles")
   end
 end
 
@@ -849,6 +853,818 @@ do
   local on = page({ pattern = { asanoha = 1 }, pattern_ground = "on" })
   H.check(off.pattern.inks.ground == nil, "asanoha painted a ground with ground unset")
   H.check(on.pattern.inks.ground ~= nil and on.pattern.grounded > 0, "ground=on painted no ground")
+end
+
+-- Truchet's ends (auto, closed, bleed, whole, cut) over the edge modes,
+-- in a field and in a perimeter band, under both outer values, light and
+-- dark, at two seeds, with a reservation beside the text: under every
+-- ends but cut every band end in the field's interior is shared by
+-- exactly two arcs and no arc crosses another; under all of them the
+-- arcs keep the field's gap (pattern.lua's GAP plus half the band) from
+-- the text and the reservation (tests/pattern_units.lua). The crossing
+-- count (the expensive invariant) runs on the ends that draw hairpins.
+do
+  local Units = dofile("tests/pattern_units.lua")
+  local truchet = Patterns.by_name.truchet
+  local function truchet_case(case)
+    local c = { pattern = { truchet = 1 }, seed = case.seed or 7,
+      reserve = { { 150, 238, 230, 262 } } }
+    for k, v in pairs(case) do c[k] = v end
+    return c
+  end
+  local function truchet_check(case, deep, painted)
+    local label = "truchet ends=" .. (case.pattern_ends or "auto") .. " edge=" .. case.pattern_edge
+      .. " " .. case.layout .. (case.pattern_outer and " outer=" .. case.pattern_outer or "")
+      .. (case.pattern_scale and " scale=" .. case.pattern_scale or "")
+      .. (case.backdrop and " " .. case.backdrop or "") .. " seed " .. (case.seed or 7)
+    local pt2, _, sp2 = page(truchet_case(case))
+    H.check(#pt2.pattern.kept > 0, label .. ": no cell kept")
+    local box = { 3, 3, sp2.width - 3, sp2.height - 3 }
+    local ff = Pattern.field_factor(sp2, truchet)
+    local w = Pattern.band_ink({}, truchet, sp2, (sp2.pattern_scale or 1) * ff, ff).width
+    if case.pattern_ends ~= "cut" then
+      local open, crossings, mind = Units.truchet(pt2.pattern.kept, box, deep, painted and w or nil)
+      H.check(open == 0, label .. ": " .. open .. " band ends inside the field are not shared by exactly two arcs")
+      if deep then H.check(crossings == 0, label .. ": " .. crossings .. " arc crossings") end
+      if painted then
+        H.check(mind > w, string.format("%s: unjoined arcs come within %.2f pt, a band width %.2f: the painted bands touch", label, mind, w))
+      end
+    end
+    -- The gap check reads the cells' paths as painted: under a band's
+    -- border edge the clip at the inner edge (and round the reservation)
+    -- is what keeps the gap there, and the paths run past it to be cut.
+    if not (case.layout == "perimeter" and case.pattern_edge == "border") then
+      local rects = { { sp2.text.x0, sp2.text.y0, sp2.text.x1, sp2.text.y1 } }
+      for _, r in ipairs(sp2.reserve or {}) do rects[#rects + 1] = r end
+      local clear = Units.clearance(pt2.pattern.kept, rects)
+      H.check(clear >= 6 + w / 2 - 1e-6,
+        string.format("%s: arcs come within %.2f pt of the text or reservation (gap plus half band is %.2f)", label, clear, 6 + w / 2))
+    end
+    return pt2, sp2
+  end
+  -- A hairpin is a round turn: every sampled point of a hairpin arc
+  -- (a cell's arcs past its two tile arcs) stands one radius, half a
+  -- tile, from the corner it turns about -- the midpoint of its two
+  -- ends on a straight run, a tile corner at a turn. Returns the
+  -- greatest deviation from that radius, in pt.
+  local function hairpin_deviation(pt2)
+    local worst = 0
+    for _, k in ipairs(pt2.pattern.kept) do
+      local cell = k.cell
+      if cell.arcs and cell.verts then
+        local V = cell.verts
+        local s = math.sqrt((V[2][1] - V[1][1]) ^ 2 + (V[2][2] - V[1][2]) ^ 2)
+        for i, p in ipairs(cell.arcs) do
+          if i > 2 then
+            local pts = Units.polyline(p)
+            local A, B = pts[1], pts[#pts]
+            local C = { (A[1] + B[1]) / 2, (A[2] + B[2]) / 2 }
+            if math.abs(A[1] - B[1]) > 1e-4 and math.abs(A[2] - B[2]) > 1e-4 then
+              for _, v in ipairs(V) do
+                local da = math.sqrt((v[1] - A[1]) ^ 2 + (v[2] - A[2]) ^ 2)
+                local db = math.sqrt((v[1] - B[1]) ^ 2 + (v[2] - B[2]) ^ 2)
+                if math.abs(da - s / 2) < 0.01 and math.abs(db - s / 2) < 0.01 then C = v end
+              end
+            end
+            for _, q in ipairs(pts) do
+              local d = math.abs(math.sqrt((q[1] - C[1]) ^ 2 + (q[2] - C[2]) ^ 2) - s / 2)
+              if d > worst then worst = d end
+            end
+          end
+        end
+      end
+    end
+    return worst
+  end
+  local ENDS = { "auto", "closed", "bleed", "whole", "cut" }
+  local function deep_ends(ends) return ends == "auto" or ends == "closed" or ends == "bleed" end
+  for _, ends in ipairs(ENDS) do
+    for _, edge in ipairs({ "dissolve", "cell", "fade", "border", "guilloche" }) do
+      truchet_check({ layout = "surround", pattern_edge = edge, pattern_ends = ends }, deep_ends(ends))
+    end
+    for _, edge in ipairs({ "cell", "border", "fade", "dissolve", "rows" }) do
+      truchet_check({ layout = "perimeter", pattern_edge = edge, pattern_ends = ends, perimeter_width = 12,
+        text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } }, deep_ends(ends))
+    end
+  end
+  for _, ends in ipairs({ "closed", "whole" }) do
+    truchet_check({ layout = "surround", pattern_edge = "cell", pattern_ends = ends, pattern_outer = "margin" }, true)
+    truchet_check({ layout = "perimeter", pattern_edge = "cell", pattern_ends = ends, pattern_outer = "margin",
+      perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } }, true)
+    truchet_check({ layout = "surround", pattern_edge = "cell", pattern_ends = ends, backdrop = "dark" }, true)
+    truchet_check({ layout = "surround", pattern_edge = "cell", pattern_ends = ends, seed = 11 }, true)
+    truchet_check({ layout = "perimeter", pattern_edge = "cell", pattern_ends = ends, seed = 11,
+      perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } }, true)
+    truchet_check({ layout = "left", pattern_edge = "cell", pattern_ends = ends }, true)
+  end
+  -- The hairpin meetings: round
+  -- hairpins, and a tile dropped wherever two bands would meet in the
+  -- paint, across layouts, scales and seeds under the default edge
+  -- (dissolve, where the walls are thinnest), and every edge and outer
+  -- at two seeds. Painted separation is checked throughout (mind > a
+  -- band width between bands sharing no end).
+  for _, layout in ipairs({ "left", "right", "surround" }) do
+    for _, scale in ipairs({ 0.5, 1, 1.7 }) do
+      for seed = 1, 8 do
+        truchet_check({ layout = layout, pattern_edge = "dissolve", pattern_scale = scale, seed = seed }, true, true)
+      end
+    end
+  end
+  for _, edge in ipairs({ "dissolve", "cell", "fade", "border", "guilloche" }) do
+    for _, outer in ipairs({ "bleed", "margin" }) do
+      for _, seed in ipairs({ 1, 5 }) do
+        truchet_check({ layout = "surround", pattern_edge = edge, pattern_outer = outer, seed = seed }, true, true)
+      end
+    end
+  end
+  -- The narrow margin: on a 360x270 surround page whose
+  -- text leaves only a thin field at scale 0.5, the field is almost
+  -- all edge, so the meeting drops take a far larger share than on
+  -- open pages -- measured 5.7-7.7% of the tiles the field kept (of
+  -- 464 at bandwidth 1, seeds 1-6; the worst at bandwidth 0.25) --
+  -- but still no meetings, no open ends, and no painted touch. The
+  -- share is measured on the closed drawing itself: tiles the field
+  -- kept (not blocked) against cells it returned.
+  do
+    local orig_cells = truchet.cells
+    local last
+    truchet.cells = function(env)
+      local cs = orig_cells(env)
+      if env.blocked then
+        local s, n = env.size, 0
+        for i = math.floor(env.x0 / s) - 1, math.ceil(env.x1 / s) do
+          for j = math.floor(env.y0 / s) - 1, math.ceil(env.y1 / s) do
+            if not env.blocked(i * s + s / 2, j * s + s / 2) then n = n + 1 end
+          end
+        end
+        last = { n, n - #cs }
+      end
+      return cs
+    end
+    for _, bw in ipairs({ 1, 0.25 }) do
+      for seed = 1, 6 do
+        truchet_check({ layout = "surround", pattern_edge = "dissolve", pattern_scale = 0.5,
+          pattern_bandwidth = bw, seed = seed, width = 360, height = 270,
+          text = { x0 = 45, y0 = 40, x1 = 315, y1 = 230 } }, true, true)
+        H.check(last ~= nil and last[1] > 0 and last[2] / last[1] <= 0.10,
+          "truchet narrow margin bw=" .. bw .. " seed " .. seed .. ": dropped share "
+            .. (last and string.format("%.1f%% (%d/%d)", 100 * last[2] / last[1], last[2], last[1]) or "unmeasured")
+            .. " over the 10% bound")
+      end
+    end
+    truchet.cells = orig_cells
+  end
+  -- The hairpins stay round turns at every scale.
+  for _, scale in ipairs({ 0.5, 1, 1.7 }) do
+    local pt2 = truchet_check({ layout = "surround", pattern_edge = "dissolve", pattern_scale = scale, seed = 3 }, true, true)
+    local V = pt2.pattern.kept[1].cell.verts
+    local s = math.sqrt((V[2][1] - V[1][1]) ^ 2 + (V[2][2] - V[1][2]) ^ 2)
+    local dev = hairpin_deviation(pt2)
+    H.check(dev < 0.02 * s, "truchet hairpins scale " .. scale .. ": a hairpin stands up to " .. string.format("%.3f", dev)
+      .. " pt off its circle (radius " .. string.format("%.2f", s / 2) .. ")")
+  end
+  -- The pgf backend ends the bands butt too (paint.lua's cap in both
+  -- branches); the painted joints themselves are measured in pixels
+  -- in tests/test_pattern_raster.py.
+  do
+    local pgfpt = page({ pattern = { truchet = 1 }, layout = "surround", pattern_edge = "cell", backend = "pgf" })
+    H.check(pgfpt:body():find("\\pgfsetbuttcap", 1, true) ~= nil,
+      "truchet pgf: no butt-capped band stroke (the core streak is back in pgf)")
+  end
+  -- The closed field's cost stays in the meeting search's segment
+  -- tests: one whole-field search, then each trial drop
+  -- rescores only the tile pairs its changed tiles touch, instead of
+  -- searching the whole field per candidate. Counted, not timed, so
+  -- the bound holds on any machine; before the optimisation the same
+  -- page examined 2,985,936 segment pairs in 13 whole searches (4
+  -- dropped tiles), this page's shape being the slowest measured.
+  do
+    local Meetings = require("flora.pat_truchet_meetings")
+    Meetings.counters.segment_tests = 0
+    Meetings.counters.full_searches = 0
+    Meetings.counters.layouts = 0
+    page({ width = 595, height = 842, layout = "surround", pattern = { truchet = 1 },
+      pattern_scale = 0.5, seed = 7, text = { x0 = 595 * .3, y0 = 842 * .25, x1 = 595 * .75, y1 = 842 * .75 } })
+    local c = Meetings.counters
+    H.check(c.full_searches == 1,
+      "truchet perf: " .. c.full_searches .. " whole-field meeting searches on one closed drawing, not 1")
+    H.check(c.layouts <= 12,
+      "truchet perf: " .. c.layouts .. " wall layouts on one closed drawing (more than one per trial drop plus the first)")
+    H.check(c.segment_tests <= 500000,
+      "truchet perf: " .. c.segment_tests .. " segment-pair tests on the slowest page shape, not at most 500000 (was 2985936)")
+  end
+  -- The tiles list reused between a field's first and closed drawings
+  -- keyed by box, size and stream state (band strips never reuse,
+  -- their paths are shifted in place): a page repainted after other
+  -- scales, sizes, seeds and a band is still the same page, and the
+  -- other scale is still itself.
+  do
+    local function tbody(opts) return page(opts):body() end
+    local first = tbody({ layout = "surround", pattern = { truchet = 1 }, seed = 7 })
+    local other = tbody({ layout = "surround", pattern = { truchet = 1 }, seed = 7, pattern_scale = 0.5 })
+    H.check(other ~= first, "truchet tiles cache: scale 0.5 paints the scale 1 page")
+    tbody({ layout = "perimeter", pattern = { truchet = 1 }, seed = 7, pattern_scale = 0.5,
+      pattern_edge = "cell", perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } })
+    tbody({ width = 595, height = 842, layout = "surround", pattern = { truchet = 1 }, seed = 8 })
+    H.check(tbody({ layout = "surround", pattern = { truchet = 1 }, seed = 7 }) == first,
+      "truchet tiles cache: the first page repainted after other scales, sizes, seeds and a band differs")
+    H.check(tbody({ layout = "surround", pattern = { truchet = 1 }, seed = 7, pattern_scale = 0.5 }) == other,
+      "truchet tiles cache: the scale 0.5 page repainted differs")
+  end
+  -- Mutations: each invariant fails when its fault is put back.
+  do
+    local orig_cells = truchet.cells
+    truchet.cells = function(env)
+      local cs = orig_cells(env)
+      if env.blocked then
+        for _, c in ipairs(cs) do
+          local arcs = {}
+          for i = 1, math.min(2, #c.arcs) do arcs[i] = c.arcs[i] end
+          c.arcs = arcs
+        end
+      end
+      return cs
+    end
+    local mpt, _, msp = page(truchet_case({ layout = "surround", pattern_edge = "cell", pattern_ends = "closed" }))
+    truchet.cells = orig_cells
+    local mopen = Units.truchet(mpt.pattern.kept, { 3, 3, msp.width - 3, msp.height - 3 }, false)
+    H.check(mopen > 0, "mutation (truchet hairpins stripped): open ends not caught")
+    local kept2 = {}
+    for i, k in ipairs(mpt.pattern.kept) do kept2[i] = k end
+    kept2[#kept2 + 1] = { cell = { arcs = { { { "m", -5, 135 }, { "l", 365, 135 } } } } }
+    local _, mcross = Units.truchet(kept2, { 3, 3, msp.width - 3, msp.height - 3 }, true)
+    H.check(mcross > 0, "mutation (an arc drawn across the field): crossings not caught")
+    local ff = Pattern.field_factor(msp, truchet)
+    local w = Pattern.band_ink({}, truchet, msp, (msp.pattern_scale or 1) * ff, ff).width
+    local bad_clear = Units.clearance({ kept2[#kept2] },
+      { { msp.text.x0, msp.text.y0, msp.text.x1, msp.text.y1 } })
+    H.check(bad_clear < 6 + w / 2, "mutation (an arc across the text): the gap check not caught")
+    -- Flattened hairpins (straight chords for the turns): the roundness
+    -- check catches them.
+    truchet.cells = function(env)
+      local cs = orig_cells(env)
+      for _, c in ipairs(cs) do
+        for i = 3, #c.arcs do
+          local A = c.arcs[i][1]
+          local L = c.arcs[i][#c.arcs[i]]
+          local bx, by = L[#L - 1], L[#L]
+          c.arcs[i] = { { "m", A[2], A[3] }, { "l", (A[2] + bx) / 2, (A[3] + by) / 2 }, { "l", bx, by } }
+        end
+      end
+      return cs
+    end
+    local fpt = page(truchet_case({ layout = "surround", pattern_edge = "cell", pattern_ends = "closed" }))
+    truchet.cells = orig_cells
+    local V2 = fpt.pattern.kept[1].cell.verts
+    local s2 = math.sqrt((V2[2][1] - V2[1][1]) ^ 2 + (V2[2][2] - V2[1][2]) ^ 2)
+    H.check(hairpin_deviation(fpt) >= 0.02 * s2, "mutation (truchet hairpins flattened to chords): the roundness check not caught")
+    -- Round caps back on the bands: no butt-capped stroke remains for
+    -- the streak check to find.
+    local K = require("flora.pat_kit")
+    truchet.cells = function(env)
+      local cs = orig_cells(env)
+      for _, c in ipairs(cs) do
+        c.paint = function(pt, cell, ink) K.band(pt, cell.arcs, ink, { many = true, core = "accent" }) end
+      end
+      return cs
+    end
+    local cpt = page({ pattern = { truchet = 1 }, layout = "surround", pattern_edge = "cell", backend = "pgf" })
+    truchet.cells = orig_cells
+    H.check(cpt:body():find("\\pgfsetbuttcap", 1, true) == nil, "mutation (truchet bands with round caps): the pgf butt-cap check not caught")
+  end
+  -- Growth: truchet's turns and the phyllotaxis hero (840 seeds, no
+  -- contour) grow frame by frame and end at the finished page.
+  local function growcheck(label, opts)
+    local sizes = {}
+    for _, g in ipairs({ 0, 0.3, 0.6, 0.9, 1 }) do
+      local o = { grow = g }
+      for k, v in pairs(opts) do o[k] = v end
+      sizes[#sizes + 1] = painted(page(o):body())
+    end
+    H.check(sizes[1] < sizes[2] and sizes[2] < sizes[3] and sizes[3] < sizes[4],
+      label .. ": spec.grow frames do not grow")
+    local grown = { grow = 1 }
+    for k, v in pairs(opts) do grown[k] = v end
+    H.check(page(grown):body() == page(opts):body(),
+      label .. ": spec.grow = 1 differs from the page")
+  end
+  growcheck("truchet closed", { pattern = { truchet = 1 }, pattern_ends = "closed",
+    layout = "surround", pattern_edge = "cell" })
+  growcheck("phyllotaxis hero", { pattern_hero = "phyllotaxis" })
+end
+
+-- The 4.6.12 stars: every star point lies inside its own tile, so no ray
+-- ends free (the tiling check above holds the tiles edge to edge).
+do
+  local cells = Patterns.by_name.stars_4_6_12.cells(
+    { x0 = 0, y0 = 0, x1 = 200, y1 = 200, size = 15, rng = Rng.new(1) })
+  local kinds, bad = {}, 0
+  local function inside(x, y, P)
+    local c, j = false, #P
+    for i = 1, #P do
+      local a, b = P[i], P[j]
+      if (a[2] > y) ~= (b[2] > y) and x < (b[1] - a[1]) * (y - a[2]) / (b[2] - a[2]) + a[1] then c = not c end
+      j = i
+    end
+    return c
+  end
+  for _, c in ipairs(cells) do
+    kinds[c.kind] = (kinds[c.kind] or 0) + 1
+    if c.x > 40 and c.x < 160 and c.y > 40 and c.y < 160 then
+      for i = 2, #c.verts, 2 do
+        if not inside(c.verts[i][1], c.verts[i][2], c.tile) then bad = bad + 1 end
+      end
+    end
+  end
+  H.check(kinds[12] and kinds[6] and kinds[4], "stars_4_6_12: a tile kind is missing")
+  H.check(bad == 0, "stars_4_6_12: " .. bad .. " star points lie outside their tile (a ray ends free)")
+end
+
+-- Cosmatesque (joint auto, gap, flush, frame; every edge mode; field
+-- and perimeter band; light and dark; scales 1 and 0.5; a reservation):
+-- neighbouring hexagons never overlap; under flush and frame there is
+-- no gap between neighbours; under gap the grout is one width
+-- everywhere (0.07 of a side shrunk a cell, so the paper between
+-- neighbours is 2 * 0.07 * cos(30°) of the full side, in proportion to
+-- the cell). The hero's ring keeps 24 + 24 triangles and the cell's
+-- recursion depth stays at most 2 at any cell size.
+do
+  local cosma = Patterns.by_name.cosmatesque
+  -- A kept cell's painted hexagon: its verts scaled about their
+  -- centroid to the radius the cell paints with (c.R, which the gap
+  -- joint shrinks and flush/frame leave at the full side), never
+  -- rebuilt from the centre and never recomputed from the joint:
+  -- a perimeter strip's copy carries R with it (pattern.lua), turned
+  -- for its side, so the outline is read from the verts themselves
+  -- at the painted radius.
+  local function cellpoly(c)
+    local cx, cy = 0, 0
+    for _, v in ipairs(c.verts) do cx, cy = cx + v[1], cy + v[2] end
+    cx, cy = cx / #c.verts, cy / #c.verts
+    local Rc = math.sqrt((c.verts[1][1] - cx) ^ 2 + (c.verts[1][2] - cy) ^ 2)
+    local s = (c.R or Rc) / Rc
+    local P = {}
+    for _, v in ipairs(c.verts) do P[#P + 1] = { cx + (v[1] - cx) * s, cy + (v[2] - cy) * s } end
+    return P, cx, cy
+  end
+  local function inside_strict(q, P)
+    for i = 1, #P do
+      local a, b = P[i], P[i % #P + 1]
+      local ex, ey = b[1] - a[1], b[2] - a[2]
+      if (ex * (q[2] - a[2]) - ey * (q[1] - a[1])) / math.sqrt(ex * ex + ey * ey) <= 1e-6 then
+        return false
+      end
+    end
+    return true
+  end
+  local function seg_d(q, a, b)
+    local dx, dy = b[1] - a[1], b[2] - a[2]
+    local l2 = dx * dx + dy * dy
+    local t = l2 > 0 and ((q[1] - a[1]) * dx + (q[2] - a[2]) * dy) / l2 or 0
+    t = math.max(0, math.min(1, t))
+    return math.sqrt((q[1] - a[1] - t * dx) ^ 2 + (q[2] - a[2] - t * dy) ^ 2)
+  end
+  local function seg_seg(a, b, c, d)
+    local function cross(o, p, q) return (p[1] - o[1]) * (q[2] - o[2]) - (p[2] - o[2]) * (q[1] - o[1]) end
+    -- Signs with an epsilon: segments that only meet at an end have a
+    -- cross product of float dust there, not a sign.
+    local function sgn(v) return v > 1e-9 and 1 or v < -1e-9 and -1 or 0 end
+    local d1, d2, d3, d4 = sgn(cross(c, d, a)), sgn(cross(c, d, b)), sgn(cross(a, b, c)), sgn(cross(a, b, d))
+    if d1 * d2 < 0 and d3 * d4 < 0 then return true end
+    return math.min(seg_d(a, c, d), seg_d(b, c, d), seg_d(c, a, b), seg_d(d, a, b))
+  end
+  -- Neighbour pairs of the kept cells and what lies between their
+  -- hexagons: overlap (a vertex strictly inside the other, or edges
+  -- crossing) and the least distance between the polygons. Pairs are
+  -- compared only within one turning of the hexagon (its first vertex's
+  -- direction modulo a sixth of a turn), so a band of whole rows is
+  -- checked strip by strip, not across its mitres.
+  local function neighbours(kept)
+    local cells = {}
+    for _, k in ipairs(kept) do
+      local c = k.cell
+      local P, cx, cy = cellpoly(c)
+      local Rc = math.sqrt((c.verts[1][1] - cx) ^ 2 + (c.verts[1][2] - cy) ^ 2)
+      local ang = math.floor((math.atan(c.verts[1][2] - cy, c.verts[1][1] - cx) % (math.pi / 3)) / (math.pi / 12) + 0.5) % 4
+      cells[#cells + 1] = { x = cx, y = cy, P = P, Rc = Rc, ang = ang }
+    end
+    local R = cells[1] and cells[1].Rc or 1
+    local buckets = {}
+    for i, c in ipairs(cells) do
+      local bk = math.floor(c.x / (2 * R)) .. "," .. math.floor(c.y / (2 * R))
+      buckets[bk] = buckets[bk] or {}
+      buckets[bk][#buckets[bk] + 1] = i
+    end
+    local overlap, worst_gap, pairs_n, seen = 0, 0, 0, {}
+    for i, c in ipairs(cells) do
+      local P, cx, cy = c.P, math.floor(c.x / (2 * R)), math.floor(c.y / (2 * R))
+      for ix = cx - 1, cx + 1 do
+        for iy = cy - 1, cy + 1 do
+          for _, j in ipairs(buckets[ix .. "," .. iy] or {}) do
+            if j > i and not seen[i .. "|" .. j] then
+              local o = cells[j]
+              local d = math.sqrt((o.x - c.x) ^ 2 + (o.y - c.y) ^ 2)
+              if d < 2.6 * R and o.ang == c.ang then
+                seen[i .. "|" .. j] = true
+                pairs_n = pairs_n + 1
+                local Q, bad, crossed = o.P, false, false
+                for _, q in ipairs(P) do if inside_strict(q, Q) then bad = true end end
+                for _, q in ipairs(Q) do if inside_strict(q, P) then bad = true end end
+                local dmin = math.huge
+                for a = 1, #P do
+                  for b = 1, #Q do
+                    local dd = seg_seg(P[a], P[a % #P + 1], Q[b], Q[b % #Q + 1])
+                    if dd == true then crossed = true; dd = 0 end
+                    dmin = math.min(dmin, dd)
+                  end
+                end
+                -- A shared edge touches at distance 0 without overlapping;
+                -- a vertex strictly inside, or edges properly crossing, is.
+                if bad or crossed then overlap = overlap + 1 end
+                worst_gap = math.max(worst_gap, dmin)
+              end
+            end
+          end
+        end
+      end
+    end
+    return overlap, worst_gap, pairs_n
+  end
+  local function cosma_check(case)
+    local label = "cosmatesque joint=" .. (case.pattern_joint or "auto") .. " edge=" .. case.pattern_edge
+      .. " " .. case.layout .. (case.backdrop and " " .. case.backdrop or "")
+      .. " scale " .. (case.pattern_scale or 1)
+    local c = { pattern = { cosmatesque = 1 }, seed = 7, reserve = { { 150, 238, 230, 262 } } }
+    for k, v in pairs(case) do c[k] = v end
+    local pt2 = page(c)
+    H.check(#pt2.pattern.kept > 0, label .. ": no cell kept")
+    local joint = case.pattern_joint or "auto"
+    if joint == "auto" then joint = "gap" end
+    local overlap, gap, npairs = neighbours(pt2.pattern.kept)
+    H.check(npairs > 0, label .. ": no neighbour pairs")
+    H.check(overlap == 0, label .. ": " .. overlap .. " neighbouring hexagons overlap")
+    if joint == "gap" then
+      local c0 = pt2.pattern.kept[1].cell
+      local Rc = math.sqrt((c0.verts[1][1] - c0.x) ^ 2 + (c0.verts[1][2] - c0.y) ^ 2)
+      local want = 2 * (Rc - Rc * 0.93) * math.cos(math.pi / 6)
+      H.check(math.abs(gap - want) < 0.15,
+        string.format("%s: grout %.2f pt between neighbours, not the one width %.2f", label, gap, want))
+    else
+      H.check(gap <= 1e-6, string.format("%s: %.2f pt of daylight between neighbouring hexagons under joint=%s", label, gap, joint))
+    end
+    return pt2
+  end
+  for _, joint in ipairs({ "auto", "gap", "flush", "frame" }) do
+    for _, edge in ipairs({ "dissolve", "cell", "fade", "border", "guilloche" }) do
+      cosma_check({ layout = "surround", pattern_edge = edge, pattern_joint = joint })
+    end
+    for _, edge in ipairs({ "cell", "border", "fade", "dissolve", "rows" }) do
+      cosma_check({ layout = "perimeter", pattern_edge = edge, pattern_joint = joint, perimeter_width = 12,
+        text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } })
+    end
+    cosma_check({ layout = "surround", pattern_edge = "cell", pattern_joint = joint, pattern_scale = 0.5 })
+    cosma_check({ layout = "perimeter", pattern_edge = "cell", pattern_joint = joint, pattern_scale = 0.5,
+      perimeter_width = 12, text = { x0 = 90, y0 = 60, x1 = 270, y1 = 210 } })
+  end
+  cosma_check({ layout = "surround", pattern_edge = "cell", pattern_joint = "auto", backdrop = "dark" })
+  cosma_check({ layout = "surround", pattern_edge = "cell", pattern_joint = "flush", backdrop = "dark" })
+  -- Mutations, each self-checked: the same page unmutated passes the
+  -- measure, the mutated page fails it. A cell shifted into its
+  -- neighbour overlaps and breaks the grout's one width against the
+  -- unmutated page's own gap; a painted radius changed at runtime
+  -- (the gap shrink made deeper, flush hexagons grown past their
+  -- side) moves the measured grout off the specified width and into
+  -- overlap, which is what the painted-R measurement above is for.
+  do
+    local orig_cells = cosma.cells
+    local function grout_want(pt2)
+      local c0 = pt2.pattern.kept[1].cell
+      local Rc = math.sqrt((c0.verts[1][1] - c0.x) ^ 2 + (c0.verts[1][2] - c0.y) ^ 2)
+      return 2 * (Rc - Rc * 0.93) * math.cos(math.pi / 6)
+    end
+    local basept = page({ pattern = { cosmatesque = 1 }, pattern_joint = "gap", layout = "surround", pattern_edge = "cell" })
+    local boverlap, bgap = neighbours(basept.pattern.kept)
+    H.check(boverlap == 0 and math.abs(bgap - grout_want(basept)) < 0.15,
+      "mutation baseline (cosmatesque gap): the unmutated page does not pass its own measure")
+    cosma.cells = function(env)
+      local cs = orig_cells(env)
+      local mid, bd = nil, math.huge
+      for _, c in ipairs(cs) do
+        local d = (c.x - 60) ^ 2 + (c.y - 135) ^ 2
+        if d < bd then mid, bd = c, d end
+      end
+      if mid then
+        mid.x = mid.x + 3
+        for _, v in ipairs(mid.verts) do v[1] = v[1] + 3 end
+      end
+      return cs
+    end
+    local mpt = page({ pattern = { cosmatesque = 1 }, pattern_joint = "gap", layout = "surround", pattern_edge = "cell" })
+    cosma.cells = orig_cells
+    local moverlap, mgap = neighbours(mpt.pattern.kept)
+    H.check(moverlap > 0 or math.abs(mgap - bgap) > 0.5,
+      "mutation (a cosmatesque cell shifted): overlap/grout faults not caught against the baseline")
+    local function radius_mutation(joint, factor)
+      cosma.cells = function(env)
+        local cs = orig_cells(env)
+        for _, c in ipairs(cs) do if c.R then c.R = c.R * factor end end
+        return cs
+      end
+      local m = page({ pattern = { cosmatesque = 1 }, pattern_joint = joint, layout = "surround", pattern_edge = "cell" })
+      cosma.cells = orig_cells
+      local ov, gp = neighbours(m.pattern.kept)
+      return ov, gp
+    end
+    local _, mgap2 = radius_mutation("gap", 0.60 / 0.93)
+    H.check(math.abs(mgap2 - grout_want(basept)) > 0.15,
+      "mutation (cosmatesque gap radius shrunk to 0.60 of the side): the grout width fault not caught")
+    local fov = radius_mutation("flush", 1.2)
+    H.check(fov > 0, "mutation (cosmatesque flush radius grown to 1.2 of the side): the overlap fault not caught")
+  end
+  -- Depth cap and the hero's ring, by counting painted paths.
+  do
+    local spec = { width = 360, height = 270, seed = 7, layout = "left", pattern = { cosmatesque = 1 } }
+    Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse("colourway=tsuki-mi")), spec)
+    local base = Pattern.role_inks(Rng.new(7):fork("pattern inks"), cosma, spec)
+    local ink = Pattern.band_ink(Pattern.cell_inks(base, 1), cosma, spec, 1, 1)
+    local function count_paths(paintfn, cell)
+      local n, by_rgb = 0, {}
+      local fake = { metal = 0,
+        fill = function(_, path, rgb, _, opt)
+          local m = opt and opt.many
+          local cnt = m and #path or 1
+          n = n + cnt
+          by_rgb[rgb] = (by_rgb[rgb] or 0) + cnt
+        end,
+        stroke = function() end }
+      paintfn(fake, cell, ink)
+      return n, by_rgb
+    end
+    local big = cosma.cells({ x0 = 0, y0 = 0, x1 = 300, y1 = 300, size = 240, rng = Rng.new(1) })[1]
+    local n_cell = count_paths(big.paint, big)
+    H.check(n_cell == 73, "cosmatesque cell: " .. n_cell .. " painted paths at a large size, not depth 2's 73 (the cap is gone)")
+    local Hero = require("flora.pattern_hero")
+    local rings = Hero.motifs.cosmatesque(0, 0, 180, ink, {})
+    local n_ring, by_rgb = 0, {}
+    local fake = { metal = 0,
+      fill = function(_, path, rgb, _, opt)
+        if opt and opt.many then
+          n_ring = n_ring + #path
+          by_rgb[rgb] = (by_rgb[rgb] or 0) + #path
+        end
+      end,
+      stroke = function() end }
+    rings[2].paint(fake)
+    local kinds = 0
+    for _ in pairs(by_rgb) do kinds = kinds + 1 end
+    H.check(n_ring == 48 and kinds == 2, "cosmatesque hero ring: " .. n_ring .. " triangles in " .. kinds .. " colours, not 24 + 24")
+    -- The cellcolour key at depth 1: varied deals neighbouring cells
+    -- different leaf colours; single (and no key at the cells level)
+    -- lays them in the one colour.
+    local function leaf_colours(cell)
+      local _, by_rgb = count_paths(cell.paint, cell)
+      H.check(by_rgb[ink.dark] ~= nil and by_rgb[ink.paper] ~= nil, "cosmatesque cell: ground or paper holes missing")
+      local out = {}
+      for rgb in pairs(by_rgb) do
+        if rgb ~= ink.dark and rgb ~= ink.paper then out[rgb] = true end
+      end
+      return out
+    end
+    local function neighbours_differ(opts, trial)
+      local cells = cosma.cells({ x0 = 0, y0 = 0, x1 = 90, y1 = 90, size = 13, rng = Rng.new(1), opts = opts })
+      local a, best, bd = cells[1], nil, math.huge
+      for _, c in ipairs(cells) do
+        local d = (c.x - a.x) ^ 2 + (c.y - a.y) ^ 2
+        if d > 1e-6 and d < bd then best, bd = c, d end
+      end
+      local la, lb = leaf_colours(a), leaf_colours(best)
+      local na, nb = 0, 0
+      for _ in pairs(la) do na = na + 1 end
+      for _ in pairs(lb) do nb = nb + 1 end
+      local shared = false
+      for rgb in pairs(la) do if lb[rgb] then shared = true end end
+      H.check(na == 1 and nb == 1, "cosmatesque depth-1 cell: not one leaf colour (" .. trial .. ")")
+      return shared
+    end
+    H.check(not neighbours_differ({ cellcolour = "varied" }, "varied"),
+      "cosmatesque cellcolour=varied: neighbouring depth-1 cells share a leaf colour")
+    H.check(neighbours_differ({}, "no key"),
+      "cosmatesque cellcolour: depth-1 cells without the key no longer paint in one colour")
+    -- The key on whole pages: single and varied differ where cells
+    -- are at depth 1 (scale 0.5 here) and agree where they are deeper
+    -- (scale 2); auto is varied.
+    local function cc_body(extra)
+      local o = { pattern = { cosmatesque = 1 }, layout = "surround", pattern_edge = "cell", pattern_scale = 0.5 }
+      for k, v in pairs(extra) do o[k] = v end
+      return page(o):body()
+    end
+    H.check(cc_body({ pattern_cellcolour = "single" }) ~= cc_body({ pattern_cellcolour = "varied" }),
+      "cellcolour: single and varied paint the same page at depth 1")
+    H.check(cc_body({}) == cc_body({ pattern_cellcolour = "varied" }), "cellcolour: auto is not varied at depth 1")
+    H.check(cc_body({ pattern_cellcolour = "single", pattern_scale = 2 }) == cc_body({ pattern_cellcolour = "varied", pattern_scale = 2 }),
+      "cellcolour: single and varied differ on deeper cells")
+    -- Across a perimeter band's mitres a few neighbours share a
+    -- colour whatever the per-side phases: the four steps of -1
+    -- around the band sum to -4, not 0 (mod 3), and where the
+    -- remaining same-colour pairs fall among the mitres depends on
+    -- the page. Measured on the painted cells of this 640x360 band
+    -- (the kept copies carry their strip side; a cell across its
+    -- strip's mitre diagonal was clipped away by its strip and is
+    -- no neighbour): 3, 1, 1, 1 at the four mitres (bottom-left,
+    -- top-left, bottom-right, top-right) — each mitre counted and
+    -- bounded on its own (pat_cosmatesque.lua's PHASE).
+    do
+      local mpt = page({ width = 640, height = 360, layout = "perimeter", perimeter_width = 12,
+        text = { x0 = 170, y0 = 90, x1 = 470, y1 = 270 }, pattern = { cosmatesque = 1 }, pattern_edge = "rows" })
+      local bw = mpt.pattern.band.w
+      local function painted(c)
+        local x, y = c.x, c.y
+        if c.side == 1 then
+          if x < bw and y < bw and y > x then return false end
+          if x > 640 - bw and y < bw and x + y > 640 then return false end
+        elseif c.side == 2 then
+          if x > 640 - bw and y < bw and x + y < 640 then return false end
+          if x > 640 - bw and y > 360 - bw and y - x > -280 then return false end
+        elseif c.side == 3 then
+          if x > 640 - bw and y > 360 - bw and y - x < -280 then return false end
+          if x < bw and y > 360 - bw and x + y < 360 then return false end
+        elseif c.side == 4 then
+          if x < bw and y > 360 - bw and x + y > 360 then return false end
+          if x < bw and y < bw and y < x then return false end
+        end
+        return true
+      end
+      local cells = {}
+      for _, k in ipairs(mpt.pattern.kept) do
+        if k.cell.verts and k.cell.R and painted(k.cell) then cells[#cells + 1] = k.cell end
+      end
+      local v0 = cells[1].verts
+      local s0 = math.sqrt((v0[2][1] - v0[1][1]) ^ 2 + (v0[2][2] - v0[1][2]) ^ 2)
+      local mitres = {
+        { f = function(x, y) return y - x end, inside = function(x, y) return x <= bw and y <= bw end },
+        { f = function(x, y) return (360 - y) - x end, inside = function(x, y) return x <= bw and y >= 360 - bw end },
+        { f = function(x, y) return y - (640 - x) end, inside = function(x, y) return x >= 640 - bw and y <= bw end },
+        { f = function(x, y) return (360 - y) - (640 - x) end, inside = function(x, y) return x >= 640 - bw and y >= 360 - bw end },
+      }
+      local per_mitre, same_within, neigh = { 0, 0, 0, 0 }, 0, 0
+      for i = 1, #cells do
+        for j = i + 1, #cells do
+          local a, b = cells[i], cells[j]
+          if math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) < 2.0 * s0 then
+            neigh = neigh + 1
+            if a.shift == b.shift then
+              local across = false
+              for mi, m in ipairs(mitres) do
+                local fa, fb = m.f(a.x, a.y), m.f(b.x, b.y)
+                if fa * fb < 0 then
+                  local t = fa / (fa - fb)
+                  if m.inside(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) then
+                    across = true
+                    per_mitre[mi] = per_mitre[mi] + 1
+                  end
+                end
+              end
+              if not across then same_within = same_within + 1 end
+            end
+          end
+        end
+      end
+      H.check(neigh > 100, "cosmatesque mitres: only " .. neigh .. " neighbour pairs on the band page")
+      H.check(same_within == 0, "cosmatesque mitres: " .. same_within .. " same-colour neighbours within a side")
+      local mitre_names = { "bottom-left", "top-left", "bottom-right", "top-right" }
+      local mitre_bound = { 3, 1, 1, 1 }
+      for mi = 1, 4 do
+        H.check(per_mitre[mi] <= mitre_bound[mi], "cosmatesque mitres: " .. per_mitre[mi]
+          .. " same-colour neighbours across the " .. mitre_names[mi] .. " mitre (more than this page's "
+          .. mitre_bound[mi] .. ")")
+      end
+    end
+    -- The frame line's reach is in the cell's pad: measured on the
+    -- stroke the paint actually draws, at three bandwidths.
+    for _, bwk in ipairs({ 0.25, 1, 4 }) do
+      local cells = cosma.cells({ x0 = 0, y0 = 0, x1 = 90, y1 = 90, size = 26, rng = Rng.new(1),
+        opts = { joint = "frame", bandwidth = bwk } })
+      local c = cells[5]
+      local bw = 26 * (1.6 / 26) * bwk
+      local fw = math.max(1.2, c.R * 0.13)
+      H.check(c.pad ~= nil and math.abs(c.pad - math.max(0, fw / 2 - bw / 2)) < 1e-9,
+        "cosmatesque frame pad at bandwidth " .. bwk .. ": pad " .. tostring(c.pad) .. ", frame half " .. fw / 2 .. ", band half " .. bw / 2)
+      local widths = {}
+      local fake = { metal = 0, fill = function() end,
+        stroke = function(_, _, _, w) widths[#widths + 1] = w end }
+      c.paint(fake, c, ink)
+      H.check(widths[#widths] == fw, "cosmatesque frame stroke at bandwidth " .. bwk .. ": painted width " .. tostring(widths[#widths]) .. ", not " .. fw)
+      H.check(fw / 2 <= bw / 2 + (c.pad or 0) + 1e-9,
+        "cosmatesque frame line at bandwidth " .. bwk .. ": painted reach past the judge's allowance")
+    end
+    local plain = cosma.cells({ x0 = 0, y0 = 0, x1 = 90, y1 = 90, size = 26, rng = Rng.new(1), opts = { joint = "gap" } })[5]
+    H.check(plain.pad == nil, "cosmatesque pad: set without the frame joint")
+  end
+  -- Growth and touches for the pattern and the hero.
+  do
+    local function grow2(label, opts)
+      local sizes = {}
+      for _, g in ipairs({ 0, 0.3, 0.6, 0.9, 1 }) do
+        local o = { grow = g }
+        for k, v in pairs(opts) do o[k] = v end
+        sizes[#sizes + 1] = painted(page(o):body())
+      end
+      H.check(sizes[1] < sizes[2] and sizes[2] < sizes[3] and sizes[3] < sizes[4],
+        label .. ": spec.grow frames do not grow")
+      local grown = { grow = 1 }
+      for k, v in pairs(opts) do grown[k] = v end
+      H.check(page(grown):body() == page(opts):body(), label .. ": spec.grow = 1 differs from the page")
+    end
+    grow2("cosmatesque pattern", { pattern = { cosmatesque = 1 }, layout = "surround", pattern_edge = "cell" })
+    grow2("cosmatesque hero", { pattern_hero = "cosmatesque" })
+    for _, tcase in ipairs({
+      { pattern_glint = "on" }, { pattern_glint = "cells" }, { pattern_glint = "knobs" },
+      { pattern_deviant = "on" }, { pattern_stray = "on" },
+    }) do
+      tcase.pattern = { cosmatesque = 1 }
+      tcase.layout = "surround"
+      local pt2 = page(tcase)
+      local rep = pt2.pattern.touches or {}
+      local laid = (rep.places or 0) > 0 or (rep.deviants and #rep.deviants > 0) or rep.stray ~= nil
+      H.check(laid, "cosmatesque touches: nothing laid for " .. (tcase.pattern_glint or tcase.pattern_deviant or tcase.pattern_stray or "?"))
+    end
+    -- joint on a pattern with no joint changes nothing.
+    local plain = page({ pattern = { truchet = 1 }, layout = "surround", pattern_edge = "cell" })
+    local jointed = page({ pattern = { truchet = 1 }, layout = "surround", pattern_edge = "cell", pattern_joint = "frame" })
+    H.check(plain:body() == jointed:body(), "joint=frame changed a truchet page")
+  end
+end
+
+-- ends=whole under outer=margin (truchet, sikku_kolam: cells that fall
+-- away as units): a band with no cell on the paper is dropped in
+-- choose, so the kept cells are the painted ones -- none lies wholly
+-- outside the paper, none is left out by the fits check at painting,
+-- and no stray is reported laid on an empty page.
+do
+  local function whole_page(name, layout, scale, seed)
+    local sp = { width = 455, height = 256, seed = seed, layout = layout,
+      text = { x0 = 150, y0 = 50, x1 = 390, y1 = 205 } }
+    local lines, y = {}, 196
+    while y > 50 do lines[#lines + 1] = { x0 = 150, x1 = 390, y = y, y0 = y - 2, y1 = y + 8, h = 8, d = 2 }; y = y - 14 end
+    sp.lines = lines
+    Settings.to_spec(Settings.merge(Settings.from_spec(sp),
+      Settings.parse("pattern=" .. name .. ", ends=whole, outer=margin, deviant=on, stray=on"
+        .. (layout == "perimeter" and ", edge=cell" or "") .. ", scale=" .. scale)), sp)
+    sp.layout = layout
+    Paint.reset_resources()
+    return Compose.page(sp)
+  end
+  local function off_paper(c)
+    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+    for _, q in ipairs(c.verts) do
+      x0, y0, x1, y1 = math.min(x0, q[1]), math.min(y0, q[2]), math.max(x1, q[1]), math.max(y1, q[2])
+    end
+    return x1 < 0 or x0 > 455 or y1 < 0 or y0 > 256
+  end
+  for _, name in ipairs({ "truchet", "sikku_kolam" }) do
+    for _, layout in ipairs({ "left", "surround", "perimeter" }) do
+      for _, sc in ipairs({ 0.5, 1.5 }) do
+        for _, seed in ipairs({ 1, 3 }) do
+          local pt = whole_page(name, layout, sc, seed)
+          local off = 0
+          for _, k in ipairs(pt.pattern.kept) do if off_paper(k.cell) then off = off + 1 end end
+          local where = name .. " " .. layout .. " scale " .. sc .. " seed " .. seed
+          H.check(off == 0, where .. ": " .. off .. " kept cells lie entirely outside the paper")
+          H.check((pt.pattern.unfit or 0) == 0, where .. ": " .. (pt.pattern.unfit or 0)
+            .. " kept cells left out by the fits check at painting")
+        end
+      end
+    end
+  end
+  -- The empty page: every band off the paper (left, scale 1.5, seed 3).
+  -- Before the drop in choose, 28 cells stood in kept, none painted,
+  -- and the report said a stray was laid.
+  local pt = whole_page("truchet", "left", 1.5, 3)
+  H.check(#pt.pattern.kept == 0, "truchet left scale 1.5 seed 3: kept is not empty on the empty page")
+  H.check(not (pt.pattern.touches and pt.pattern.touches.stray),
+    "truchet left scale 1.5 seed 3: a stray is reported laid on an empty page")
+end
+
+-- Phyllotaxis: 840 seeds, filled, with no stroke round them.
+do
+  local Hero = require("flora.pattern_hero")
+  local p8 = Patterns.by_name.stars_8_4
+  local spec = { width = 360, height = 270, seed = 7, layout = "left", pattern = { stars_8_4 = 1 } }
+  Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse("colourway=tsuki-mi")), spec)
+  local base = Pattern.role_inks(Rng.new(7):fork("pattern inks"), p8, spec)
+  local ink = Pattern.band_ink(Pattern.cell_inks(base, 1, true), p8, spec, 1, 1)
+  local circles, strokes = 0, 0
+  local fake = {
+    fill = function(_, path)
+      for _, sub in ipairs(path) do
+        for _, c in ipairs(sub) do if c[1] == "o" then circles = circles + 1 end end
+      end
+    end,
+    stroke = function() strokes = strokes + 1 end,
+  }
+  for _, ring in ipairs(Hero.motifs.phyllotaxis(0, 0, 90, ink)) do ring.paint(fake) end
+  H.check(circles == 840, "phyllotaxis: " .. circles .. " seeds painted, not 840")
+  H.check(strokes == 0, "phyllotaxis: " .. strokes .. " contour strokes painted")
 end
 
 H.done("pattern")

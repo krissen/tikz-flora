@@ -107,11 +107,11 @@ for (const [name, k, v] of [["celtic_knot", "ends", "bleed"], ["asanoha", "finis
 // is rosette_lattice, which has fields, a ground and straps, so that every
 // key (saturation, ground and bands among them) changes what it paints;
 // the star patterns' own keys are tried on the star pattern they belong to.
-const PAGE = { starfill: "khatam", gapfill: "khatam", alternate: "hexagram_lattice", ends: "celtic_knot", panels: "sikku_kolam" };
+const PAGE = { starfill: "khatam", gapfill: "khatam", alternate: "hexagram_lattice", ends: "celtic_knot", panels: "sikku_kolam", joint: "cosmatesque", cellcolour: "cosmatesque" };
 // The value each key is tried with where its first value after the default
 // is what auto already gives on that page (ground=off on light paper,
 // ends=closed, panels=on and the star patterns' own choices).
-const VALUE = { ground: "panel", ends: "bleed", panels: "off", starfill: "split", gapfill: "paper", alternate: "rows" };
+const VALUE = { ground: "panel", ends: "bleed", panels: "off", joint: "flush", cellcolour: "single", starfill: "split", gapfill: "paper", alternate: "rows" };
 if (!existsSync(join(SITE, "dist/mixer/index.html"))) check(false, "site/dist is not built (npm run build in site/)");
 else {
   const PORT = process.env.PATTERN_KEYS_PORT || "4318";

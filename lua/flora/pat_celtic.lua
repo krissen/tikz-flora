@@ -237,8 +237,7 @@ function M.cells_with(env, make_inner)
 end
 
 -- ------------------------------------------------------------ The field's panel
--- The knot as one closed panel filling the field (the geometry work's
--- ORDERs #13 and #18, after the sketches y-06 and y-08): the field is
+-- The knot as one closed panel filling the field: the field is
 -- taken as whole grid squares, every edge between a square of the field
 -- and one outside it is a mirror, so the strands turn back in loops there
 -- and none ends loose, and inside the plait runs plain. The ends key

@@ -16,13 +16,17 @@ local WEIGHTS = {
   { "pattern:asanoha", 5 }, { "pattern:celtic_knot", 5 }, { "pattern:greek_crosses", 3 }, { "pattern:hexagram_lattice", 4 },
   { "pattern:khatam", 3 }, { "pattern:kikko", 3 }, { "pattern:overlapping_circles", 3 }, { "pattern:penrose_rhombs", 5 },
   { "pattern:rosette_lattice", 12 }, { "pattern:seigaiha", 3 }, { "pattern:shippo", 3 }, { "pattern:sikku_kolam", 12 },
-  { "pattern:stars_8_4", 6 }, { "pattern:truchet", 3 },
+  { "pattern:stars_8_4", 6 }, { "pattern:truchet", 5 },
+  -- The newest patterns, weighed by estimate from their page CPU times
+  -- (cosmatesque paints many small triangles) until test-times reweighs.
+  { "pattern:stars_4_6_12", 5 }, { "pattern:cosmatesque", 10 },
   { "caught:roles on stars_8_4", 7 }, { "caught:order on asanoha", 6 }, { "caught:ground on asanoha", 5 }, { "caught:nofill on kikko", 3 },
   { "caught:fields on kikko", 3 }, { "caught:contrast on truchet", 3 }, { "caught:saturation on kikko", 3 },
   { "caught:contrast on rosette_lattice", 11 }, { "caught:vanish on rosette_lattice", 12 }, { "caught:edge on rosette_lattice", 13 },
   { "caught:units on sikku_kolam", 7 }, { "caught:units on celtic_knot", 15 }, { "caught:tiling on khatam", 4 },
   { "caught:onecolour on hexagram_lattice", 4 }, { "caught:onpanel on sikku_kolam", 10 }, { "caught:holes on hexagram_lattice", 4 },
-  { "caught:between on hexagram_lattice", 4 }, { "caught:fragments on kikko", 2 },
+  { "caught:between on hexagram_lattice", 4 }, { "block:ringhole", 60 },
+  { "caught:fragments on kikko", 2 },
   { "block:lacquer", 9 }, { "block:density0", 7 }, { "block:defaults", 40 }, { "block:unitdraw", 43 }, { "block:groundtime", 175 },
   { "block:fadeunder", 35 }, { "block:reweave", 158 }, { "block:aliases", 2 }, { "block:field scale", 79 },
 }
@@ -41,7 +45,7 @@ local S = dofile("tests/split.lua").new(part, parts, WEIGHTS)
 -- and clear below the lowest composition approved as seen (0.105,
 -- tsuki-mi's contour on its green field on the dark backdrop).
 -- No kept cell stands alone in any cell of the matrix (measured: 0 % for
--- every pattern, ORDER #10 of the geometry work), so none may.
+-- every pattern), so none may.
 local FLOORS = { band = 0.15, fields = 0.06, band_any = 0.08, isolated = 0 }
 
 local mine, nmine = {}, 0
@@ -399,7 +403,12 @@ end
 -- the faults put back into pattern.lua's source.
 if S.mine("block:density0") then
   local pages, fs = M.density0()
-  H.check(pages == 360, "density0 pages: " .. pages)
+  -- Every pattern x 3 grounds x 2 ends x 2 backdrops x its finishes, as
+  -- M.density0 lays them: counted from the pattern list, so a new
+  -- pattern does not fail the count and a skipped page still does.
+  local want = 0
+  for _, p in ipairs(Patterns.list) do want = want + 12 * #Pattern.finishes_of(p) end
+  H.check(pages == want, "density0 pages: " .. pages .. ", not " .. want)
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("density0: %d pages, %d failures", pages, #fs)) end
   local real = package.loaded["flora.pattern"]
@@ -470,13 +479,39 @@ if S.mine("block:unitdraw") then
   end
 end
 
+-- Every pattern listing the ground role must give a ground lightness,
+-- except cosmatesque: its ground role is its motif's own dark ground
+-- (ink.dark), and it lays no field ground under its cells. Without
+-- this, a pattern losing its lightness would fall out of the ground
+-- checks below and their expected page counts would sink with it,
+-- silently (the counts are derived from the same list they check).
+if S.once("ground roles") then
+  for _, p in ipairs(Patterns.list) do
+    local has = false
+    for _, r in ipairs(p.roles) do if r == "ground" then has = true end end
+    if has and not p.ground and p.name ~= "cosmatesque" then
+      H.check(false, p.name .. ": lists the ground role without a ground lightness")
+    end
+  end
+end
+
+-- Patterns that lay a field ground (the ground role with a ground
+-- lightness), for the page counts below: 48 pages each (6 grounds x
+-- 4 layouts x 2 backdrops; 6 grounds x 2 backdrops x 4 colourways).
+local nground = 0
+for _, p in ipairs(Patterns.list) do
+  if p.ground then
+    for _, r in ipairs(p.roles) do if r == "ground" then nground = nground + 1 end end
+  end
+end
+
 -- The ground under a cell is never laid after it: by the progression's
 -- births on every pattern with a ground, and in grow frames on asanoha;
 -- and the check fails when the panel waits for the first cell the
 -- generator lists, or a piece for its cell's painting.
 if S.mine("block:groundtime") then
   local pages, checked, _, fs = M.groundtime()
-  H.check(pages == 144, "groundtime pages: " .. pages)
+  H.check(pages == 48 * nground, "groundtime pages: " .. pages .. ", not " .. 48 * nground)
   H.check(checked > 0, "groundtime checked no cells")
   for _, f in ipairs(fs) do H.check(false, f) end
   local fp, _, _, ffs = M.groundtime(function(n) return n == "asanoha" end, M.GROW)
@@ -507,7 +542,7 @@ end
 -- the check fails when every cell fades toward the page again.
 if S.mine("block:fadeunder") then
   local pages, compared, fs = M.fadeunder()
-  H.check(pages == 144, "fadeunder pages: " .. pages)
+  H.check(pages == 48 * nground, "fadeunder pages: " .. pages .. ", not " .. 48 * nground)
   H.check(compared > 0, "fadeunder compared no colours")
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("fadeunder: %d pages, %d faded colours, %d failures", pages, compared, #fs)) end
@@ -531,7 +566,7 @@ end
 -- check fails when the woven cells are all painted whole again.
 if S.mine("block:reweave") then
   local pages, compared, fs = M.reweave()
-  H.check(pages == 480, "reweave pages: " .. pages)
+  H.check(pages == 720, "reweave pages: " .. pages)
   H.check(compared > 0, "reweave compared no cells")
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("reweave: %d pages, %d cells compared, %d failures", pages, compared, #fs)) end
@@ -593,6 +628,20 @@ caught("fragments", "kikko", function()
     return keep
   end
 end, function() kikko.cells = kikko_cells2 end)
+
+-- One ring gone from the kept cells, for every pattern: the mid kept
+-- cell's ring neighbours taken out of the kept list after painting
+-- (the laid list untouched, the engine untouched), and the isolated
+-- count against the laid list must alarm on every page. Truchet and
+-- kolam redraw inside the paint, but the surgery is after the paint,
+-- so their holes are still there at the count.
+if S.mine("block:ringhole") then
+  for _, p in ipairs(Patterns.list) do
+    local pages, plain, holed = M.ring_hole_pages(p.name)
+    H.check(plain == 0, p.name .. ": " .. plain .. " isolated cells on unholed pages")
+    H.check(holed >= pages, p.name .. ": ring hole alarms on " .. holed .. "/" .. pages .. " pages")
+  end
+end
 
 -- The field scale (tests/pattern_scale.lua): the same number of cells
 -- across every governing strip within the floor and the ceiling, and the

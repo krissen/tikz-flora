@@ -16,7 +16,7 @@ local Compose = require("flora.compose")
 local Progression = require("flora.progression")
 local Settings = require("flora.settings")
 local Patterns = require("flora.patterns")
-local Pattern = require("flora.pattern")
+local K = require("flora.pat_kit")
 
 local M = {}
 local KINDS = { pattern = true, pattern_line = true, pattern_ground = true, pattern_hero = true, pattern_hero_line = true }
@@ -231,13 +231,14 @@ local function forms(p, f)
   local has_plates = p.name == "khatam" or p.name == "hexagram_lattice"
   if has_plates then
     out[#out + 1] = { form = "plate between cells", setup = "", find = function(info)
-      local at = {}
-      for _, k in ipairs(info.kept) do at[Pattern.cell_key(k.cell)] = true end
+      -- Kept cells by place, matched by nearness (K.nearset).
+      local at = K.nearset(1e-4)
+      for _, k in ipairs(info.kept) do at:add(k.cell.x, k.cell.y, true) end
       local best, bd
       for _, k in ipairs(info.kept) do
         for _, pl in ipairs(k.cell.plates or {}) do
           local all = pl.between ~= nil
-          for _, q in ipairs(pl.between or {}) do if not at[Pattern.cell_key({ x = q[1], y = q[2] })] then all = false end end
+          for _, q in ipairs(pl.between or {}) do if not at:find(q[1], q[2]) then all = false end end
           if all then
             local x, y = centroid(pl[1])
             if x and x > 8 and x < 360 * f - 8 and y > 8 and y < 270 * f - 8 then

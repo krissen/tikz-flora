@@ -16,7 +16,6 @@ local function construct(pt, c, ink)
 end
 
 local function lerp(p, q, t) return { p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t } end
-local function key(p) return string.format("%.2f,%.2f", p[1], p[2]) end
 
 return {
   name = "penrose_rhombs",
@@ -68,9 +67,22 @@ return {
       tris = nx
     end
     -- Two triangles of one colour sharing their base B-C make a rhomb.
+    -- Base points take ids by nearness (K.nearset), not by a printed key:
+    -- one vertex computed by two deflation paths a rounding error apart
+    -- must still be one point (distinct vertices stand a short diagonal
+    -- apart, far past the tolerance).
+    local ids = K.nearset(env.size * 1e-6)
+    local nids = 0
+    local function pid(p)
+      local id = ids:find(p[1], p[2])
+      if id then return id end
+      nids = nids + 1
+      ids:add(p[1], p[2], nids)
+      return nids
+    end
     local half, out = {}, {}
     for _, t in ipairs(tris) do
-      local a, b = key(t[3]), key(t[4])
+      local a, b = pid(t[3]), pid(t[4])
       if a > b then a, b = b, a end
       local k = t[1] .. ":" .. a .. "|" .. b
       local o = half[k]

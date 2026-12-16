@@ -23,4 +23,6 @@ H.check(with('perimeter_width',8)~=plain and with('perimeter_width',8)~=with('pe
 H.check(with('perimeter_flora','vine')~=plain and with('perimeter_flora','vine')~=with('perimeter_flora','pinwheel'),'perimeterflora does not change the key')
 H.check(with('perimeter_density','sparse')~=plain and with('perimeter_density','sparse')~=with('perimeter_density','open'),'perimeterdensity does not change the key')
 H.check(with('pattern_edge','border')~=plain and with('pattern_edge','border')~=with('pattern_edge','cell'),'edge does not change the key')
+H.check(with('pattern_joint','flush')~=plain and with('pattern_joint','flush')~=with('pattern_joint','gap'),'joint does not change the key')
+H.check(with('pattern_cellcolour','varied')~=plain and with('pattern_cellcolour','varied')~=with('pattern_cellcolour','single'),'cellcolour does not change the key')
 H.done('cache_key')
