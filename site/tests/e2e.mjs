@@ -800,7 +800,7 @@ try {
       // Ordinary typing keeps working digit by digit.
       await input.click();
       await input.fill("");
-      const target = field === "growthFps" ? "60" : field === "seed" ? "123" : "45";
+      const target = field === "growthFps" ? "60" : field === "seed" ? "123" : field === "stageMargin" ? "35" : "45";
       await input.pressSequentially(target, { delay: 40 });
       await m.keyboard.press("Tab");
       check((await shown()) === Number(target), `${label} typed ${target} shows ${await input.inputValue()}, want ${target}`);
