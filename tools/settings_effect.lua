@@ -101,7 +101,10 @@ local TABLES = {}
 do
   local mix = {}
   for _, g in ipairs(Catalog.mix) do
-    for _, k in ipairs(g.kinds) do mix[#mix + 1] = "mix={" .. k.key .. "=3}" end
+    -- Density is its own key (the distance-to-text slider), painted under
+    -- "density" below, not as one entry of "mix": a mix row that changes
+    -- the page must mean a kind other than density did it.
+    for _, k in ipairs(g.kinds) do if k.key ~= "density" then mix[#mix + 1] = "mix={" .. k.key .. "=3}" end end
   end
   local pal, roles = {}, {}
   for _, part in ipairs(Catalog.parts) do pal[#pal + 1] = "palette={" .. part.key .. "=random}" end
@@ -212,11 +215,18 @@ if opts.sample then
     local lf = assert(io.open(opts.sample), "the sample list " .. opts.sample)
     local byid, order = {}, {}
     for line in lf:lines() do
-      local pr, ex, lay, pat, hero, bd, key = line:match("^([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)")
+      -- Columns: project, expression, layout, pattern, hero, backdrop,
+      -- stage, edge, key (stage and edge "-" when the state has neither;
+      -- older lists without them are read with both "-").
+      local pr, ex, lay, pat, hero, bd, stage, edge, key = line:match("^([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)")
+      if not pr then
+        pr, ex, lay, pat, hero, bd, key = line:match("^([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)")
+        stage, edge = "-", "-"
+      end
       if pr and pr ~= "project" then
-        local id = table.concat({ pr, ex, lay, pat, hero, bd }, "\t")
+        local id = table.concat({ pr, ex, lay, pat, hero, bd, stage, edge }, "\t")
         if not byid[id] then
-          byid[id] = { project = pr, expression = ex, layout = lay, pattern = pat, hero = hero, backdrop = bd, keys = {} }
+          byid[id] = { project = pr, expression = ex, layout = lay, pattern = pat, hero = hero, backdrop = bd, stage = stage, edge = edge, keys = {} }
           order[#order + 1] = byid[id]
         end
         byid[id].keys[#byid[id].keys + 1] = key
@@ -237,7 +247,7 @@ if opts.sample then
         layout = layouts[math.random(#layouts)],
         pattern = expression == "geometry" and Catalog.patterns[math.random(#Catalog.patterns)].name or "-",
         hero = expression == "geometry" and heroes[math.random(#heroes)] or "none",
-        backdrop = math.random(2) == 1 and "light" or "dark", keys = KEYS,
+        backdrop = math.random(2) == 1 and "light" or "dark", stage = "-", edge = "-", keys = KEYS,
       }
     end
   end
@@ -252,9 +262,7 @@ if opts.sample then
       if lay and page and proj then realspec[proj .. "/" .. lay] = page end
     end
   end
-  local function spec_for(project, layout)
-    local key = (project == "beamer" and "beamer" or "article") .. "/" .. layout
-    local page = assert(realspec[key], "--realsize: no baked page for " .. key)
+  local function spec_page(page)
     if not spec_cache[page] then
       local path = "site/public/bake/spec-" .. page .. ".lua"
       local sf = io.open(path)
@@ -264,13 +272,32 @@ if opts.sample then
     end
     return copy(spec_cache[page])
   end
+  local function spec_for(project, layout)
+    local key = (project == "beamer" and "beamer" or "article") .. "/" .. layout
+    local page = assert(realspec[key], "--realsize: no baked page for " .. key)
+    return spec_page(page)
+  end
   local f = assert(io.open(opts.out, "w"))
-  f:write("project\texpression\tlayout\tpattern\thero\tbackdrop\tkey\tchanged" .. (listed and "\tmode" or "") .. "\n")
+  f:write("project\texpression\tlayout\tpattern\thero\tbackdrop\tstage\tedge\tkey\tchanged" .. (listed and "\tmode" or "") .. "\n")
+  -- The layouts the stage does not apply to (the theme stages no title
+  -- page), as in the mixer (state.js).
+  local TITLE_LAYOUTS = { flank = true, wreath = true, bouquet = true, scrollwork = true, title = true }
   for si, job in ipairs(jobs) do
     local project, expression, layout, pattern, hero, backdrop = job.project, job.expression, job.layout, job.pattern, job.hero, job.backdrop
-    local spec = opts.realsize and spec_for(project, layout) or (project == "beamer" and copy(Slides) or copy(ARTICLE))
-    local set = { "layout=" .. layout }
+    local stage, edge = job.stage or "-", job.edge or "-"
+    -- A staged Beamer page is painted as its side layout on the staged
+    -- bake (23 right, 24 left), as the mixer shows it.
+    local staged = project == "beamer" and (stage == "left" or stage == "right") and not TITLE_LAYOUTS[layout]
+    local painted = staged and stage or layout
+    local spec
+    if staged and opts.realsize then
+      spec = spec_page(stage == "right" and 23 or 24)
+    else
+      spec = opts.realsize and spec_for(project, layout) or (project == "beamer" and copy(Slides) or copy(ARTICLE))
+    end
+    local set = { "layout=" .. painted }
     if pattern ~= "-" then set[#set + 1] = "pattern=" .. pattern end
+    if pattern ~= "-" and edge ~= "-" then set[#set + 1] = "edge=" .. edge end
     -- A flora state is pattern=none even on the slide fixture, whose own
     -- pattern layer is not the mixer's flora page (see the reference rows).
     if pattern == "-" then set[#set + 1] = "pattern=none" end
@@ -287,13 +314,13 @@ if opts.sample then
       return seedbases[sv]
     end
     local function emit(key, cell, mode)
-      f:write(string.format("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s%s\n", project, expression, layout, pattern, hero, backdrop, key, cell, listed and ("\t" .. mode) or ""))
+      f:write(string.format("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s%s\n", project, expression, layout, pattern, hero, backdrop, stage, edge, key, cell, listed and ("\t" .. mode) or ""))
     end
     if not base then
       for _, key in ipairs(job.keys) do emit(key, "E", "painted") end
     else
       for _, key in ipairs(job.keys) do
-        if listed and expression == "flora" and Settings.PATTERN[key] ~= nil and key ~= "edge" then
+        if listed and pattern == "-" and Settings.PATTERN[key] ~= nil and key ~= "edge" then
           emit(key, "0", "flora-shortcut")
         elseif timed_out then
           emit(key, "T", "timeout")

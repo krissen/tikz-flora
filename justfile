@@ -73,11 +73,13 @@ touches-measure *args:
 
 # The withheld proof (docs/testing.md): draw states and the keys the rule
 # hides in them, paint those keys at the pages' real sizes, and check
-# that no hidden control has an effect. E.g. `just proof 31 96`.
+# that no hidden control has an effect. E.g. `just proof 31 96`. Its
+# tables stand in build/proof/, made here.
 proof seed="31" count="96":
-    node site/tests/sample-states.mjs --seed {{seed}} --count {{count}} --out .grunt-tmp/states{{seed}}.tsv
-    texlua tools/settings_effect.lua --sample .grunt-tmp/states{{seed}}.tsv --realsize --out .grunt-tmp/proof{{seed}}.tsv
-    node site/tests/withheld.mjs .grunt-tmp/proof{{seed}}.tsv
+    mkdir -p build/proof
+    node site/tests/sample-states.mjs --seed {{seed}} --count {{count}} --out build/proof/states{{seed}}.tsv
+    texlua tools/settings_effect.lua --sample build/proof/states{{seed}}.tsv --realsize --out build/proof/proof{{seed}}.tsv
+    node site/tests/withheld.mjs build/proof/proof{{seed}}.tsv
 
 # Lint the Lua (lua-language-server, .luarc.json), the Python (ruff and
 # pyright) and tools/*.sh (shellcheck). .lint-exempt lists the files not yet
