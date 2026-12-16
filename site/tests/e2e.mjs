@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { NUMERIC_FIELDS } from "../src/lib/state.js";
+import { requestFailure } from "./request-failure.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = process.env.SITE_TEST_PORT || "4317";
@@ -85,7 +86,7 @@ try {
     p.on("pageerror", (e) => errors.push(String(e)));
     p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
     p.on("response", (r) => { if (r.status() >= 400) errors.push(`${r.status()}: ${r.url()}`); });
-    p.on("requestfailed", (r) => errors.push(`request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
+    p.on("requestfailed", (r) => { const why = requestFailure(r); if (why) errors.push(why); });
   };
   context.on("page", watch);
   const page = await context.newPage();

@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { patternDefaults, patternParts, patternFromQuery, colourParts, documentFor, finishesFor, setupLine } from "../src/lib/setup.js";
 import { effectiveState } from "../src/lib/state.js";
+import { requestFailure } from "./request-failure.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 // The site's base, as Vite resolved it: the preview serves the mixer only
@@ -237,7 +238,7 @@ else {
       p.on("pageerror", (e) => check(false, `page error: ${e}`));
       p.on("console", (m) => { if (m.type() === "error") check(false, `console error: ${m.text()}`); });
       p.on("response", (r) => { if (r.status() >= 400) check(false, `${r.status()}: ${r.url()}`); });
-      p.on("requestfailed", (r) => check(false, `request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
+      p.on("requestfailed", (r) => { const why = requestFailure(r); check(!why, why); });
     };
     const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     watch(page);

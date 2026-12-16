@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { rowGrowth, targetRow, tilesOf, MIN_MARGIN, TILE, FIRST_TILE } from "../src/lib/margins-layout.js";
+import { requestFailure } from "./request-failure.mjs";
 
 // A run is drawn in windows that cover it exactly, each a whole number of
 // birth cells from its top.
@@ -68,7 +69,7 @@ try {
     p.on("pageerror", (e) => errors.push(`${path}: ${e}`));
     p.on("console", (m) => { if (m.type() === "error") errors.push(`${path}: ${m.text()}`); });
     p.on("response", (r) => { if (r.status() >= 400) errors.push(`${path}: ${r.status()}: ${r.url()}`); });
-    p.on("requestfailed", (r) => errors.push(`${path}: request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
+    p.on("requestfailed", (r) => { const why = requestFailure(r); if (why) errors.push(`${path}: ${why}`); });
     await p.goto(URL + path);
     return p;
   };
@@ -337,7 +338,7 @@ try {
       p.on("pageerror", (e) => errors.push(`cache: ${e}`));
       p.on("console", (m) => { if (m.type() === "error") errors.push(`cache: ${m.text()}`); });
       p.on("response", (r) => { if (r.status() >= 400) errors.push(`cache: ${r.status()}: ${r.url()}`); });
-      p.on("requestfailed", (r) => errors.push(`cache: request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
+      p.on("requestfailed", (r) => { const why = requestFailure(r); if (why) errors.push(`cache: ${why}`); });
       await p.goto(URL);
       await p.waitForFunction(() => window.__floraMargins?.state.tiles[0]?.state === "done", null, { timeout: 60000 });
       const t = await p.evaluate(() => window.__floraMargins.state.tiles[0].timing);
