@@ -27,6 +27,13 @@ local WEIGHTS = {
   { "caught:onecolour on hexagram_lattice", 4 }, { "caught:onpanel on sikku_kolam", 10 }, { "caught:holes on hexagram_lattice", 4 },
   { "caught:between on hexagram_lattice", 4 }, { "caught:fragments on kikko", 2 },
   { "caught:fragments on stars_4_6_12", 3 },
+  { "caught:fragments on asanoha", 3 }, { "caught:fragments on celtic_knot", 3 },
+  { "caught:fragments on cosmatesque", 3 }, { "caught:fragments on greek_crosses", 3 },
+  { "caught:fragments on hexagram_lattice", 3 }, { "caught:fragments on khatam", 3 },
+  { "caught:fragments on overlapping_circles", 3 }, { "caught:fragments on penrose_rhombs", 3 },
+  { "caught:fragments on rosette_lattice", 3 }, { "caught:fragments on seigaiha", 3 },
+  { "caught:fragments on shippo", 3 }, { "caught:fragments on sikku_kolam", 3 },
+  { "caught:fragments on stars_8_4", 3 }, { "caught:fragments on truchet", 3 },
   { "block:lacquer", 9 }, { "block:density0", 7 }, { "block:defaults", 40 }, { "block:unitdraw", 43 }, { "block:groundtime", 175 },
   { "block:fadeunder", 35 }, { "block:reweave", 158 }, { "block:aliases", 2 }, { "block:field scale", 79 },
 }
@@ -639,6 +646,36 @@ caught("fragments", "stars_4_6_12", function()
     return keep
   end
 end, function() stars4612.cells = stars4612_cells end)
+
+-- One ring gone, for every other pattern: the mid cell's ring taken
+-- out of the laid list (2.6 times its nearest distance, past its
+-- ring), so it stands alone among the kept and the fragments check,
+-- counting against the laid list, must alarm. Truchet and kolam
+-- redraw their cells after the pruning, but from the same laid list,
+-- so the hole is still there at the count.
+for _, p in ipairs(Patterns.list) do
+  if p.name ~= "kikko" and p.name ~= "stars_4_6_12" then
+    local cells0 = p.cells
+    caught("fragments", p.name, function()
+      p.cells = function(env)
+        local out = cells0(env)
+        local c = mid_cell(out, env)
+        if not c then return out end
+        local near = math.huge
+        for _, o in ipairs(out) do
+          local d = (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2
+          if o ~= c and d > 1e-6 and d < near then near = d end
+        end
+        local r2 = 2.6 * 2.6 * near
+        local keep = {}
+        for _, o in ipairs(out) do
+          if o == c or (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2 >= r2 then keep[#keep + 1] = o end
+        end
+        return keep
+      end
+    end, function() p.cells = cells0 end)
+  end
+end
 
 -- The field scale (tests/pattern_scale.lua): the same number of cells
 -- across every governing strip within the floor and the ceiling, and the

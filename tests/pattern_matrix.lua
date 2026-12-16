@@ -87,14 +87,15 @@ local M = {}
 local Units = dofile("tests/pattern_units.lua")
 local Panel = dofile("tests/pattern_panel.lua")
 
--- How many of the kept cells have no kept cell near them: nearer than
--- 1.6 times the usual distance to a cell's nearest kept neighbour.
-function M.isolated(kept)
-  local cells = {}
-  for _, k in ipairs(kept) do cells[#cells + 1] = k.cell end
-  if #cells < 2 then return 0 end
-  local info = Pattern.field_edges(cells, kept, {})
-  return info.isolated
+-- How many of the kept cells have no kept cell in their ring. Counted
+-- against the laid list (info.all), not the kept list alone: the ring
+-- is the cell's own in the laid pattern, so a hole in the kept cells
+-- does not widen it over the hole (counting against the kept list
+-- alone measured each cell's nearest kept neighbour and hid exactly
+-- the lone cells this check exists to catch).
+function M.isolated(info)
+  if #info.kept < 2 then return 0 end
+  return Pattern.field_edges(info.all, info.kept, info.onpage or {}).isolated
 end
 
 local function key(c) return string.format("%.4f,%.4f,%.4f", c[1], c[2], c[3]) end
@@ -443,7 +444,7 @@ function M.run(floors, filter)
             local bad_between = M.between(rec.pt.pattern)
             if bad_between > 0 then fail(c, "between", bad_between .. " plates between cells that leave their outlines") end
             -- fragments: kept cells with no kept neighbour.
-            local iso = M.isolated(rec.pt.pattern.kept)
+            local iso = M.isolated(rec.pt.pattern)
             c.isolated = #rec.pt.pattern.kept > 0 and iso / #rec.pt.pattern.kept or 0
             if floors.isolated and c.isolated > floors.isolated then
               fail(c, "fragments", string.format("%.1f %% of the cells stand alone", 100 * c.isolated))
