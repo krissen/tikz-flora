@@ -671,10 +671,10 @@ end, function() stars4612.cells = stars4612_cells end)
 -- so the hole is still there at the count.
 for _, p in ipairs(Patterns.list) do
   if p.name ~= "kikko" and p.name ~= "stars_4_6_12" then
-    local cells0 = p.cells
+    local laid0 = p.cells
     caught("fragments", p.name, function()
       p.cells = function(env)
-        local out = cells0(env)
+        local out = laid0(env)
         local c = mid_cell(out, env)
         if not c then return out end
         local near = math.huge
@@ -689,7 +689,7 @@ for _, p in ipairs(Patterns.list) do
         end
         return keep
       end
-    end, function() p.cells = cells0 end)
+    end, function() p.cells = laid0 end)
   end
 end
 
