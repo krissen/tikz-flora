@@ -11,7 +11,7 @@
   // engine takes none in patternpalette — and its untouched choice is
   // named for what it is, the colourway's own role ink.
   let { part, label = part, value = $bindable(), meta, onchange, lookInk = null, isRole = false } = $props();
-  const lookLabel = isRole ? "Colourway's own" : "Original";
+  const lookLabel = $derived(isRole ? "Colourway's own" : "Original");
   let open = $state(false);
   let root = $state(), trigger = $state(), panel = $state();
 
