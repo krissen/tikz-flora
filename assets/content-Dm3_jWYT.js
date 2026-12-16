@@ -1,0 +1,1 @@
+var e=0;function t(t){let n=document.documentElement;return e++,n.dataset.floraContent=`pending`,t.finally(()=>{e--,e===0&&delete n.dataset.floraContent})}export{t};

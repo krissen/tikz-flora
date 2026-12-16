@@ -1,0 +1,1 @@
+var e=[{key:`ember`,name:`Ember and moss`,seed:11},{key:`plum`,name:`Plum and jade`,seed:23},{key:`rose`,name:`Rose and slate`,seed:37},{key:`spring`,name:`Spring`,seed:47,season:!0},{key:`summer`,name:`Summer`,seed:83,season:!0},{key:`autumn`,name:`Autumn`,seed:5,season:!0},{key:`winter`,name:`Winter`,seed:61,season:!0}];export{e as t};
