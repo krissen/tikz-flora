@@ -675,7 +675,7 @@ function M.cell_inks(base, a, hero, to)
     band = f(hero and base.band0 or base.band), core = f(base.core), accent = f(base.accent),
     line = f(hero and base.line0 or base.line), gold = f(base.gold), bandcore = f(base.bandcore),
     fill = { f(base.fill1), f(base.fill2) },
-    ground = f(base.ground), dark = f(base.dark), paper = f(base.paper or pal.paper),
+    ground = f(base.ground), dark = f(base.dark), paper = f(pal.paper),
     tracery = f(base.tracery or pal.paper),
     lines = base.lines,
   }
