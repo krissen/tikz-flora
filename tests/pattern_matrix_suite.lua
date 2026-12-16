@@ -486,6 +486,22 @@ if S.mine("block:unitdraw") then
   end
 end
 
+-- Every pattern listing the ground role must give a ground lightness,
+-- except cosmatesque: its ground role is its motif's own dark ground
+-- (ink.dark), and it lays no field ground under its cells. Without
+-- this, a pattern losing its lightness would fall out of the ground
+-- checks below and their expected page counts would sink with it,
+-- silently (the counts are derived from the same list they check).
+if S.once("ground roles") then
+  for _, p in ipairs(Patterns.list) do
+    local has = false
+    for _, r in ipairs(p.roles) do if r == "ground" then has = true end end
+    if has and not p.ground and p.name ~= "cosmatesque" then
+      H.check(false, p.name .. ": lists the ground role without a ground lightness")
+    end
+  end
+end
+
 -- Patterns that lay a field ground (the ground role with a ground
 -- lightness), for the page counts below: 48 pages each (6 grounds x
 -- 4 layouts x 2 backdrops; 6 grounds x 2 backdrops x 4 colourways).
