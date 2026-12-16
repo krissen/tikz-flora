@@ -196,6 +196,7 @@
         palette = { ...Object.fromEntries(m.parts), ...m.colourways[way] };
         spin = 0;
         chose = true;
+        changed();
       }
       if (chose) pattern.roles = rolesFromLink;
       if (lay >= 0) layout = lay;
