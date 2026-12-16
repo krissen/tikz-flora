@@ -177,8 +177,12 @@
       // ?way= names one (the first included); ?way=original the package's
       // own; without it the panel opens on the first colourway it shows.
       let chose = false;
+      // A colourway click resets the roles, but ?way= together with
+      // ?patternpalette= asks for both: the link's roles stand.
+      const rolesFromLink = { ...pattern.roles };
       if (w >= 0) { useColourway(w); chose = true; }
       else if (params.get("way") === "original") { useColourway(-1); chose = true; }
+      if (chose) pattern.roles = rolesFromLink;
       if (lay >= 0) layout = lay;
       if (!chose) grow();
     } catch (e) {

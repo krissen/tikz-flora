@@ -665,6 +665,22 @@ try {
     await m.close();
   }
 
+  // ?way= together with ?patternpalette= keeps the link's roles, and a
+  // link with an unknown role or ink opens on the colourway's own roles
+  // instead of failing.
+  {
+    const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await m.goto(`${MIXER}?project=article&expression=geometry&pattern=kikko&way=ember&patternpalette=band=gold,core=paper`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(/patternpalette=\{band=gold, core=paper\}/.test(await m.locator(".controls pre code").textContent()),
+      `?way= with ?patternpalette= lost the roles: ${await m.locator(".controls pre code").textContent()}`);
+    await m.goto(`${MIXER}?project=article&expression=geometry&pattern=kikko&patternpalette=band=nonsense,foo=gold`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(!/patternpalette/.test(await m.locator(".controls pre code").textContent()),
+      `an unknown role reached the line: ${await m.locator(".controls pre code").textContent()}`);
+    await m.close();
+  }
+
   // Every visible control carries a visible label, and no label or button
   // text carries an underscore: across projects, expressions and layouts.
   {

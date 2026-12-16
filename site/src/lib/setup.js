@@ -128,10 +128,23 @@ export function jobFromState(state, meta) {
 export function patternFromQuery(query, meta) {
   const s = patternDefaults(meta);
   const state = { name: query.get("pattern") ?? "", ...s.defaults, roles: {} };
-  // The pattern roles, as the line writes them: ?patternpalette=band=gold,core=paper
+  // The pattern roles, as the line writes them: ?patternpalette=band=gold,core=paper.
+  // A role or ink the catalog does not know is skipped, like a bad pattern
+  // key: written to the line it would break the document (and the
+  // preview's palette resolution) instead of opening the mixer. A role
+  // takes no random ink either (the engine refuses it there).
+  const roleKeys = new Set((meta.catalog?.pattern_roles ?? []).map((r) => r.key));
+  const roleValues = new Set([
+    ...(meta.catalog?.inks ?? []),
+    ...(meta.catalog?.ink_groups ?? []).map((g) => g.name),
+    "look", "paper", "gold",
+  ]);
   for (const kv of (query.get("patternpalette") ?? "").split(",")) {
     const [k, v] = kv.split("=").map((x) => x.trim());
-    if (k && v) state.roles[k] = v;
+    if (!k || !v || !roleKeys.has(k)) continue;
+    const base = v.split(":")[0];
+    const rest = v.slice(base.length);
+    if (roleValues.has(base) && (rest === "" || /^(:[\d.]*)(:[\d.]*)?$/.test(rest))) state.roles[k] = v;
   }
   for (const k of s.keys) {
     const v = query.get(k);

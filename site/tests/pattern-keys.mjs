@@ -48,6 +48,13 @@ for (const k of pat.keys) {
   check(patternFromQuery(new URLSearchParams(`${k}=nonesuch`), meta)[k] === d, `?${k}=nonesuch is not ignored`);
 }
 check(patternParts({ name: "", hero: "rose" }, meta).length === 0, "flora has pattern keys");
+// Roles from the URL: known roles with known inks are kept, the rest
+// (an unknown role, an unknown ink, a random role) are skipped.
+{
+  const st = patternFromQuery(new URLSearchParams("pattern=kikko&patternpalette=band=gold,core=paper,fielda=nonsense,foo=gold,ground=random"), meta);
+  check(st.roles.band === "gold" && st.roles.core === "paper" && Object.keys(st.roles).length === 2,
+    `the URL's roles are not kept selectively: ${JSON.stringify(st.roles)}`);
+}
 
 // Values a pattern takes of its own: ends=bleed on celtic_knot and
 // finish=lacquer on asanoha reach the line and the URL like any value.
