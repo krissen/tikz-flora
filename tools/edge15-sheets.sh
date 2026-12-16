@@ -1,5 +1,5 @@
 #!/bin/sh
-# ORDER #15's sheets (tools/edge15_variants.lua rendered into OUT/render15),
+# The sheets (tools/edge15_variants.lua rendered into OUT/render15),
 # one question each, into OUT/sheets15: the knot field at the paper's edge
 # with magnified crops; the ground as cells and as one panel; the star
 # patterns' defaults and keys; gold on a ground; tsuki-mi's contour on the

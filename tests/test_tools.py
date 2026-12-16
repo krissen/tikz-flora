@@ -12,7 +12,11 @@ held; a small call of each writes its table whole.
 tools/test.sh: a failing and a killed test get
 their status in the times file; an interrupted run stops its tests and
 writes no times; a --times file that cannot be written, a bad -j and a
-test named twice stop the run before it starts. tools/test_times.py:
+test named twice stop the run before it starts. tools/bodiescmp.py
+(tools/bodies-compare.sh's pairing): pages paired by key in any order,
+added and removed pages counted apart, a duplicate key an error, with
+and without an --expect file whose bare, + and - lines expect changed,
+added and removed pages. tools/test_times.py:
 empty, headless, half-written and garbled files are refused, and compare
 totals only the tests both runs timed and passed. tools/test-linux.sh:
 every file the tests and tools/test.sh name is among those it sends the
@@ -988,6 +992,88 @@ def test_run_all():
         check(len(pids_of(c, e)) == 2 and gone(pids_of(c, e)), "run_all, interrupted: a command did not start, or is left running")
 
 
+def test_bodies_compare():
+    """tools/bodiescmp.py, the pairing tools/bodies-compare.sh runs: pages
+    by key (suite, name) in any order; a page only in the new listing is
+    added (no failure without --expect, expected only by a + line with
+    it), only in the reference removed (a failure without --expect,
+    expected only by a - line with it); a changed page expected only by
+    a bare line; a key twice in one listing an error. Against the tool
+    at 526acac, which paired listings by line place, the module is
+    absent and every case fails."""
+    import importlib.util
+
+    path = os.path.join(TOOLS, "bodiescmp.py")
+    if not os.path.exists(path):
+        check(False, "bodies-compare pairing: tools/bodiescmp.py is missing, so the listings cannot be paired by key")
+        return
+    spec = importlib.util.spec_from_file_location("bodiescmp", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ref = "slides\tpage\taaa\nslides\tother\tbbb\nbands\tband x\tccc\n"
+
+    def run(new, expect=None):
+        result = mod.compare(ref, new, expect)
+        return result["counts"], result["problems"]
+
+    counts, problems = run(ref)
+    check(not problems and counts["identical"] == 3, f"bodies-compare: identical listings reported {problems}")
+    reordered = "bands\tband x\tccc\nslides\tother\tbbb\nslides\tpage\taaa\n"
+    counts, problems = run(reordered)
+    check(not problems and counts["identical"] == 3, f"bodies-compare: reordered listings reported {problems}")
+    counts, problems = run(reordered.replace("aaa", "zzz"))
+    check(any("differs: slides page" in p for p in problems), f"bodies-compare: a changed page was not named: {problems}")
+    counts, problems = run(ref + "slides\textra\tddd\n")
+    check(not problems and counts["added"] == 1, f"bodies-compare: an added page failed without --expect: {problems}")
+    counts, problems = run("slides\tpage\taaa\nbands\tband x\tccc\n")
+    check(any("removed: slides other" in p for p in problems), f"bodies-compare: a removed page was not named: {problems}")
+    counts, problems = run(ref + "slides\tpage\tddd\n")
+    check(any("duplicate key" in p and "new tree" in p for p in problems), f"bodies-compare: a duplicate key in the new listing was not named: {problems}")
+    dup = mod.compare(ref + "slides\tpage\tddd\n", ref)
+    counts, problems = dup["counts"], dup["problems"]
+    check(any("duplicate key" in p and "reference tree" in p for p in problems), f"bodies-compare: a duplicate key in the reference listing was not named: {problems}")
+
+    changed = reordered.replace("aaa", "zzz")
+    counts, problems = run(changed, "^slides page$\n")
+    check(not problems and counts["changed_as_expected"] == 1, f"bodies-compare: an expected change failed: {problems}")
+    counts, problems = run(changed, "^bands page$\n")
+    check(any("differs, not expected: slides page" in p for p in problems), f"bodies-compare: an unexpected change was not named: {problems}")
+    counts, problems = run(ref, "^slides page$\n")
+    check(any("expected to differ, identical: slides page" in p for p in problems), f"bodies-compare: an expected change on an identical page was not named: {problems}")
+    counts, problems = run(ref + "slides\textra\tddd\n", "\n# a new page\n+^slides extra$\n")
+    check(not problems and counts["added_as_expected"] == 1, f"bodies-compare: an expected added page failed: {problems}")
+    counts, problems = run(ref + "slides\textra\tddd\n", "^slides extra$\n")
+    check(any("added, not expected: slides extra" in p for p in problems), f"bodies-compare: an added page a bare line names was not named: {problems}")
+    counts, problems = run("slides\tpage\taaa\nbands\tband x\tccc\n", "-^slides other$\n")
+    check(not problems and counts["removed_as_expected"] == 1, f"bodies-compare: an expected removed page failed: {problems}")
+    counts, problems = run("slides\tpage\taaa\nbands\tband x\tccc\n", "^slides other$\n")
+    check(any("removed, not expected: slides other" in p for p in problems), f"bodies-compare: a removed page a bare line names was not named: {problems}")
+    counts, problems = run(ref, "^slides [$\n")
+    check(any("bad expectation" in p for p in problems), f"bodies-compare: a bad expectation pattern was not named: {problems}")
+    # Every expectation line must meet a page of its kind: a line
+    # meeting nothing, or a + or - line meeting only a page present on
+    # both sides, is against the pairing and is named itself.
+    counts, problems = run(ref, "^slides nosuch$\n")
+    check(any("matches no changed page" in p and "^slides nosuch$" in p for p in problems),
+          f"bodies-compare: an unmatched bare expectation was not named: {problems}")
+    counts, problems = run(ref, "+^slides page$\n")
+    check(any("matches no added page" in p and "+^slides page$" in p for p in problems),
+          f"bodies-compare: a + expectation for a page never added was not named: {problems}")
+    counts, problems = run(ref, "+^slides nosuch$\n")
+    check(any("matches no added page" in p and "+^slides nosuch$" in p for p in problems),
+          f"bodies-compare: an unmatched + expectation was not named: {problems}")
+    counts, problems = run(ref, "-^slides page$\n")
+    check(any("matches no removed page" in p and "-^slides page$" in p for p in problems),
+          f"bodies-compare: a - expectation for a page never removed was not named: {problems}")
+    counts, problems = run(ref, "-^slides nosuch$\n")
+    check(any("matches no removed page" in p and "-^slides nosuch$" in p for p in problems),
+          f"bodies-compare: an unmatched - expectation was not named: {problems}")
+    counts, problems = run(ref, "^slides page$\n")
+    check(any("matches no changed page" in p and "^slides page$" in p for p in problems),
+          f"bodies-compare: a bare expectation meeting only an identical page was not named as unmatched: {problems}")
+
+
 def read_text(path):
     with open(path) as f:
         return f.read()
@@ -1010,6 +1096,7 @@ def main():
         test_ci_paths()
         test_ci_runs_every_test()
         test_toolproc()
+        test_bodies_compare()
         test_run_all()
         test_concurrent_runs()
     if failures:

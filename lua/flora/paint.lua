@@ -429,11 +429,12 @@ function P:stroke(cmds, rgb, width, opacity, opts)
     if op < 1 or blend then
       buf[#buf + 1] = "/" .. self:gstate(1, op, BLEND[blend or "normal"]) .. " gs"
     end
-    buf[#buf + 1] = rgb3(rgb) .. " RG " .. b2(width) .. " w 1 J 1 j"
+    buf[#buf + 1] = rgb3(rgb) .. " RG " .. b2(width) .. " w " .. (opts.cap or 1) .. " J 1 j"
   else
     if blend then buf[#buf + 1] = fmt("\\pgfsetblendmode{%s}", blend) end
     buf[#buf + 1] = fmt("\\pgfsetstrokecolor{%s}\\pgfsetlinewidth{%spt}", self:color(rgb), n2(width))
-    buf[#buf + 1] = "\\pgfsetroundcap\\pgfsetroundjoin"
+    buf[#buf + 1] = ({ [0] = "\\pgfsetbuttcap", [2] = "\\pgfsetrectcap" })[opts.cap or 1] or "\\pgfsetroundcap"
+    buf[#buf + 1] = "\\pgfsetroundjoin"
     if opacity and opacity < 1 then
       buf[#buf + 1] = fmt("\\pgfsetstrokeopacity{%s}", n2(opacity))
     end

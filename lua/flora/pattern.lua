@@ -34,6 +34,7 @@ local Mix = require("flora.mix")
 local Patterns = require("flora.patterns")
 local Progression = require("flora.progression")
 local Band = require("flora.band")
+local K = require("flora.pat_kit")
 local Touches = require("flora.pattern_touches")
 
 local M = {}
@@ -663,6 +664,9 @@ end
 -- A cell's colours, mixed by 1 - a toward what it fades into
 -- (base.fade: the page as it is shown); `hero` for the hero's, which lies
 -- on the paper with its bands unlit and is repainted with the page.
+-- The paper role is always the palette's; the rose's tracery has its
+-- own role (ink.tracery), gold under herogilding, so gilding the
+-- tracery never gilds the paper (pattern_touches.lua).
 function M.cell_inks(base, a, hero, to)
   local pal = Paint.palette
   to = to or (not hero and base.fade) or pal.paper
@@ -672,6 +676,7 @@ function M.cell_inks(base, a, hero, to)
     line = f(hero and base.line0 or base.line), gold = f(base.gold), bandcore = f(base.bandcore),
     fill = { f(base.fill1), f(base.fill2) },
     ground = f(base.ground), dark = f(base.dark), paper = f(pal.paper),
+    tracery = f(base.tracery or pal.paper),
     lines = base.lines,
   }
 end
@@ -701,9 +706,6 @@ local function band_ink(ink, p, spec, k, ff)
   return ink
 end
 M.band_ink = band_ink
-
--- A cell's position as a key, for finding it again in a second drawing.
-function M.cell_key(c) return string.format("%.1f,%.1f", c.x, c.y) end
 
 -- A grid of buckets nd wide over `items`, each placed by at(item) -> x, y: the
 -- one building block of the field's neighbour searches (M.field_edges here,
@@ -741,8 +743,19 @@ end
 -- The grounded cells' neighbours: for each cell (by its record), the share
 -- of its neighbours on the page that are grounded too (1 inside the field,
 -- less at its edge) and its depth, how many steps it lies from the edge
--- (0 at the edge). Neighbours are the cells nearer than 1.6 times the
--- usual distance to a cell's nearest one.
+-- (0 at the edge). A cell's ring is its own: the laid cells within 1.6
+-- times its nearest laid neighbour's distance, clamped between the
+-- median nearest distance and 1.6 times it -- so a sparser kind
+-- (stars_4_6_12's dodecagons, nearest 1.73 times the median) keeps its
+-- ring, the ring need not be mutual (a dodecagon counts a hexagon the
+-- hexagon does not return), and a fragment in a clearing, whose nearest
+-- stands past the clamp, finds nothing in its ring. Share is the
+-- grounded fraction of the ring's cells on the page, 1 when none is on
+-- the page (a kolam cell at the paper's edge, its ring laid but off
+-- the page, keeps share 1). Isolated counts the cells with no grounded
+-- cell in their ring on the page. Pruning in M.paint removes share-0
+-- cells, with the band exception stated there; an empty ring on the
+-- page is therefore counted isolated but not pruned.
 function M.field_edges(cells, grounded, onpage)
   local set = {}
   for _, k in ipairs(grounded) do set[k.cell] = k end
@@ -764,21 +777,49 @@ function M.field_edges(cells, grounded, onpage)
     table.sort(ds)
     return ds[math.max(1, math.floor(#ds / 2))] or 1
   end
-  local nd = 1.6 * nearest_scale()
+  local med = nearest_scale()
+  local nd = 1.6 * med
   local grid = M.cell_grid(cells, nd, function(c) return c.x, c.y end).buckets
-  local info = { nd = nd, share = {}, depth = {}, isolated = 0, edge = 0 }
+  local info = { nd = nd, share = {}, depth = {}, isolated = 0, edge = 0, ring = {} }
   local neighbours = {}
   for _, k in ipairs(grounded) do
-    local c, n, g, list = k.cell, 0, 0, {}
+    local c = k.cell
     local gx, gy = math.floor(c.x / nd), math.floor(c.y / nd)
-    for dx = -1, 1 do for dy = -1, 1 do
-      for _, o in ipairs(grid[(gx + dx) .. "," .. (gy + dy)] or {}) do
-        if o ~= c and (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2 <= nd * nd and onpage[o] ~= false then
-          n = n + 1
-          if set[o] then g = g + 1; list[#list + 1] = set[o] end
+    local function collect(r)
+      local n, g, list, near2 = 0, 0, {}, math.huge
+      local x0, x1, y0, y1
+      if r == math.huge then
+        x0, x1, y0, y1 = gx - 1, gx + 1, gy - 1, gy + 1
+      else
+        x0, x1 = math.floor((c.x - r) / nd), math.floor((c.x + r) / nd)
+        y0, y1 = math.floor((c.y - r) / nd), math.floor((c.y + r) / nd)
+      end
+      for ix = x0, x1 do
+        for iy = y0, y1 do
+          for _, o in ipairs(grid[ix .. "," .. iy] or {}) do
+            if o ~= c then
+              local d2 = (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2
+              -- The cell's own nearest in the laid pattern (a coincident
+              -- twin cell does not count, as in nearest_scale).
+              if d2 > 1e-6 and d2 < near2 then near2 = d2 end
+              if d2 <= r * r and onpage[o] ~= false then
+                n = n + 1
+                if set[o] then g = g + 1; list[#list + 1] = set[o] end
+              end
+            end
+          end
         end
       end
-    end end
+      return n, g, list, near2
+    end
+    local n, g, list, near2 = collect(nd)
+    -- Its ring: 1.6 times its own nearest distance, that distance
+    -- clamped to [med, nd] (see the rule above). A nearest beyond the
+    -- searched buckets is past nd and takes the cap.
+    local own = near2 < math.huge and math.sqrt(near2) or math.huge
+    local ring = nd == math.huge and nd or 1.6 * math.min(math.max(own, med), nd)
+    if ring > nd then n, g, list = collect(ring) end
+    info.ring[k] = ring
     info.share[k] = n > 0 and g / n or 1
     neighbours[k] = list
     if g == 0 then info.isolated = info.isolated + 1 end
@@ -1218,11 +1259,16 @@ function M.periods(p)
   local function kind(c)
     local r = 0
     for _, v in ipairs(c.verts) do r = math.max(r, (v[1] - c.x) ^ 2 + (v[2] - c.y) ^ 2) end
-    return #c.verts .. ":" .. string.format("%.2f", math.sqrt(r))
+    return { n = #c.verts, r = math.sqrt(r) }
   end
-  local at = {}
-  local function k(x, y) return string.format("%.1f,%.1f", x, y) end
-  for _, c in ipairs(cells) do at[k(c.x, c.y)] = kind(c) end
+  -- Centres found by nearness (K.nearset), kinds matched on vertex count
+  -- and radius to a tolerance: a printed key ("%.1f" centre, "%.2f"
+  -- radius) can fail to find the shifted centre at all -- stars_4_6_12's
+  -- period along x was lost that way, its shifted centres keyed "-0.0"
+  -- where the lookup asked for "0.0".
+  local at = K.nearset(s * 1e-6)
+  for _, c in ipairs(cells) do at:add(c.x, c.y, kind(c)) end
+  local function same_kind(a, b) return a.n == b.n and math.abs(a.r - b.r) <= s * 1e-6 end
   local near = {}
   for _, c in ipairs(cells) do
     if math.abs(c.x) < 3 * s and math.abs(c.y) < 3 * s then near[#near + 1] = c end
@@ -1240,7 +1286,8 @@ function M.periods(p)
     for _, d in ipairs(cand) do
       local ok = true
       for _, a in ipairs(near) do
-        if at[k(a.x + dx * d, a.y + dy * d)] ~= kind(a) then ok = false; break end
+        local b = at:find(a.x + dx * d, a.y + dy * d)
+        if not b or not same_kind(b, kind(a)) then ok = false; break end
       end
       if ok then return d end
     end
@@ -1345,7 +1392,6 @@ function M.factor_floor(spec, p)
   local lo = FS.floor or 0
   if p and FS.min_factor and FS.min_factor[p.name] then lo = math.max(lo, FS.min_factor[p.name]) end
   if p and FS.keep_core then
-    local K = require("flora.pat_kit")
     local ink = band_ink({}, p, spec, key(spec, "scale"))
     if ink.bands == "strap" and K.core_shows(ink.width, ink.corefrac) then
       -- The core shows at ink.width and not at 0; bisect for the factor.
@@ -1490,7 +1536,7 @@ end
 -- M.row_phase's measure, without the store.
 function M.measure_row_phase(p, size, w, period, along)
   local win = along or period
-  local best, share = 0, -1
+  local hits = {}
   for t = 0, 47 do
     local oy = w - period * t / 48
     local cells = p.cells({ x0 = -2 * win, y0 = -period - oy, x1 = 2 * win, y1 = w + period - oy, size = size,
@@ -1511,19 +1557,31 @@ function M.measure_row_phase(p, size, w, period, along)
         whole[#whole + 1] = { P, x0, y0, x1, y1 }
       end
     end
-    local n, hit = 0, 0
+    local hit = 0
     for i = 0, 23 do
       for j = 0, 11 do
         local x, y = -win / 2 + win * (i + 0.5) / 24, w - period * (j + 0.5) / 12
-        n = n + 1
         for _, q in ipairs(whole) do
           if x >= q[2] and x <= q[4] and y >= q[3] and y <= q[5] and in_poly(x, y, q[1]) then hit = hit + 1; break end
         end
       end
     end
-    if hit / n > share + 1e-6 then best, share = oy, hit / n end
+    hits[t] = hit
   end
-  return best, share
+  -- Shares within 12 hits of the best (of the 24x12 sample points) count
+  -- as equal, and the smallest t among them is chosen: on lattices
+  -- aligned with the sampling grid, sample points fall exactly on cell
+  -- edges, and a period differing in its last bits (another platform's
+  -- arithmetic) swings several hits across an edge, so strict
+  -- comparison chooses different offsets on different machines.
+  -- Measured over every whole-row pattern at band widths 6-20 mm on two
+  -- formats (208 cases): the strict choice moved in 28 under a relative
+  -- 1e-14 period change; at 12 hits none moved.
+  local best = 0
+  for t = 0, 47 do if hits[t] > best then best = hits[t] end end
+  for t = 0, 47 do
+    if hits[t] >= best - 12 then return w - period * t / 48, hits[t] / 288 end
+  end
 end
 
 function M.paint_rows(spec, pt, p, band)
@@ -1585,7 +1643,7 @@ function M.paint_rows(spec, pt, p, band)
       local verts = {}
       for j, v in ipairs(c.verts) do local x, y = side.map(v[1], v[2]); verts[j] = { x, y } end
       local x, y = side.map(c.x, c.y)
-      kept[#kept + 1] = { cell = { x = x, y = y, verts = verts }, a = k.a }
+      kept[#kept + 1] = { cell = { x = x, y = y, verts = verts, R = c.R, shift = c.shift, joint = c.joint, side = i }, a = k.a }
     end
   end
   if texio and texio.write_nl then
@@ -1667,8 +1725,8 @@ function M.paint(spec, pt)
   -- clip and no cell is measured against them.
   local cut = band and band.inner == "rule"
 
-  -- Trial options (spec.pattern_opts, ORDER #9 of the geometry work;
-  -- not settings): how the ground and the fields end where the pattern
+  -- Trial options (spec.pattern_opts; not settings): how the ground
+  -- and the fields end where the pattern
   -- ends (ground_edge), and whether the cells fall away as the pattern's
   -- own units (units) or the field closes its strands at its edge
   -- (reweave). See M.edge_pieces below.
@@ -1692,6 +1750,24 @@ function M.paint(spec, pt)
   end
   if opts.reweave == nil then opts.reweave = ends == "closed" end
   if opts.units == nil then opts.units = ends == "whole" end
+  -- The joint key (cosmatesque's cell seams): auto takes the pattern's
+  -- own, and a pattern with none is laid as it is whatever the value.
+  local joint = key(spec, "joint")
+  if joint == "auto" then joint = p.joint end
+  if opts.joint == nil then opts.joint = joint end
+  -- The cellcolour key (cosmatesque's smallest cells): auto takes the
+  -- pattern's own (varied for cosmatesque); a pattern with no such
+  -- cells reads varied and is painted as it is.
+  local cellcolour = key(spec, "cellcolour")
+  if cellcolour == "auto" then cellcolour = p.cellcolour or "varied" end
+  if opts.cellcolour == nil then opts.cellcolour = cellcolour end
+  -- The bandwidth key, for a pattern that sizes its own turns by the
+  -- painted band's width (truchet's hairpins: their reach is set
+  -- against it).
+  if opts.bandwidth == nil then opts.bandwidth = key(spec, "bandwidth") end
+  -- Which side of a perimeter band of whole rows this drawing is, for
+  -- a pattern that colours by its place in the band's lattice.
+  if opts.strip_side == nil and spec.perimeter_strip then opts.strip_side = spec.perimeter_strip.side end
   local panels = key(spec, "panels")
   if panels == "auto" then panels = p.panels or "off" end
   if opts.symmetric == nil then opts.symmetric = panels == "on" end
@@ -1908,16 +1984,22 @@ function M.paint(spec, pt)
     end
     return true, a, dens > 0 and d >= gap and edge == "dissolve", dens > 0 and d >= gap, share
   end
-  -- Each place's share in the first drawing (judge's last value), by cell
-  -- key, for a reweave to keep (below): only where the cell there was clear
-  -- of the text, for judge gives a cell nearer than the gap no share of
-  -- its own.
-  local first_share = {}
+  -- Each place's share in the first drawing (judge's last value), by
+  -- place, for a reweave to keep (below): only where the cell there was
+  -- clear of the text, for judge gives a cell nearer than the gap no
+  -- share of its own. Places match by nearness (K.nearset), not by a
+  -- printed key a boundary could split.
+  local first_share = K.nearset(1e-4)
   local function choose(list)
     kept, offered, bare = {}, 0, {}
     -- Cells that fall away as units: one draw and one verdict per group,
     -- the group kept only when every cell of it that lies on the page
-    -- would be placed, and as far as its least kept cell.
+    -- would be placed, and as far as its least kept cell. A group with
+    -- no cell on the page falls too, dropped here: under outer=margin
+    -- judge still places a cell wholly outside the paper, so without
+    -- this the group stands in kept until the fits check at painting
+    -- leaves it out, and the counts (cells, offered, coverage, the
+    -- touches report) include bands that were never painted.
     local groups = {}
     local verdict = {}
     for _, c in ipairs(list) do
@@ -1928,15 +2010,16 @@ function M.paint(spec, pt)
       local r, jitter = fall:next(), stagger:next()
       local g
       if opts.units and c.group then
-        g = groups[c.group] or { r = r, a = 1, placed = true }
+        g = groups[c.group] or { r = r, a = 1, placed = true, on = false }
         groups[c.group] = g
         r = g.r
       end
       local placed, a, grounds, free, share = judge(c, r)
-      if free then first_share[M.cell_key(c)] = share end
+      if free then first_share:put(c.x, c.y, share) end
       verdict[#verdict + 1] = { c = c, placed = placed, a = a, grounds = grounds, jitter = jitter, r = r }
       if g then
         if onpage[c] then
+          g.on = true
           g.placed = g.placed and placed
           if placed then g.a = math.min(g.a, a) end
         end
@@ -1945,7 +2028,7 @@ function M.paint(spec, pt)
     for _, v in ipairs(verdict) do
       local placed, a = v.placed, v.a
       local g = opts.units and v.c.group and groups[v.c.group]
-      if g then placed, a = g.placed, g.placed and g.a or 0 end
+      if g then placed, a = g.on and g.placed, g.on and g.placed and g.a or 0 end
       if placed then
         offered = offered + 1
         if a > 0 then
@@ -1989,12 +2072,18 @@ function M.paint(spec, pt)
   -- is left out too, its piece of the ground kept as a dissolved cell's.
   -- Under edge=dissolve the cells that stand alone near the text are the
   -- dissolve itself and stay. A layout that places itself (c.fixed) keeps
-  -- its own.
+  -- its own. One stated exception, from M.field_edges' rule: in a
+  -- perimeter band narrower than two cells, an alone cell of the sparser
+  -- ring (its ring beyond the usual radius by more than rounding noise,
+  -- 1e-9 relative -- a hexagon's ring can exceed the radius by 1e-14 pt
+  -- of pure computation noise) is not pruned -- the band fits only that
+  -- kind across, so its row is the band, not loose tiles.
   if edge ~= "dissolve" and #kept > 1 then
     local lone = M.field_edges(cells, kept, onpage)
+    local band_row = band and band.w < 2 * size
     local keep2 = {}
     for _, k in ipairs(kept) do
-      if lone.share[k] == 0 and not k.cell.fixed then
+      if lone.share[k] == 0 and not k.cell.fixed and not (band_row and lone.ring[k] > lone.nd * (1 + 1e-9)) then
         if base.ground then bare[#bare + 1] = { cell = k.cell, a = 1, jitter = k.jitter } end
       else
         keep2[#keep2 + 1] = k
@@ -2016,12 +2105,12 @@ function M.paint(spec, pt)
   -- share measured on it.
   local weaves = 0
   if opts.reweave and p.reweave then
-    local keep, first_a = {}, {}
+    local keep, first_a = K.nearset(1e-4), K.nearset(1e-4)
     for _, k in ipairs(kept) do
-      keep[M.cell_key(k.cell)] = k.cell
-      first_a[M.cell_key(k.cell)] = k.a
+      keep:put(k.cell.x, k.cell.y, k.cell)
+      first_a:put(k.cell.x, k.cell.y, k.a)
     end
-    env.blocked = function(x, y) return not keep[M.cell_key({ x = x, y = y })] end
+    env.blocked = function(x, y) return not keep:find(x, y) end
     -- A line turning back at the edge draws its turn in the cell beyond
     -- it. Where that cell may not be painted (too near the text) the kept
     -- cells within three quarters of a cell of it are walled in as well and
@@ -2047,9 +2136,8 @@ function M.paint(spec, pt)
         -- A turn may lie where the edge mode would leave no cell (edge=cell's
         -- margin): it is painted so long as it keeps clear of the text.
         local placed, a, _, clear, share = judge(c, 0)
-        local ck = M.cell_key(c)
-        if placed and a > 0 then list[#list + 1] = { c = c, a = first_a[ck] or a }
-        elseif clear then list[#list + 1] = { c = c, a = first_share[ck] or share, turn = true }
+        if placed and a > 0 then list[#list + 1] = { c = c, a = first_a:find(c.x, c.y) or a }
+        elseif clear then list[#list + 1] = { c = c, a = first_share:find(c.x, c.y) or share, turn = true }
         elseif onpage[c] then
           failed[#failed + 1] = c
         end
@@ -2057,9 +2145,11 @@ function M.paint(spec, pt)
       if #failed == 0 then break end
       local r2 = (0.75 * size) ^ 2
       local walled = 0
-      for ck, o in pairs(keep) do
-        for _, c in ipairs(failed) do
-          if (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2 < r2 then keep[ck] = nil; walled = walled + 1; break end
+      for _, e in ipairs(keep.entries) do
+        if not e.dead then
+          for _, c in ipairs(failed) do
+            if (e.v.x - c.x) ^ 2 + (e.v.y - c.y) ^ 2 < r2 then e.dead = true; walled = walled + 1; break end
+          end
         end
       end
       if walled == 0 then break end
@@ -2160,7 +2250,6 @@ function M.paint(spec, pt)
   -- The ground as laid, in order: { shapes, colour }.
   local below = {}
   if base.ground then
-    local K = require("flora.pat_kit")
     -- The ground to lay, in order: the panel, or each grounded cell's
     -- piece (which fades with its cell toward the page).
     local laying = {}
@@ -2221,13 +2310,17 @@ function M.paint(spec, pt)
     -- A plate that lies between cells (pl.between, their positions) is
     -- laid only when every one of them is kept, so the field ends along
     -- the cells' own outline rather than in squares.
-    local keptat = {}
-    for _, k in ipairs(kept) do keptat[M.cell_key(k.cell)] = true end
+    -- Kept places matched by nearness (K.nearset): a between position is
+    -- a neighbour's centre computed another way (a reflection, a grid
+    -- step), a rounding error from the centre itself, where a printed
+    -- key could split the two at a boundary and drop the plate.
+    local keptat = K.nearset(1e-4)
+    for _, k in ipairs(kept) do keptat:add(k.cell.x, k.cell.y, true) end
     local function between_ok(pl)
       if not pl.between then return true end
       local n = 0
       for _, q in ipairs(pl.between) do
-        if keptat[M.cell_key({ x = q[1], y = q[2] })] then n = n + 1 end
+        if keptat:find(q[1], q[2]) then n = n + 1 end
       end
       return n == #pl.between
     end
@@ -2246,6 +2339,25 @@ function M.paint(spec, pt)
     -- A cell with a plan of its own (pattern_touches.lua) is painted through
     -- it: turned or moved, gilded, or with a knob or glints.
     local pl = plan and plan.at[k]
+    -- A cell that paints differently at a joint than at a free end
+    -- (truchet's core, pattern_touches aside) learns here, from the
+    -- cells this drawing keeps, which of its ends continue into a
+    -- neighbour's band -- and, through the fourth argument, which of
+    -- those cells are painted in place: a cell the touches turn or
+    -- move (deviant, stray) no longer has its ends at the joints the
+    -- drawing laid out, so its ends and its neighbours' are free ends
+    -- there however the marks were calculated. A cell left out by
+    -- the fits check below was never one judge kept — judge measures
+    -- the same footprint on the same field, and choose drops a group
+    -- with no cell on the page (how wholly off-page bands reached
+    -- kept before) — so it needs no place in the predicate.
+    if c.annotate then
+      local inplace = function(kk)
+        local q = plan and plan.at[kk]
+        return not (q and (q.deviant or q.stray))
+      end
+      c.annotate(c, kept, grow, inplace)
+    end
     local draw_lines, draw_cell = function() c.construct(pt, c, ink) end, function() c.paint(pt, c, ink) end
     local h
     if pl then
@@ -2257,7 +2369,9 @@ function M.paint(spec, pt)
     -- The same precondition for the cell itself, its outline and what it
     -- lays (M.footprint), as judge placed it.
     if not fits("cell", M.footprint(c, base), width / 2 + (c.pad or 0)) then
-      -- Left out. judge keeps no such cell; this holds should it ever.
+      -- Left out. judge kept no such cell (the same footprint on the
+      -- same field, off-page groups dropped in choose), so this holds
+      -- should that ever change.
       pt.pattern_unfit = (pt.pattern_unfit or 0) + 1
     elseif grow then
       -- A "watch it grow" frame (spec.grow, tools/grow-frame.sh) shows a

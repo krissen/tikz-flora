@@ -174,11 +174,11 @@ print("stage lines parse in the theme")
 // is rosette_lattice, which has fields, a ground and straps, so that every
 // key (saturation, ground and bands among them) changes what it paints;
 // the star patterns' own keys are tried on the star pattern they belong to.
-const PAGE = { starfill: "khatam", gapfill: "khatam", alternate: "hexagram_lattice", ends: "celtic_knot", panels: "sikku_kolam", glint: "kikko" };
+const PAGE = { starfill: "khatam", gapfill: "khatam", alternate: "hexagram_lattice", ends: "celtic_knot", panels: "sikku_kolam", glint: "kikko", joint: "cosmatesque", cellcolour: "cosmatesque" };
 // The value each key is tried with where its first value after the default
 // is what auto already gives on that page (ground=off on light paper,
 // ends=closed, panels=on and the star patterns' own choices).
-const VALUE = { ground: "panel", ends: "bleed", panels: "off", starfill: "split", gapfill: "paper", alternate: "rows" };
+const VALUE = { ground: "panel", ends: "bleed", panels: "off", joint: "flush", cellcolour: "single", starfill: "split", gapfill: "paper", alternate: "rows" };
 // What else the page needs for the key to show: herogilding gilds the hero's
 // lines, and no hero is on the page unless one is asked for.
 const QUERY = { herogilding: "hero=guilloche" };

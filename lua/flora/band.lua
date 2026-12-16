@@ -32,8 +32,8 @@ M.EDGES = { border = "border", cell = "cell", fade = "fade", dissolve = "dissolv
 -- the patterns whose rows end in a straight edge of whole cells (asanoha,
 -- stars_8_4) and for celtic_knot, whose rows are its closed plait,
 -- filling the band and running off the paper's edge with it; a
--- straight edge with a rule for every other (truchet's arcs close against
--- the rule).
+-- straight edge with a rule for every other (truchet's arcs end at the
+-- rule under border; its closed turns show under edge=cell).
 M.DEFAULT_EDGE = { asanoha = M.ROWS, celtic_knot = M.ROWS, stars_8_4 = M.ROWS }
 M.EDGE = "border"
 

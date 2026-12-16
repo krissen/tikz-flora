@@ -14,21 +14,23 @@
 --                the theme's narrow margins; every pattern on a field
 --                page in three layouts x four edges; and flora in the
 --                band on the slide and A4: the vine at 8 and 18 mm, and
---                pinwheel and corners at 12 mm, edge none and border. 366
---                pages.
+--                pinwheel and corners at 12 mm, edge none and border.
 --   slides       four slide layouts measured by LuaLaTeX (DIR, default
 --                tests/fixtures/slides) x five layouts x eight pattern
 --                setups, flora (pattern=none) among them, painted one
---                after another as in one document. 160 pages.
+--                after another as in one document.
 --   progression  growth plans (flora.progression) of seven layouts (flora
 --                in the perimeter band in its three forms among them) x
---                three seeds, each plan's eight stages. 168 bodies.
+--                three seeds, each plan's eight stages.
 --   protect      tests/pattern_protect.lua's sweep of the small page at
 --                scale 1 and 4: each cell's record and the failures.
 --   touches      the pattern touches (glint in four forms, deviant in three,
 --                stray) on twelve patterns x a field and a perimeter band x
---                two seeds. 384 pages. A tree without the touches' settings
+--                two seeds. A tree without the touches' settings
 --                has nothing to compare.
+--
+-- Page counts are not stated here: a run reports each suite's count on
+-- stderr, counted from the pages it painted.
 --
 -- A suite is the same in two trees when every line is.
 
@@ -52,7 +54,9 @@ local Paint = require("flora.paint")
 local Settings = require("flora.settings")
 local Patterns = require("flora.patterns")
 
+local counts = {}
 local function out(suite, name, text)
+  counts[suite] = (counts[suite] or 0) + 1
   io.write(suite, "\t", name, "\t", md5.sumhexa(text), "\n")
 end
 
@@ -79,6 +83,13 @@ function run.bands()
     end
     local nc = B.NARROW[2]
     out("bands", "narrow " .. p.name, page_text(B.spec(p.name, nc[3], nc[2], false, "light", nc[4])))
+    if p.name == "stars_4_6_12" then
+      -- The narrow slide again with edge=cell: the band is narrower
+      -- than two cells, so the sparser ring's band exception decides
+      -- what stays -- a change there must show in this fingerprint.
+      out("bands", "band stars_4_6_12 cell narrow",
+        page_text(B.spec("stars_4_6_12", 12, { "16:9", 160, 90 }, "cell", "light", { 25, 10, 8, 12 })))
+    end
     for _, layout in ipairs({ "left", "surround", "centered" }) do
       for _, edge in ipairs({ "cell", "fade", "dissolve", "border" }) do
         local spec = { width = 300, height = 240, text = { x0 = 130, y0 = 30, x1 = 280, y1 = 210 }, seed = 7,
@@ -161,7 +172,10 @@ function run.protect()
     local ks = {}
     for k, v in pairs(c) do if type(v) ~= "table" and type(v) ~= "function" then ks[#ks + 1] = k .. "=" .. tostring(v) end end
     table.sort(ks)
-    out("protect", "cell " .. n, table.concat(ks, " "))
+    -- Named by what the cell is (pattern, form, page, scale, edge,
+    -- layout, backdrop: its `where`), not by its place in the sweep,
+    -- so a pattern the sweep gains does not rename every later cell.
+    out("protect", c.where or ("cell " .. n), table.concat(ks, " "))
   end
   local fs = {}
   for _, f in ipairs(failures) do fs[#fs + 1] = tostring(f) end
@@ -203,4 +217,7 @@ for _, s in ipairs(suites) do
   -- with as they were.
   Paint.reset_resources()
   run[s]()
+end
+for _, s in ipairs(suites) do
+  io.stderr:write(string.format("bodies: %s: %d pages\n", s, counts[s] or 0))
 end

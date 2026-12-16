@@ -1,4 +1,4 @@
--- The variants of ORDER #13's sheets (tools/edge13-sheets.sh): the knot
+-- The variants (tools/edge13-sheets.sh): the knot
 -- field as one panel, running off the paper (ends=bleed) or closing inside
 -- it (ends=closed), in every layout; khatam's and hexagram's new defaults and their
 -- keys; asanoha in gold on a ground. Each a \florasetup line and prototype

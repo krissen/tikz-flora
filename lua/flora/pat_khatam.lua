@@ -4,8 +4,7 @@
 -- arms between them. An emblem pattern: opt-in (patterns.lua), picked only
 -- by its own name or by the group `symbol`.
 --
--- Sources (the geometry work's ORDERs #12 and #14, read 2026-11-13 and
--- 2026-11-16):
+-- Sources (read 2026-11-13 and 2026-11-16):
 --   The tiling is the Star and Cross pattern: "formed from 8-pointed
 --   regular star polygons of type {8/2} arranged on a square grid. The
 --   interstitial spaces between the stars form crosses." P. R. Cromwell,

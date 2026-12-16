@@ -93,6 +93,9 @@ case "$f" in
     [ -z "$BODIES_HOLD" ] || { trap 'kill $!' TERM INT HUP; sleep 37.25 & wait; }
     [ "$1" != --fixtures ] || shift 2
     [ $# -gt 0 ] || exit 2
+    # A bodies-lines file in the tree is the listing, verbatim (the
+    # pairing rows: reordered, added, removed and duplicate pages).
+    if [ -f bodies-lines ]; then cat bodies-lines; exit 0; fi
     for s in "$@"; do
       if [ -f changed ]; then v=b; else v=a; fi
       printf '%s\tpage\t%s\n' "$s" "$v"
@@ -139,7 +142,7 @@ def build_tree(path, full, inject=False):
     """A tree the tools run in: the tools themselves, the justfile, and the
     stand-in tests (all that pass; with full also fail and killed)."""
     os.makedirs(os.path.join(path, "tools"))
-    for f in ("test.sh", "test_times.py", "toolproc.py", "profile.lua", "test-linux.sh", "test-linux.Dockerfile", "bodies-compare.sh"):
+    for f in ("test.sh", "test_times.py", "toolproc.py", "profile.lua", "test-linux.sh", "test-linux.Dockerfile", "bodies-compare.sh", "bodiescmp.py"):
         if os.path.exists(os.path.join(TOOLS, f)):
             shutil.copy(os.path.join(TOOLS, f), os.path.join(path, "tools", f))
     shutil.copy(os.path.join(ROOT, "justfile"), os.path.join(path, "justfile"))
@@ -416,8 +419,25 @@ def bodies_cells():
          says="differs, not expected: slides page", note="--expect: a page differs that no line expects")
     cell("bodies-compare", ["--expect", "expect-slides", "HEAD", "slides"], "fail", tree="git", times="kept-dir",
          says="expected to differ, identical: slides page", note="--expect: a page expected to differ is identical")
-    cell("bodies-compare", ["--expect", "expect-slides", "HEAD", "protect"], "ok", tree="git", says="1 identical, 0 differ as expected",
-         note="--expect: no page expected, none differs")
+    cell("bodies-compare", ["--expect", "expect-slides", "HEAD", "protect"], "fail", tree="git", times="kept-dir",
+         says="expectation matches no changed page: ^slides page$",
+         note="--expect: a line meeting no page of its kind is against the pairing, though nothing differs")
+    cell("bodies-compare", ["--expect", "expect-other", "HEAD", "protect"], "ok", tree="gitchanged", says="0 identical, 1 differ as expected",
+         note="--expect: the expected page in the compared suite differs, nothing else")
+    cell("bodies-compare", ["HEAD", "slides"], "ok", tree="gitreordered", says="2 identical, 0 differ, 0 added, 0 removed",
+         note="pages paired by key, not by place: reordered listings are identical")
+    cell("bodies-compare", ["HEAD", "slides"], "ok", tree="gitadded", says="1 added",
+         note="an added page is printed and counted, and is no failure")
+    cell("bodies-compare", ["--expect", "expect-added", "HEAD", "slides"], "ok", tree="gitadded", says="1 added as expected",
+         note="--expect: a + line expects the added page")
+    cell("bodies-compare", ["--expect", "expect-slides", "HEAD", "slides"], "fail", tree="gitadded", times="kept-dir",
+         says="added, not expected: slides extra", note="--expect: an added page no + line expects")
+    cell("bodies-compare", ["HEAD", "slides"], "fail", tree="gitremoved", times="kept-dir", says="removed: slides other",
+         note="a removed page fails without --expect")
+    cell("bodies-compare", ["--expect", "expect-removed", "HEAD", "slides"], "ok", tree="gitremoved", says="1 removed as expected",
+         note="--expect: a - line expects the removed page")
+    cell("bodies-compare", ["HEAD", "slides"], "fail", tree="gitduplicate", times="kept-dir", says="duplicate key in the new tree: slides page",
+         note="a key twice in one listing is an error")
     cell("bodies-compare", ["--expect", "nosuchfile", "HEAD", "slides"], "refuse", tree="git", says="--expect: no file nosuchfile", note="--expect a file that does not exist")
     cell("bodies-compare", ["--expect"], "refuse", tree="git", says="--expect needs a file", note="--expect without a file")
     cell("bodies-compare", ["--expect", "", "HEAD"], "refuse", tree="git", says="--expect needs a file", note="--expect with an empty file name")
@@ -667,11 +687,11 @@ def judge(c, rc, out, err, tree, subst, elapsed=0.0):
         bad.append("the report is not on stderr with the reason")
     if c["tool"] == "bodies-compare" or c["args"][:1] == ["bodies-compare"]:
         expecting = "--expect" in c["args"]
-        if expect == "ok" and not expecting and "identical to" not in out:
+        if expect == "ok" and not expecting and "identical" not in out:
             bad.append("it does not say the trees are identical")
         if expect == "ok" and expecting and ": as expected" not in out:
             bad.append("it does not say the trees differ as expected")
-        if expect == "fail" and "differ from" not in out and not c.get("says"):
+        if expect == "fail" and "differ" not in out and not c.get("says"):
             bad.append("it does not say how many pages differ")
     if c["tool"] == "profile" and expect == "ok" and c["args"][:1] != ["-e"]:
         rep = read(t) if c["times"] == "whole" and os.path.exists(t) else err
@@ -848,19 +868,28 @@ exec "$REAL_GIT" "$@"
 GIT_QUIET = ("maintenance.auto", "false"), ("gc.auto", "0"), ("gc.autoDetach", "false")
 
 
-def build_git_tree(path, extra=None):
+def build_git_tree(path, extra=None, lines=None, new_lines=None):
     """The stand-in tree as a git repository with one commit (and, for
-    extra, a file that the commit lacks)."""
+    extra, a file that the commit lacks; with lines, a bodies-lines
+    listing the stand-in bodies.lua prints verbatim, replaced in the
+    working tree by new_lines when given)."""
     build_tree(path, False)
+    if lines is not None:
+        write(os.path.join(path, "bodies-lines"), lines)
     env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
     for cmd in (["git", "init", "-q"], *(["git", "config", key, value] for key, value in GIT_QUIET), ["git", "add", "-A"], ["git", "commit", "-q", "-m", "tree"]):
         toolproc.run(cmd, cwd=path, env=env, capture_output=True, check=True)
     if extra:
         write(os.path.join(path, extra), "")
+    if new_lines is not None:
+        write(os.path.join(path, "bodies-lines"), new_lines)
     # Expectations for bodies-compare --expect, beside the commit: the
-    # stand-in's slides page, and a page no suite paints.
+    # stand-in's slides page and its protect page, an added page and a
+    # removed one.
     write(os.path.join(path, "expect-slides"), "# the page a change paints anew\n\n^slides page$\n")
     write(os.path.join(path, "expect-other"), "^protect page$\n")
+    write(os.path.join(path, "expect-added"), "+^slides extra$\n")
+    write(os.path.join(path, "expect-removed"), "-^slides other$\n")
 
 
 def interrupted_linux(base, phase, sig):
@@ -979,6 +1008,15 @@ def interrupted_stubborn(base, sig):
     return [f"interrupt {sig.name} of tools/test.sh -j 2 with a test that ignores TERM: {pr}" for pr in problems]
 
 
+BODIES_REF = "slides\tpage\taaa\nslides\tother\tbbb\n"
+BODIES_VARIANTS = {
+    "gitreordered": "slides\tother\tbbb\nslides\tpage\taaa\n",
+    "gitadded": BODIES_REF + "slides\textra\tccc\n",
+    "gitremoved": "slides\tpage\taaa\n",
+    "gitduplicate": BODIES_REF + "slides\tpage\tddd\n",
+}
+
+
 def build_git_trees(base, name):
     """The stand-in tree as a git repository with one commit, and another
     with a file the commit lacks (tools/bodies-compare.sh compares the two;
@@ -1090,6 +1128,9 @@ def main():
         trees["git"], trees["gitchanged"] = os.path.join(base, "git"), os.path.join(base, "git-changed")
         if shutil.which("git"):
             build_git_trees(base, "git")
+            for name, new_lines in BODIES_VARIANTS.items():
+                trees[name] = os.path.join(base, name)
+                build_git_tree(trees[name], lines=BODIES_REF, new_lines=new_lines)
         real_texlua = shutil.which("texlua")
         runnable = []
         for i, c in enumerate(CELLS):
@@ -1104,7 +1145,7 @@ def main():
                 need = "/dev/full"
             if c.get("docker") and not have["docker"]:
                 need = "docker (running, and not inside the container)"
-            if c["tree"] in ("git", "gitchanged") and not shutil.which("git"):
+            if c["tree"].startswith("git") and not shutil.which("git"):
                 need = "git"
             if c["tool"] == "test-linux" and c["tree"] == "real" and not shutil.which("git"):
                 need = "git"
