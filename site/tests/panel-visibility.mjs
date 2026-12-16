@@ -23,18 +23,25 @@ const check = (c, m) => { if (!c) { failures++; console.error("FAIL: " + m); } }
 
 const keys = catalog.settings.map((s) => s.key);
 
-// The sweep: every catalog key has a control in the panel (PANEL_KEYS) or
-// stands in LEFT_OUT with its reason in visibility.js. A new key (joint90,
-// cellcolour2, …) fails here until it gets one or the other. Growth is the
-// theme's, with its own section.
-const PANEL_KEYS = new Set([
-  "layout", "seed", "mix", "density", "visitors", "palette", "colourway", "spin",
-  "ornaments", "gilt", "giltenv", "giltlook", "backdrop", "pattern", "edge",
-  "hero", "outer", "scale", "patternpalette", "saturation", "finish", "bands",
-  "ground", "ends", "panels", "starfill", "gapfill", "alternate", "glint",
-  "herogilding", "deviant", "stray", "lighten", "bandwidth", "perimeterwidth",
-  "perimeterdensity", "perimeterflora", "joint", "cellcolour",
-]);
+// The sweep: every catalog key has a control in the panel or stands in
+// LEFT_OUT with its reason in visibility.js. The panel's keys are read
+// from the panel itself (Mixer.svelte, which the build compiles), not
+// from a list kept here: every shows() gate the template calls, the
+// pattern-key loop over the catalog's keys, the Fill select, the mix
+// sliders (the visitors among them), the layout radios, the spin button
+// and the growth section. A control taken out of the panel drops its key
+// here and fails until it returns or is given a stated reason. A new
+// catalog key (joint90, cellcolour2, …) fails the same way until the
+// panel carries it or LEFT_OUT does.
+const mixerSource = readFileSync(join(SITE, "src/lib/Mixer.svelte"), "utf8");
+const PANEL_KEYS = new Set([...mixerSource.matchAll(/\bon\("([a-z]+)"\)/g)].map((m) => m[1]));
+if (/\{#each pat\.keys/.test(mixerSource) && /\bon\(k\)/.test(mixerSource))
+  for (const k of catalog.pattern_keys.map((p) => p.key)) PANEL_KEYS.add(k);
+if (/bind:value=\{pattern\.name\}/.test(mixerSource)) PANEL_KEYS.add("pattern");
+if (/bind:value=\{mix\[k\]\}/.test(mixerSource)) PANEL_KEYS.add("visitors");
+if (/name="layout"/.test(mixerSource)) PANEL_KEYS.add("layout");
+if (/Spin random inks/.test(mixerSource)) PANEL_KEYS.add("spin");
+if (/class="growth"/.test(mixerSource)) PANEL_KEYS.add("growth");
 for (const k of keys)
   check(LEFT_OUT.has(k) || PANEL_KEYS.has(k), `the key ${k} has no control in the panel and no reason: give it one`);
 

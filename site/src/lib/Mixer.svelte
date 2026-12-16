@@ -50,8 +50,8 @@
   // It starts at the first colourway, whose inks and seed the panel opens
   // on, so the marked button is the page being painted.
   let way = $state(COLOURWAYS[0].key);
-  // The perimeter band's keys (layout=perimeter): width in both
-  // expressions, flora form and density in Flora (measured there only).
+  // The perimeter band's keys (layout=perimeter): width on either kind
+  // of page, flora form and density on a flora page.
   let band = $state({ width: 12, flora: "vine", density: "dense" });
   // The beamer-floral theme's stage (not the engine's): the decorated
   // side's margin and the text margin, at their standard measures unless
@@ -78,8 +78,8 @@
   // The gilt look's keys for the look in use, with their defaults there.
   let lookKeys = $derived(meta ? meta.catalog.gilt.keys.filter((k) => !k.look || k.look === giltenv) : []);
   let pat = $derived(patternDefaults(meta));
-  // What each pattern key is called here (the sketch's TERMS and the
-  // report's table): the visible label; the LaTeX key rides in the title.
+  // What each pattern key is called here, in geometric terms: the visible
+  // label; the LaTeX key rides in the title.
   const PATTERN_LABELS = {
     edge: "Edge to text", hero: "Hero", outer: "Edge to paper", scale: "Cell size",
     saturation: "Saturation", finish: "Finish", bands: "Bands", ground: "Ground",

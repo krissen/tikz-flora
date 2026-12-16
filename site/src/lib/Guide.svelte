@@ -123,11 +123,14 @@ Some text.
   <h3 id="g-mixer">The mixer panel</h3>
   <p>
     Project (Article, Book, Beamer) and expression (Flora, Geometry) stand fixed at the
-    panel's top, with the colourway; the sections below follow the expression, and a
-    control shows only where the setting changes the page. In Geometry the labels are
+    panel's top, with the colourway; the sections below follow the page chosen — Flora's
+    shapes and inks on a flora page (Geometry with <em>Fill: Flora</em> is one), the
+    pattern's controls under a pattern. A control is hidden only where the engine cannot
+    use its setting at all in that state; it may still show where this page happens not
+    to change. In Geometry the labels are
     geometric (<em>Placement</em> for layout, <em>Cell size</em>, <em>Distance to text</em>,
     <em>New pattern</em>) and the pattern's inks stand in the colourway section; the flora
-    ink parts show only in Flora.
+    ink parts show only on a flora page.
   </p>
   <p>
     On a perimeter layout the band stands with the layout choice: its width in both
@@ -136,10 +139,7 @@ Some text.
     <code>stage margin</code>) stands there too; the line writes it only for Beamer and
     only where it differs from the defaults, and the preview bakes the standard measures
     (62.4&nbsp;mm decorated side, 12&nbsp;mm text margin), so other measures apply in your
-    document. Visibility is read from the engine, not fitted: <code>src/lib/visibility.js</code>
-    states each condition with its reason in the code, and the withheld proof
-    (<code>just proof</code>, <code>tools/settings_effect.lua</code>) paints the hidden keys at
-    the pages' real sizes to check that none of them has an effect.
+    document.
   </p>
 
   <h3 id="g-layouts">5. Layouts</h3>
