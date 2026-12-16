@@ -640,9 +640,9 @@ if opts.sample then
     local key = (project == "beamer" and "beamer" or "article") .. "/" .. layout
     local page = assert(realspec[key], "--realsize: no baked page for " .. key)
     if not spec_cache[page] then
-      local path, sf = "site/public/bake/spec-" .. page .. ".lua", nil
-      sf = io.open(path)
-      if not sf then path, sf = "site/public/bake/spec-" .. page .. "-engraved-20.lua", io.open(path) end
+      local path = "site/public/bake/spec-" .. page .. ".lua"
+      local sf = io.open(path)
+      if not sf then path = "site/public/bake/spec-" .. page .. "-engraved-20.lua"; sf = io.open(path) end
       assert(sf, "--realsize: no spec for page " .. page .. " (just site-bake first)")
       spec_cache[page] = Serial.decode(sf:read("a")); sf:close()
     end
