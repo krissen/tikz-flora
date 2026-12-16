@@ -253,7 +253,7 @@ else {
       await settled(page);
       check(await sum(page) === before, `${k} back at its default does not restore the sheet`);
       const url = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
-      await url.goto(`${base}?layout=left&pattern=${name}&${k}=${v}`);
+      await url.goto(`${base}?layout=left&pattern=${name}${QUERY[k] ? "&" + QUERY[k] : ""}&${k}=${v}`);
       await settled(url);
       check(new RegExp(`${k}=${v}`).test(await url.locator(".controls pre code").textContent()), `?${k}=${v} does not open the mixer on it`);
       await url.close();
