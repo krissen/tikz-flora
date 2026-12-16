@@ -96,5 +96,36 @@ do
   H.check(got == fresh(s2), "pattern scale 1.5: the page differs from the one painted with nothing remembered")
 end
 
+-- The chosen offset does not move when the period is perturbed by a
+-- relative 1e-14 (another platform's last bits): shares within the
+-- tolerance count as equal and the smallest t among them is chosen.
+-- The configs below are ones where the strict choice moved.
+do
+  local function t_of(name, w)
+    local p = Patterns.by_name[name]
+    local sp = B.spec(name, w, B.PAPERS[1], "rows", "light")
+    local band = Pattern.perimeter_band(sp, p, {})
+    H.check(band ~= nil, name .. " " .. w .. " mm: no band")
+    if not band then return end
+    local plan = Pattern.row_plan(sp, p, band.w)
+    H.check(plan ~= nil, name .. " " .. w .. " mm: no row plan")
+    if not plan then return end
+    local bw, along, period0 = band.w, plan.along, plan.period
+    local size = p.scale * plan.f
+    local function chosen(period)
+      local oy = Pattern.measure_row_phase(p, size, bw, period, along)
+      return math.floor((bw - oy) / period * 48 + 0.5)
+    end
+    local t = chosen(period0)
+    for _, eps in ipairs({ 1e-14, -1e-14 }) do
+      H.check(chosen(period0 * (1 + eps)) == t, name .. " " .. w .. " mm: the row offset moved under a "
+        .. eps .. " period change")
+    end
+  end
+  t_of("hexagram_lattice", 12)
+  t_of("hexagram_lattice", 20)
+  t_of("khatam", 8)
+end
+
 Pattern.measure_row_phase = measure
 H.done("test_row_phase")

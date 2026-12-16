@@ -1536,7 +1536,7 @@ end
 -- M.row_phase's measure, without the store.
 function M.measure_row_phase(p, size, w, period, along)
   local win = along or period
-  local best, share = 0, -1
+  local hits = {}
   for t = 0, 47 do
     local oy = w - period * t / 48
     local cells = p.cells({ x0 = -2 * win, y0 = -period - oy, x1 = 2 * win, y1 = w + period - oy, size = size,
@@ -1557,19 +1557,31 @@ function M.measure_row_phase(p, size, w, period, along)
         whole[#whole + 1] = { P, x0, y0, x1, y1 }
       end
     end
-    local n, hit = 0, 0
+    local hit = 0
     for i = 0, 23 do
       for j = 0, 11 do
         local x, y = -win / 2 + win * (i + 0.5) / 24, w - period * (j + 0.5) / 12
-        n = n + 1
         for _, q in ipairs(whole) do
           if x >= q[2] and x <= q[4] and y >= q[3] and y <= q[5] and in_poly(x, y, q[1]) then hit = hit + 1; break end
         end
       end
     end
-    if hit / n > share + 1e-6 then best, share = oy, hit / n end
+    hits[t] = hit
   end
-  return best, share
+  -- Shares within 12 hits of the best (of the 24x12 sample points) count
+  -- as equal, and the smallest t among them is chosen: on lattices
+  -- aligned with the sampling grid, sample points fall exactly on cell
+  -- edges, and a period differing in its last bits (another platform's
+  -- arithmetic) swings several hits across an edge, so strict
+  -- comparison chooses different offsets on different machines.
+  -- Measured over every whole-row pattern at band widths 6-20 mm on two
+  -- formats (208 cases): the strict choice moved in 28 under a relative
+  -- 1e-14 period change; at 12 hits none moved.
+  local best = 0
+  for t = 0, 47 do if hits[t] > best then best = hits[t] end end
+  for t = 0, 47 do
+    if hits[t] >= best - 12 then return w - period * t / 48, hits[t] / 288 end
+  end
 end
 
 function M.paint_rows(spec, pt, p, band)
