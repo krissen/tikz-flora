@@ -6,6 +6,12 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
+// The machine's git setup (hooks, ignore files, signing) must not reach the
+// tests: every git call and the script itself run with no global or system
+// configuration. Each scratch repository sets what it needs (identity, its
+// own .gitignore).
+export const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+
 export function world(parent, script) {
   const dir = mkdtempSync(join(parent, "world-"));
   const repo = join(dir, "repo");
@@ -14,13 +20,15 @@ export function world(parent, script) {
   mkdirSync(repo);
   mkdirSync(dist);
 
-  const inRepo = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  const env = GIT_ENV;
+
+  const inRepo = (...args) => spawnSync("git", args, { cwd: repo, env, encoding: "utf8" });
   const git = (...args) => {
     const r = inRepo(...args);
     if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
     return r.stdout.trim();
   };
-  const inOrigin = (...args) => spawnSync("git", ["--git-dir", origin, ...args], { cwd: dir, encoding: "utf8" });
+  const inOrigin = (...args) => spawnSync("git", ["--git-dir", origin, ...args], { cwd: dir, env, encoding: "utf8" });
   const originGit = (...args) => {
     const r = inOrigin(...args);
     if (r.status !== 0) throw new Error(`git --git-dir origin.git ${args.join(" ")}: ${r.stderr}`);
@@ -65,10 +73,10 @@ console.log("base-sweep: ok");
   writeFileSync(join(dist, "index.html"), '<a href="/tikz-flora/x">x</a>\n');
   writeFileSync(join(dist, "app.js"), "const x = 1;\n");
 
-  spawnSync("git", ["init", "-q", "--bare", origin], { cwd: dir });
+  spawnSync("git", ["init", "-q", "--bare", origin], { cwd: dir, env });
   git("remote", "add", "origin", origin);
 
-  const run = (...args) => spawnSync("sh", [script, "--repo", repo, "--dist", dist, ...args], { encoding: "utf8" });
+  const run = (...args) => spawnSync("sh", [script, "--repo", repo, "--dist", dist, ...args], { env, encoding: "utf8" });
   const localTip = () => inRepo("rev-parse", "-q", "--verify", "refs/heads/gh-pages").stdout.trim();
   const originTip = () => inOrigin("rev-parse", "-q", "--verify", "refs/heads/gh-pages").stdout.trim();
   const count = (ref) => Number(inRepo("rev-list", "--count", ref).stdout.trim());

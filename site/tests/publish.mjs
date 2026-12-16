@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { world as makeWorld } from "./publish-world.mjs";
+import { GIT_ENV, world as makeWorld } from "./publish-world.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCRIPT = process.env.SITE_PUBLISH_UNDER_TEST || join(ROOT, "tools", "site-publish.sh");
@@ -169,7 +169,7 @@ try {
     let r = w.run("psuh");
     check(r.status === 2, `a misspelt push: exit ${r.status}, not 2`);
     check(says(r, /psuh/), `a misspelt push: it does not name it: ${tail(r)}`);
-    const dry = spawnSync("just", ["--dry-run", "site-publish", "psuh"], { cwd: ROOT, encoding: "utf8" });
+    const dry = spawnSync("just", ["--dry-run", "site-publish", "psuh"], { cwd: ROOT, env: GIT_ENV, encoding: "utf8" });
     check(dry.status === 0 && /site-publish\.sh psuh/.test(dry.stdout + dry.stderr), `just site-publish psuh does not pass it on: ${dry.stdout}${dry.stderr}`);
   }
 } finally {
