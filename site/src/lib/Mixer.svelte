@@ -413,8 +413,12 @@
         </button>
       </div>
       <div class="spin">
+        {#if eff.randomiseHasEffect}
         <button type="button" class="primary" onclick={randomiseAll}>Randomise all inks</button>
-        <button type="button" onclick={spinRandom} disabled={!anyRandom}>Spin random inks</button>
+        {/if}
+        {#if anyRandom}
+        <button type="button" onclick={spinRandom}>Spin random inks</button>
+        {/if}
       </div>
       <p class="hint">The shapes stay put; only the inks change.</p>
       {#if eff.isPattern && on("patternpalette")}
@@ -422,7 +426,7 @@
         {#each meta.catalog.pattern_roles as role}
           <div class="row">
             <span class="cap">{role.label}</span>
-            <InkPicker part={role.key} label={role.label} {meta} lookInk={roleInk(role.key)} bind:value={pattern.roles[role.key]} onchange={changed} />
+            <InkPicker part={role.key} label={role.label} {meta} isRole lookInk={roleInk(role.key)} bind:value={pattern.roles[role.key]} onchange={changed} />
           </div>
         {/each}
         <p class="hint">A role left alone takes the colourway's own.</p>

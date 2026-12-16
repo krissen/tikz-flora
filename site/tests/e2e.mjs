@@ -225,7 +225,7 @@ try {
   await grown();
   const original = await inked();
   check(original.blue > 0.3, `the original look is only ${(original.blue * 100).toFixed(0)}% blue; the measure is broken`);
-  check(await page.getByRole("button", { name: "Spin random inks" }).isDisabled(), "Spin random inks is enabled with no random part");
+  check(await page.getByRole("button", { name: "Spin random inks" }).count() === 0, "Spin random inks shows with no random part");
 
   // Zero weights (behind their disclosures) grow a sparser page, and the
   // line follows the controls.
@@ -651,6 +651,17 @@ try {
       const want = summer[role.key] ? summer[role.key].split(":")[0] : role.key === "core" ? "Paper" : "Gold";
       check(text.includes(want), `role ${role.key} picker shows "${text.trim()}", the colourway paints ${want}`);
     }
+    // A role takes no random ink, its untouched choice is the colourway's
+    // own, and the random buttons do nothing on a pattern page under a
+    // named colourway, so none of them shows there.
+    const firstRole = m.locator(".controls .row", { has: m.locator(".cap", { hasText: new RegExp(`^${catalog.pattern_roles[0].label}$`) }) });
+    await firstRole.locator("button.current").click();
+    check(await firstRole.locator("[role='option']", { hasText: "Random ink" }).count() === 0, "a pattern role offers a random ink");
+    check(await firstRole.locator("[role='option']", { hasText: "Colourway's own" }).count() === 1, "a pattern role's untouched choice is not named for the colourway");
+    check(await firstRole.locator("[role='option']", { hasText: /^Original$/ }).count() === 0, "a pattern role still says Original");
+    await m.keyboard.press("Escape");
+    check(await m.getByRole("button", { name: "Randomise all inks" }).count() === 0, "Randomise all inks shows where it cannot change the page");
+    check(await m.getByRole("button", { name: "Spin random inks" }).count() === 0, "Spin random inks shows with nothing to spin");
     await m.close();
   }
 
