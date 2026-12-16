@@ -3,6 +3,7 @@
   // drawn by the package's own Lua for three seeds, labelled with the name
   // that ornaments={...} weighs it by. Tabs narrow the sheet to one slot.
   import { onMount } from "svelte";
+  import { contentPending } from "./content.js";
   import { gallery, meta, show as picture, px } from "./render.js";
   import COLOURWAYS from "./colourways.json";
 
@@ -40,7 +41,7 @@
       if (es.some((e) => e.isIntersecting) && !started) {
         started = true;
         seen.disconnect();
-        show();
+        contentPending(show());
       }
     }, { rootMargin: "600px" });
     seen.observe(frame);

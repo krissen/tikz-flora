@@ -291,6 +291,7 @@ test-site:
     node site/tests/panel-visibility.mjs
     node site/tests/e2e.mjs
     node site/tests/margins-e2e.mjs
+    node site/tests/margins-late.mjs
 
 # The push cases of the publish script (site/tests/publish-push.mjs): it
 # creates a bare origin of its own and pushes to it. Not part of test-site,

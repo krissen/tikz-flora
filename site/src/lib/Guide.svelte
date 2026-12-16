@@ -39,11 +39,12 @@ Some text.
   // Every setting, layout and value, from the package's own Lua
   // (lua/flora/catalog.lua, baked to /bake/catalog.json by just site-bake).
   import { onMount } from "svelte";
+  import { contentPending } from "./content.js";
   import { url } from "./urls.js";
   let cat = $state(null);
-  onMount(async () => {
+  onMount(() => contentPending((async () => {
     try { cat = await fetch(url("bake/catalog.json")).then((r) => r.json()); } catch { cat = null; }
-  });
+  })()));
   const ARCH = (a) => `${a[0]} to ${a[1]} degrees`;
 </script>
 

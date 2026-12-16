@@ -1,5 +1,6 @@
 <script>
   import { onMount } from "svelte";
+  import { contentPending } from "./content.js";
   import { url } from "./urls.js";
   import { meta as loadMeta, render, show, px, drawnBy } from "./render.js";
   import { setupLine, jobFromState, documentFor, patternDefaults, patternFromQuery, finishesFor, glintFor, TITLE_PAGES, ARCHES } from "./setup.js";
@@ -154,7 +155,7 @@
     return baseInk(wayRoles[k]) ?? fallback;
   };
 
-  onMount(start);
+  onMount(() => contentPending(start()));
 
   async function start() {
     try {
