@@ -735,16 +735,19 @@ try {
     for (const [label, want] of [["Seed", "11"], ["Stage width (mm)", "62.4"], ["Stage margin (mm)", "12"], ["Duration (s)", "8"], ["Frame rate (fps)", "20"]]) {
       const input = numInput(label);
       await input.scrollIntoViewIfNeeded();
-      for (const bad of ["", "0", "-5"]) {
+      check(await input.count() === 1, `${label}: not exactly one number input`);
+      // Restore the known valid value before each case (a 0 margin is a
+      // deliberate, accepted entry that the line then omits).
+      const setValid = async () => { await input.fill(want); await m.keyboard.press("Tab"); };
+      for (const bad of ["", "0", "-5", "999999"]) {
+        await setValid();
         await input.fill(bad);
         await m.keyboard.press("Tab");
-        check((await input.inputValue()) === want, `${label} with "${bad}" shows ${await input.inputValue()}, want its last valid ${want}`);
+        const shown = await input.inputValue();
+        const okShown = label === "Stage margin (mm)" && bad === "0" ? shown === "0" : shown === want;
+        check(okShown, `${label} with "${bad}" shows ${shown}, want ${bad === "0" && label === "Stage margin (mm)" ? "0 (accepted, omitted from the line)" : want}`);
         check(!badLine.test(await line()), `${label} with "${bad}" put a bad value on the line: ${await line()}`);
       }
-      await input.fill("999999");
-      await m.keyboard.press("Tab");
-      check((await input.inputValue()) === want, `${label} with a huge value shows ${await input.inputValue()}, want ${want}`);
-      check(!badLine.test(await line()), `${label} with a huge value put a bad value on the line: ${await line()}`);
     }
     await m.close();
   }
