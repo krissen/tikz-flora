@@ -17,6 +17,7 @@ import { chromium } from "playwright-core";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { patternDefaults, patternParts, patternFromQuery, colourParts, documentFor, finishesFor, setupLine } from "../src/lib/setup.js";
+import { effectiveState } from "../src/lib/state.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const catalog = JSON.parse(readFileSync(process.argv[2] ?? join(SITE, "public/bake/catalog.json"), "utf8"));
@@ -140,7 +141,7 @@ for (const [name, k, v] of [["celtic_knot", "ends", "bleed"], ["asanoha", "finis
   ];
   const lines = [];
   for (const [project, mode, width, margin, want] of cases) {
-    const line = setupLine({ ...base, project, expression: "flora", stage: { mode, width, margin } }, smeta);
+    const line = setupLine(effectiveState({ ...base, project, expression: "flora", stage: { mode, width, margin } }, smeta), smeta);
     check(want ? line.includes(want) : !line.includes("stage"), `${project}/${mode}/${width}/${margin} gives "${line}", want ${want || "no stage"}`);
     lines.push(line);
   }

@@ -1,7 +1,8 @@
 <script>
   import { onMount } from "svelte";
   import { meta as loadMeta, render, show, px, drawnBy } from "./render.js";
-  import { setupLine, colourParts, documentFor, patternDefaults, patternParts, patternFromQuery, finishesFor, glintFor, TITLE_PAGES, ARCHES } from "./setup.js";
+  import { setupLine, jobFromState, documentFor, patternDefaults, patternFromQuery, finishesFor, glintFor, TITLE_PAGES, ARCHES } from "./setup.js";
+  import { effectiveState } from "./state.js";
   import { shows } from "./visibility.js";
   import InkPicker from "./InkPicker.svelte";
   import COLOURWAYS from "./colourways.json";
@@ -108,10 +109,9 @@
     if (out.glint) out.glint = glintFor(pattern.name, out.glint, meta);
     return out;
   });
-  // A finish the pattern no longer takes falls back to the default.
-  $effect(() => {
-    if (meta && offered.finish && pattern.finish && !offered.finish.includes(pattern.finish)) pattern.finish = pat.defaults.finish;
-  });
+  // A finish (or glint) the pattern no longer takes is dropped by the
+  // effective state alone (state.js): the choice stays in `pattern` for
+  // when the user switches back, unwritten and unpainted meanwhile.
   // The pattern's name as a line of the catalog's title, without its description.
   const shortTitle = (p) => p.title.split(", ")[0];
   // The baked page's project: Article and Book grow on the A4 pages, Beamer
@@ -120,25 +120,23 @@
   let lettered = $derived(pages.length > 0 && project !== "beamer" && TITLE_PAGES.has(pages[layout].layout));
   // A title page's baked text and layout depend on its lettering's style
   // and arch: one bake of each (just site-bake).
+  let curLayout = $derived(pages.length ? pages[layout].layout : "left");
+  // The effective state (state.js): the painted layout (the stage
+  // counted), the active pattern, and the keys that apply on this page.
+  // The line, the job and every shows() answer read it alone; the raw
+  // choices above stay as chosen, for when the user switches back.
+  let eff = $derived(effectiveState({
+    project, expression, layout: curLayout, backdrop, pattern, seed, mix, ornaments,
+    palette, spin, gilt, giltenv, giltlook, band, stage, growth, way,
+  }, meta));
   // The stage applies to content layouts (the theme stages no title
   // page): their preview is the staged bake (23 right, 24 left) grown as
   // the side layout the stage sets.
-  let staged = $derived(project === "beamer" && stage.mode !== "off" && !TITLE_PAGES.has(curLayout) && curLayout !== "title");
-  let variant = $derived(pages.length ? (lettered ? `${pages[layout].page}-${letters.style}-${letters.arch}` : staged ? (stage.mode === "right" ? 23 : 24) : `${pages[layout].page}`) : "");
+  let variant = $derived(pages.length ? (lettered ? `${pages[layout].page}-${letters.style}-${letters.arch}` : eff.staged ? (stage.mode === "right" ? 23 : 24) : `${pages[layout].page}`) : "");
   let letterInk = $derived(meta?.catalog.letters.inks[letters.ink] ?? "#000");
-  let lookLine = $derived(Object.entries(giltlook).map(([k, v]) => `${k}=${v}`).join(", "));
-  let curLayout = $derived(pages.length ? pages[layout].layout : "left");
-  let line = $derived(meta && pages.length ? setupLine({ layout: pages[layout].layout, seed, mix, ornaments, palette, spin, gilt, giltenv, giltlook, backdrop, pattern, way, project, expression, growth, band, stage }, meta) : "");
-  let anyRandom = $derived(Object.values(palette).includes("random"));
-  // The state shows() reads, and the answer for a key or a group.
-  let ctx = $derived({
-    project, expression,
-    layout: curLayout,
-    backdrop,
-    pattern: { name: pattern.name, hero: pattern.hero ?? "none" },
-    randomInk: anyRandom,
-  });
-  const on = (k) => shows(k, ctx, { patterns: meta?.catalog.patterns });
+  let line = $derived(meta && pages.length ? setupLine(eff, meta) : "");
+  let anyRandom = $derived(eff.randomInk);
+  const on = (k) => shows(k, eff.ctx, { patterns: meta?.catalog.patterns });
   // What an untouched pattern role paints: the chosen colourway's role
   // (its :L:share stripped to the ink), or, with no colourway, the ink of
   // the palette part the role derives from (pattern.lua's ROLE_KEYS);
@@ -149,7 +147,7 @@
     const role = meta?.catalog.pattern_roles.find((r) => r.key === k);
     const fallback = k === "accent" ? "gold" : k === "core" ? "paper" : undefined;
     if (way !== "original") return baseInk(wayRoles[k]) ?? fallback;
-    if (role?.part) return baseInk(palette[role.part]);
+    if (role?.part) return baseInk(eff.palette[role.part]);
     return baseInk(wayRoles[k]) ?? fallback;
   };
 
@@ -206,7 +204,7 @@
     status = "Growing…";
     progress = 0;
     try {
-      const job = { spec: await spec(variant), layout: staged ? stage.mode : pg.layout, seed, page: pg.page, mix: $state.snapshot(mix), ornaments: $state.snapshot(ornaments), palette: $state.snapshot(palette), spin, px: px(frame.clientWidth), gilt, giltenv, giltlook: lookLine, backdrop, band: $state.snapshot(band), pattern: expression === "geometry" ? patternParts(pattern, meta).join(", ") : "", colours: colourParts($state.snapshot(palette), meta, way, $state.snapshot(pattern.roles)).join(", ") };
+      const job = { spec: await spec(variant), page: pg.page, px: px(frame.clientWidth), ...jobFromState($state.snapshot(eff), meta) };
       const out = await render(job, (f) => { progress = Math.max(progress, f); });
       await show(out, canvas, frame.clientWidth);
       progress = 1;
@@ -346,7 +344,7 @@
       {/if}
       {/if}
 
-      {#if curLayout === "perimeter"}
+      {#if eff.paintedLayout === "perimeter"}
         {#if on("perimeterwidth")}
         <label class="row" title="perimeterwidth — The width in mm of a perimeter band">
           <span>Perimeter width</span>
@@ -354,7 +352,7 @@
           <output>{band.width}</output>
         </label>
         {/if}
-        {#if expression === "flora"}
+        {#if eff.pageFlora}
         {#if on("perimeterflora")}
         <span class="grouplabel" id="band-flora-h" title="perimeterflora">Band flora</span>
         <div class="choices" role="group" aria-labelledby="band-flora-h">
@@ -419,7 +417,7 @@
         <button type="button" onclick={spinRandom} disabled={!anyRandom}>Spin random inks</button>
       </div>
       <p class="hint">The shapes stay put; only the inks change.</p>
-      {#if expression === "geometry" && pattern.name && on("patternpalette")}
+      {#if eff.isPattern && on("patternpalette")}
         <h4 title="What paints each part of the pattern">Pattern inks</h4>
         {#each meta.catalog.pattern_roles as role}
           <div class="row">
@@ -441,7 +439,7 @@
       {/each}
       {/if}
 
-      {#if expression === "flora"}
+      {#if eff.pageFlora}
       <h2 class="sc">Shapes</h2>
       {#if on("seed")}
       <label class="row">
@@ -508,14 +506,14 @@
           </select>
         </label>
         <p class="hint">Pick a pattern, or a group to draw one of its patterns per page. Its keys follow below.</p>
-        {#if on("seed")}
+        {#if eff.isPattern && on("seed")}
         <label class="row">
           <span>New pattern</span>
           <input type="number" min="1" max="99999" bind:value={seed} onchange={changed}>
         </label>
         <p class="spin"><button type="button" onclick={reroll}>Reroll pattern</button></p>
         {/if}
-        {#if on("density")}
+        {#if eff.isPattern && on("density")}
         <label class="row" title={hint("density")}>
           <span>Distance to text</span>
           <input type="range" min="0.2" max="2" step="0.1" bind:value={mix.density} oninput={changed}>
@@ -575,7 +573,7 @@
         <p class="hint">On a dark page every ink is painted light, as if lit, over a transparent ground; gold stays gold.</p>
       </details>
       {/if}
-      {#if expression === "flora"}
+      {#if eff.pageFlora}
       {#if on("gilt")}
       <details class="gilt">
         <summary>Gilt</summary>

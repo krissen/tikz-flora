@@ -7,11 +7,13 @@
 // is the check on these conditions, not their source. An unknown key
 // shows, so a new engine key is reachable before it is classified.
 //
-// `ctx` is the mixer's state as this module reads it:
+// `ctx` is the effective state (state.js): the layout that is painted
+// (the stage counted), the active pattern (empty on a flora page), and
+// the panel's expression, which only the Fill control itself reads:
 //   { project: "article" | "book" | "beamer",
 //     expression: "flora" | "geometry",
 //     layout: a layout name, backdrop: "light" | "dark",
-//     pattern: { name, hero }, randomInk: whether an ink is random }
+//     pattern: { name, hero, edge }, randomInk: whether an ink is random }
 // `data.patterns` is the catalog's per-pattern key lists (reads, glint):
 // what each pattern's painter can use, from the engine's own tables.
 
