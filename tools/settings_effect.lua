@@ -31,6 +31,10 @@
 --                     It is the withheld proof of the site's rule, and is
 --                     not used to build the data file
 --   --seed S         the sample's seed (default 1)
+--   --realsize       (--sample) paint on the baked pages the mixer shows
+--                     (site/public/bake/spec-*.lua per the manifest), not
+--                     the tool's own page sizes; the withheld proof uses
+--                     it, never --scale
 --   --zeros FILE     remeasure every 0 and ? of an earlier table under the
 --                     current rule (every entry, three seeds for a zero);
 --                     its ones stand unpainted. Needs a different --out;
@@ -73,6 +77,9 @@ while arg[i] do
   local a, v = arg[i], arg[i + 1]
   if a == "--list" then
     opts.list = true
+    i = i + 1
+  elseif a == "--realsize" then
+    opts.realsize = true
     i = i + 1
   elseif a == "--reference" then
     opts.reference = true
@@ -618,11 +625,34 @@ if opts.sample then
       }
     end
   end
+  -- --realsize: the baked pages the mixer shows, per the manifest (the
+  -- same spec files the mixer fetches), so proof and panel cannot drift.
+  local realspec, spec_cache = {}, {}
+  if opts.realsize then
+    local mf = assert(io.open("site/public/bake/manifest.json"), "--realsize needs site/public/bake/manifest.json (just site-bake first)")
+    local text = mf:read("a"); mf:close()
+    for chunk in text:gmatch("%b{}") do
+      local lay, page, proj = chunk:match('"layout":"([^"]+)"'), chunk:match('"page":(%d+)'), chunk:match('"project":"([^"]+)"')
+      if lay and page and proj then realspec[proj .. "/" .. lay] = page end
+    end
+  end
+  local function spec_for(project, layout)
+    local key = (project == "beamer" and "beamer" or "article") .. "/" .. layout
+    local page = assert(realspec[key], "--realsize: no baked page for " .. key)
+    if not spec_cache[page] then
+      local path, sf = "site/public/bake/spec-" .. page .. ".lua", nil
+      sf = io.open(path)
+      if not sf then path, sf = "site/public/bake/spec-" .. page .. "-engraved-20.lua", io.open(path) end
+      assert(sf, "--realsize: no spec for page " .. page .. " (just site-bake first)")
+      spec_cache[page] = Serial.decode(sf:read("a")); sf:close()
+    end
+    return copy(spec_cache[page])
+  end
   local f = assert(io.open(opts.out, "w"))
   f:write("project\texpression\tlayout\tpattern\thero\tbackdrop\tkey\tchanged" .. (listed and "\tmode" or "") .. "\n")
   for si, job in ipairs(jobs) do
     local project, expression, layout, pattern, hero, backdrop = job.project, job.expression, job.layout, job.pattern, job.hero, job.backdrop
-    local spec = project == "beamer" and copy(Slides) or copy(ARTICLE)
+    local spec = opts.realsize and spec_for(project, layout) or (project == "beamer" and copy(Slides) or copy(ARTICLE))
     local set = { "layout=" .. layout }
     if pattern ~= "-" then set[#set + 1] = "pattern=" .. pattern end
     -- A flora state is pattern=none even on the slide fixture, whose own
