@@ -61,6 +61,20 @@ if (![...states.values()].some((s) => s.layout === "scrollwork")) {
   const s = { project: "beamer", expression: "flora", layout: "scrollwork", pattern: "-", hero: "none", backdrop: "dark" };
   states.set([s.project, s.expression, s.layout, s.pattern, s.hero, s.backdrop].join("\t"), s);
 }
+// The new and changed patterns must be among them too (cosmatesque with
+// its hero and joint/cellcolour, stars_4_6_12, truchet's ends).
+for (const s of [
+  ...["cosmatesque", "stars_4_6_12"].flatMap((pattern) =>
+    ["article", "beamer"].flatMap((project) =>
+      ["left", "perimeter", "wreath"].map((layout) => ({
+        project, expression: "geometry", layout, pattern,
+        hero: pattern === "cosmatesque" ? "cosmatesque" : "none", backdrop: "light",
+      })))),
+  ...["article", "beamer"].flatMap((project) =>
+    ["left", "perimeter"].map((layout) => ({
+      project, expression: "geometry", layout, pattern: "truchet", hero: "none", backdrop: "dark",
+    }))),
+]) states.set([s.project, s.expression, s.layout, s.pattern, s.hero, s.backdrop].join("\t"), s);
 
 const lines = ["project\texpression\tlayout\tpattern\thero\tbackdrop\tkey"];
 for (const s of states.values()) {
