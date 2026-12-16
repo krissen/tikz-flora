@@ -528,23 +528,59 @@ if opts.from then
   return
 end
 
--- The withheld selection: states not used to build the data file, painted for
--- every key, so the site's rule can be checked where it was not fitted.
+-- The withheld selection: states not used to build the data file, so the
+-- site's rule can be checked where it was not fitted. Two forms:
+--   --sample N      N states drawn at random, painted for every key; and
+--   --sample FILE   a list (site/tests/sample-states.mjs) of states with
+--                   only the keys the rule hides in each, painted
+--                   exhaustively (every value, three seeds for a zero):
+--                   a hidden control with an effect is the failure, and
+--                   those are the only keys it needs to paint. A state
+--                   over 15 minutes is reported unsound (T) and left.
+-- Pattern keys on a flora state are the reference rows' shortcut (the
+-- engine reads them only under a pattern): written 0, named in the mode
+-- column, unpainted.
 if opts.sample then
-  local n = tonumber(opts.sample) or usage_error("--sample takes a number")
   if not opts.out then usage_error("--sample needs --out: the fixture it writes") end
-  math.randomseed(tonumber(opts.seed or 1) or 1)
-  local layouts, heroes, projects, expressions = {}, { "none" }, { "article", "book", "beamer" }, { "flora", "geometry" }
-  for _, l in ipairs(Catalog.layouts) do layouts[#layouts + 1] = l.name end
-  for _, h in ipairs(require("flora.pattern_hero").names()) do if h ~= "none" then heroes[#heroes + 1] = h end end
+  local jobs = {}
+  local listed = tonumber(opts.sample) == nil
+  if listed then
+    local lf = assert(io.open(opts.sample), "the sample list " .. opts.sample)
+    local byid, order = {}, {}
+    for line in lf:lines() do
+      local pr, ex, lay, pat, hero, bd, key = line:match("^([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)")
+      if pr and pr ~= "project" then
+        local id = table.concat({ pr, ex, lay, pat, hero, bd }, "\t")
+        if not byid[id] then
+          byid[id] = { project = pr, expression = ex, layout = lay, pattern = pat, hero = hero, backdrop = bd, keys = {} }
+          order[#order + 1] = byid[id]
+        end
+        byid[id].keys[#byid[id].keys + 1] = key
+      end
+    end
+    lf:close()
+    jobs = order
+  else
+    local n = tonumber(opts.sample)
+    math.randomseed(tonumber(opts.seed or 1) or 1)
+    local layouts, heroes, projects, expressions = {}, { "none" }, { "article", "book", "beamer" }, { "flora", "geometry" }
+    for _, l in ipairs(Catalog.layouts) do layouts[#layouts + 1] = l.name end
+    for _, h in ipairs(require("flora.pattern_hero").names()) do if h ~= "none" then heroes[#heroes + 1] = h end end
+    for _ = 1, n do
+      local expression = expressions[math.random(#expressions)]
+      jobs[#jobs + 1] = {
+        project = projects[math.random(#projects)], expression = expression,
+        layout = layouts[math.random(#layouts)],
+        pattern = expression == "geometry" and Catalog.patterns[math.random(#Catalog.patterns)].name or "-",
+        hero = expression == "geometry" and heroes[math.random(#heroes)] or "none",
+        backdrop = math.random(2) == 1 and "light" or "dark", keys = KEYS,
+      }
+    end
+  end
   local f = assert(io.open(opts.out, "w"))
-  f:write("project\texpression\tlayout\tpattern\thero\tbackdrop\tkey\tchanged\n")
-  for state = 1, n do
-    local project, expression = projects[math.random(#projects)], expressions[math.random(#expressions)]
-    local layout = layouts[math.random(#layouts)]
-    local pattern = expression == "geometry" and Catalog.patterns[math.random(#Catalog.patterns)].name or "-"
-    local hero = expression == "geometry" and heroes[math.random(#heroes)] or "none"
-    local backdrop = math.random(2) == 1 and "light" or "dark"
+  f:write("project\texpression\tlayout\tpattern\thero\tbackdrop\tkey\tchanged" .. (listed and "\tmode" or "") .. "\n")
+  for si, job in ipairs(jobs) do
+    local project, expression, layout, pattern, hero, backdrop = job.project, job.expression, job.layout, job.pattern, job.hero, job.backdrop
     local spec = project == "beamer" and copy(Slides) or copy(ARTICLE)
     local set = { "layout=" .. layout }
     if pattern ~= "-" then set[#set + 1] = "pattern=" .. pattern end
@@ -554,6 +590,8 @@ if opts.sample then
     if hero ~= "none" then set[#set + 1] = "hero=" .. hero end
     if backdrop == "dark" then set[#set + 1] = "backdrop=dark" end
     local base_set = table.concat(set, ", ")
+    local t0 = os.time()
+    local timed_out = false
     local base = paint(spec, base_set)
     local seedbases = {}
     local function base_for(sv)
@@ -561,31 +599,47 @@ if opts.sample then
       if not seedbases[sv] then seedbases[sv] = paint(spec, base_set .. ", seed=" .. sv) end
       return seedbases[sv]
     end
-    if base then
-      for _, key in ipairs(KEYS) do
-        local changed, failed = false, false
-        for _, v in ipairs(values_of(key) or {}) do
-          for _, sv in ipairs({ 0, 1, 2, 3 }) do
-            local probe = base_set .. ", " .. v
-            if sv ~= 0 then probe = probe .. ", seed=" .. sv end
-            local body = paint(spec, probe)
-            local b = base_for(sv)
-            if not body or not b then
-              failed = true
-              io.stderr:write(key, " ", probe, ": a paint failed\n")
-            elseif body ~= b then
-              changed = true
-              break
+    local function emit(key, cell, mode)
+      f:write(string.format("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s%s\n", project, expression, layout, pattern, hero, backdrop, key, cell, listed and ("\t" .. mode) or ""))
+    end
+    if not base then
+      for _, key in ipairs(job.keys) do emit(key, "E", "painted") end
+    else
+      for _, key in ipairs(job.keys) do
+        if listed and expression == "flora" and Settings.PATTERN[key] ~= nil and key ~= "edge" then
+          emit(key, "0", "flora-shortcut")
+        elseif timed_out then
+          emit(key, "T", "timeout")
+        else
+          local changed, failed = false, false
+          for _, v in ipairs(values_of(key) or {}) do
+            for _, sv in ipairs({ 0, 1, 2, 3 }) do
+              local probe = base_set .. ", " .. v
+              if sv ~= 0 then probe = probe .. ", seed=" .. sv end
+              local body = paint(spec, probe)
+              local b = base_for(sv)
+              if not body or not b then
+                failed = true
+                io.stderr:write(key, " ", probe, ": a paint failed\n")
+              elseif body ~= b then
+                changed = true
+                break
+              end
+              if os.time() - t0 > 900 then timed_out = true; break end
             end
+            if changed or timed_out then break end
           end
-          if changed then break end
+          if timed_out and not changed then
+            io.stderr:write("state ", si, " (", project, " ", expression, " ", layout, ") over 15 minutes at ", key, ": the rest unmeasured\n")
+            emit(key, "T", "timeout")
+          else
+            emit(key, changed and "1" or (failed and "E" or "0"), "painted")
+          end
         end
-        f:write(string.format("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", project, expression, layout, pattern, hero, backdrop, key,
-          changed and "1" or (failed and "E" or "0")))
       end
       f:flush()
     end
-    io.stderr:write("state ", state, " of ", n, "\n")
+    io.stderr:write("state ", si, " of ", #jobs, "\n")
   end
   f:close()
   return

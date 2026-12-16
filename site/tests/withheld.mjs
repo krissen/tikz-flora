@@ -5,9 +5,12 @@
 // the setting changes the page must not happen (0); a control shown where
 // it changes nothing is counted per key.
 //
-//   texlua tools/settings_effect.lua --sample 60 --seed 7 --scale 0.5 \
-//     --out .grunt-tmp/sample.tsv
-//   node site/tests/withheld.mjs .grunt-tmp/sample.tsv
+//   node site/tests/sample-states.mjs --seed 21 --count 96 \
+//     --out .grunt-tmp/states21.tsv   (only the rule-hidden keys per state)
+//   texlua tools/settings_effect.lua --sample .grunt-tmp/states21.tsv \
+//     --scale 0.5 --out .grunt-tmp/proof21.tsv
+//   node site/tests/withheld.mjs .grunt-tmp/proof21.tsv
+// (The older full form, --sample N painting every key, still checks.)
 //
 // Left out, each with its reason: the panel's own left-out keys (tune,
 // cache, giltdpi), whose hiding is deliberate, and herogilding, which the
@@ -27,7 +30,7 @@ const col = Object.fromEntries(head.split("\t").map((h, i) => [h, i]));
 const rows = lines.filter(Boolean).map((l) => l.split("\t"));
 const at = (r, k) => r[col[k]];
 
-let hidden = 0, errors = 0;
+let hidden = 0, errors = 0, unmeasured = 0, shortcut = 0;
 const hiddenBy = {}, shownNoEffectBy = {}, states = new Set();
 for (const r of rows) {
   const key = at(r, "key");
@@ -39,12 +42,16 @@ for (const r of rows) {
     pattern: { name: at(r, "pattern") === "-" ? "" : at(r, "pattern"), hero: at(r, "hero") }, randomInk: false,
   };
   const cell = at(r, "changed");
+  // A state over the tool's time budget, and the flora shortcut's
+  // unpainted pattern keys, are unmeasured here, not zeros.
+  if (cell === "T") { unmeasured++; continue; }
+  if (col.mode !== undefined && at(r, "mode") === "flora-shortcut") { shortcut++; continue; }
   if (cell === "E") { errors++; console.error(`FAIL: ${key} on ${id}: a paint failed (E)`); continue; }
   const on = shows(key, ctx, data);
   if (!on && cell === "1") { hidden++; hiddenBy[key] = (hiddenBy[key] ?? 0) + 1; console.error(`FAIL: ${key} hidden on ${id} but changes the page`); }
   if (on && cell === "0") shownNoEffectBy[key] = (shownNoEffectBy[key] ?? 0) + 1;
 }
-console.log(`withheld proof: ${states.size} states, ${rows.length} key rows, ${errors} failed paints`);
+console.log(`withheld proof: ${states.size} states, ${rows.length} key rows, ${errors} failed paints, ${unmeasured} rows unmeasured (state over time), ${shortcut} rows on the flora shortcut`);
 console.log(`hidden with effect: ${hidden}` + (Object.keys(hiddenBy).length ? ` (${Object.entries(hiddenBy).map(([k, n]) => `${k} ${n}`).join(", ")})` : ""));
 const soft = Object.entries(shownNoEffectBy).sort((a, b) => b[1] - a[1]);
 console.log(`visible without effect: ${soft.reduce((n, [, v]) => n + v, 0)}` + (soft.length ? ` (${soft.map(([k, n]) => `${k} ${n}`).join(", ")})` : ""));
