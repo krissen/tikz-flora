@@ -67,16 +67,17 @@ local MOCKS = {
   { "cosma-cell-flush", "cosmatesque", 240, nil, "joint=flush" },
   { "cosma-cell-frame", "cosmatesque", 240, nil, "joint=frame" },
   { "cosma-cell-gap", "cosmatesque", 240 },
-  { "cosma-band", "cosmatesque", 0, nil, "perimeterwidth=12, joint=flush",
+  { "cosma-band", "cosmatesque", 0, nil, "cellcolour=single, perimeterwidth=12, joint=flush",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "cosma-bandframe", "cosmatesque", 0, nil, "perimeterwidth=12, joint=frame",
+  { "cosma-bandframe", "cosmatesque", 0, nil, "cellcolour=single, perimeterwidth=12, joint=frame",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
-  { "cosma-bandgap", "cosmatesque", 0, nil, "perimeterwidth=12",
+  { "cosma-bandgap", "cosmatesque", 0, nil, "cellcolour=single, perimeterwidth=12",
     { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
   -- The same three bands with cellcolour=varied (also the default):
   -- at depth 1 the small cells cycle through the three leaf colours,
-  -- no two neighbours alike. cellcolour=single is the one-colour band
-  -- above (cosma-band*).
+  -- neighbours within a side never alike (a few across the band's
+  -- mitres may share one). The three above (cosma-band*) are
+  -- cellcolour=single: one colour in every small cell.
   { "cosma-bandcol-flush", "cosmatesque", 0, nil,
     "cellcolour=varied, perimeterwidth=12, joint=flush", { 640, 360, { 170, 90, 470, 270 }, "perimeter" } },
   { "cosma-bandcol-frame", "cosmatesque", 0, nil,
