@@ -5,7 +5,13 @@
   import { tick } from "svelte";
   import { face, strip, describe } from "./ink.js";
 
-  let { part, label = part, value = $bindable(), meta, onchange } = $props();
+  // `lookInk`, when given, is what an untouched ("look") part is painted
+  // with here: the picker's swatch and name then show that ink, not the
+  // package's own. A pattern role (`isRole`) has no Random ink — the
+  // engine takes none in patternpalette — and its untouched choice is
+  // named for what it is, the colourway's own role ink.
+  let { part, label = part, value = $bindable(), meta, onchange, lookInk = null, isRole = false } = $props();
+  const lookLabel = isRole ? "Colourway's own" : "Original";
   let open = $state(false);
   let root = $state(), trigger = $state(), panel = $state();
 
@@ -26,7 +32,8 @@
   });
   const isInk = (v) => Boolean(ramps[v]);
   const isGroup = (v) => Boolean(meta.groupInks[v]);
-  const title = (v) => v === "look" ? "Original" : v === "random" ? "Random ink" : isInk(v) ? describe(ramps[v]) : `${v} inks`;
+  const shownInk = (v) => v === "look" ? lookInk : v;
+  const title = (v) => v === "look" ? (lookInk === "paper" ? "Paper" : lookInk === "gold" ? "Gold" : lookInk === "random" ? "Random ink" : isInk(lookInk) ? describe(ramps[lookInk]) : isGroup(lookInk) ? `${lookInk} inks` : lookLabel) : v === "random" ? "Random ink" : isInk(v) ? describe(ramps[v]) : `${v} inks`;
 
   async function toggle() {
     open = !open;
@@ -65,8 +72,14 @@
 
 <div class="picker" bind:this={root}>
   <button type="button" class="current" bind:this={trigger} aria-haspopup="listbox" aria-expanded={open}
-    aria-label={`${label}: ${title(value)}${isInk(value) ? ` (${value})` : ""}`} onclick={toggle}>
-    {#if isInk(value)}
+    aria-label={`${label}: ${title(value)}${isInk(shownInk(value)) ? ` (${shownInk(value)})` : ""}`} onclick={toggle}>
+    {#if value === "look" && lookInk === "paper"}
+      <span class="well"><span class="chip" style:background="#fffdf4"></span></span>
+    {:else if value === "look" && isInk(lookInk)}
+      <span class="well"><span class="chip" style:background={strip(ramps[lookInk])}></span></span>
+    {:else if value === "look" && isGroup(lookInk)}
+      <span class="well"><span class="chip dots">{#each meta.groupInks[lookInk] as n}<i style:background={face(ramps[n])}></i>{/each}</span></span>
+    {:else if isInk(value)}
       <span class="well"><span class="chip" style:background={strip(ramps[value])}></span></span>
     {:else if isGroup(value)}
       <span class="well"><span class="chip dots">{#each meta.groupInks[value] as n}<i style:background={face(ramps[n])}></i>{/each}</span></span>
@@ -75,7 +88,7 @@
     {:else}
       <span class="well"><span class="chip original"></span></span>
     {/if}
-    <span class="text"><span>{title(value)}</span>{#if isInk(value)}<code>{value}</code>{/if}</span>
+    <span class="text"><span>{title(value)}</span>{#if isInk(shownInk(value))}<code>{shownInk(value)}</code>{/if}</span>
   </button>
 
   {#if open}
@@ -83,11 +96,13 @@
     <div class="panel" role="listbox" tabindex="-1" aria-label={`Ink for ${label}`} bind:this={panel} onkeydown={keys}>
       <div class="plain">
         <button type="button" role="option" aria-selected={value === "look"} onclick={() => choose("look")}>
-          <span class="well"><span class="chip original"></span></span>Original
+          <span class="well"><span class="chip original"></span></span>{lookLabel}
         </button>
+        {#if !isRole}
         <button type="button" role="option" aria-selected={value === "random"} onclick={() => choose("random")}>
           <span class="well"><span class="chip dots">{#each RANDOM as n}<i style:background={face(ramps[n])}></i>{/each}</span></span>Random ink
         </button>
+        {/if}
       </div>
       <p class="head">Groups: each shape picks one of the group's inks</p>
       <div class="groups">

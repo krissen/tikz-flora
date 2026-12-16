@@ -71,6 +71,16 @@ profile *args:
 touches-measure *args:
     texlua tools/touches_measure.lua "$@"
 
+# The withheld proof (docs/testing.md): draw states and the keys the rule
+# hides in them, paint those keys at the pages' real sizes, and check
+# that no hidden control has an effect. E.g. `just proof 31 96`. Its
+# tables stand in build/proof/, made here.
+proof seed="31" count="96":
+    mkdir -p build/proof
+    node site/tests/sample-states.mjs --seed {{seed}} --count {{count}} --out build/proof/states{{seed}}.tsv
+    texlua tools/settings_effect.lua --sample build/proof/states{{seed}}.tsv --realsize --out build/proof/proof{{seed}}.tsv
+    node site/tests/withheld.mjs build/proof/proof{{seed}}.tsv
+
 # Lint the Lua (lua-language-server, .luarc.json), the Python (ruff and
 # pyright) and tools/*.sh (shellcheck). .lint-exempt lists the files not yet
 # clean. Each tool must be installed; the run names a missing one, says how
@@ -194,7 +204,29 @@ site-bake seed="3" CW="site/src/lib/colourways.json":
         pdftocairo -png -singlefile -r 110 -f 1 -l 1 $d/text.pdf site/public/bake/text-$v; \
         magick $d/full.png \( site/public/bake/text-$v.png -colorspace gray -threshold 99.5% -negate \) -compose lighten -composite -colorspace gray -negate -background black -alpha shape site/public/bake/letters-$v.png || exit 1; \
     done < build/site-bake/titles/list.txt
-    printf '%s\n' '[{"layout":"left","page":4,"label":"Left"},{"layout":"right","page":3,"label":"Right"},{"layout":"centered","page":6,"label":"Centred"},{"layout":"title","page":1,"label":"Title"},{"layout":"surround","page":2,"label":"Surround"},{"layout":"flank","page":11,"label":"Flank"},{"layout":"wreath","page":12,"label":"Wreath"},{"layout":"bouquet","page":13,"label":"Bouquet"},{"layout":"scrollwork","page":14,"label":"Scrollwork"}]' > site/public/bake/manifest.json
+    # The mixer's 16:9 pages (tex/slide.tex): page 21 is the content slide,
+    # page 22 the title slide; every layout is offered on both projects,
+    # the title layouts on the title slide.
+    mkdir -p build/site-bake/slide
+    for _ in 1 2; do FLORA_SPEC_DIR=build/site-bake/slide lualatex -interaction=nonstopmode -halt-on-error -output-directory=build/site-bake -jobname=slide "\def\florseed{ {{seed}} }\def\florapages{0}\input{tex/slide.tex}" > build/site-bake/slide.out || (tail -20 build/site-bake/slide.log; exit 1); done
+    cp build/site-bake/slide/spec-1.lua site/public/bake/spec-22.lua
+    cp build/site-bake/slide/spec-2.lua site/public/bake/spec-21.lua
+    pdftocairo -png -singlefile -r 110 -f 1 -l 1 build/site-bake/slide.pdf site/public/bake/text-22
+    pdftocairo -png -singlefile -r 110 -f 2 -l 2 build/site-bake/slide.pdf site/public/bake/text-21
+    # The stage variants (23 right, 24 left): the content slide with its text
+    # in a narrow column (12mm text margin, 62.4mm decorated side), for every
+    # content layout; the theme's standard stage measures.
+    for v in right left; do \
+        d=build/site-bake/slide-stage-$v; mkdir -p $d; \
+        if [ $v = right ]; then m="left=12mm,right=62.4mm,top=15mm,bottom=15mm"; else m="left=62.4mm,right=12mm,top=15mm,bottom=15mm"; fi; \
+        sed "s/margin=15mm,bottom=15mm/$m/" tex/slide.tex > $d/slide.tex; \
+        for _ in 1 2; do FLORA_SPEC_DIR=$d lualatex -interaction=nonstopmode -halt-on-error -output-directory=$d -jobname=slide "\def\florseed{ {{seed}} }\def\florapages{0}\input{$d/slide.tex}" > $d/out.log || (tail -20 $d/slide.log; exit 1); done; \
+    done
+    cp build/site-bake/slide-stage-right/spec-2.lua site/public/bake/spec-23.lua
+    cp build/site-bake/slide-stage-left/spec-2.lua site/public/bake/spec-24.lua
+    pdftocairo -png -singlefile -r 110 -f 2 -l 2 build/site-bake/slide-stage-right/slide.pdf site/public/bake/text-23
+    pdftocairo -png -singlefile -r 110 -f 2 -l 2 build/site-bake/slide-stage-left/slide.pdf site/public/bake/text-24
+    printf '%s\n' '[{"layout":"left","page":4,"label":"Left","project":"article"},{"layout":"right","page":3,"label":"Right","project":"article"},{"layout":"centered","page":6,"label":"Centred","project":"article"},{"layout":"split","page":4,"label":"Split","project":"article"},{"layout":"title","page":1,"label":"Title","project":"article"},{"layout":"surround","page":2,"label":"Surround","project":"article"},{"layout":"perimeter","page":2,"label":"Perimeter","project":"article"},{"layout":"flank","page":11,"label":"Flank","project":"article"},{"layout":"wreath","page":12,"label":"Wreath","project":"article"},{"layout":"bouquet","page":13,"label":"Bouquet","project":"article"},{"layout":"scrollwork","page":14,"label":"Scrollwork","project":"article"},{"layout":"left","page":21,"label":"Left","project":"beamer"},{"layout":"right","page":21,"label":"Right","project":"beamer"},{"layout":"centered","page":21,"label":"Centred","project":"beamer"},{"layout":"split","page":21,"label":"Split","project":"beamer"},{"layout":"surround","page":21,"label":"Surround","project":"beamer"},{"layout":"perimeter","page":21,"label":"Perimeter","project":"beamer"},{"layout":"title","page":22,"label":"Title","project":"beamer"},{"layout":"flank","page":22,"label":"Flank","project":"beamer"},{"layout":"wreath","page":22,"label":"Wreath","project":"beamer"},{"layout":"bouquet","page":22,"label":"Bouquet","project":"beamer"},{"layout":"scrollwork","page":22,"label":"Scrollwork","project":"beamer"}]' > site/public/bake/manifest.json
     texlua tools/catalog.lua > site/public/bake/catalog.json
     just build lorem {{seed}} >/dev/null; just build lorem {{seed}} 110 >/dev/null
     pdftocairo -jpeg -jpegopt quality=86 -r 110 build/lorem.pdf site/public/img/page
@@ -247,6 +279,8 @@ test-garden: garden
 test-site:
     cd site && npm ci --no-audit --no-fund --silent && npm run build --silent
     node site/tests/pattern-keys.mjs
+    node site/tests/state-matrix.mjs
+    node site/tests/panel-visibility.mjs
     node site/tests/e2e.mjs
     node site/tests/margins-e2e.mjs
 

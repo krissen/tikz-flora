@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { NUMERIC_FIELDS } from "../src/lib/state.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = process.env.SITE_TEST_PORT || "4317";
@@ -225,7 +226,7 @@ try {
   await grown();
   const original = await inked();
   check(original.blue > 0.3, `the original look is only ${(original.blue * 100).toFixed(0)}% blue; the measure is broken`);
-  check(await page.getByRole("button", { name: "Spin random inks" }).isDisabled(), "Spin random inks is enabled with no random part");
+  check(await page.getByRole("button", { name: "Spin random inks" }).count() === 0, "Spin random inks shows with no random part");
 
   // Zero weights (behind their disclosures) grow a sparser page, and the
   // line follows the controls.
@@ -294,6 +295,8 @@ try {
     return h;
   });
   const floraSum = await sheetSum();
+  // The pattern lives in the Geometry expression now.
+  await page.getByRole("button", { name: "Geometry", exact: true }).click();
   const pat = page.locator("details.pattern");
   await pat.evaluate((d) => { d.open = true; });
   await pat.locator("select").selectOption("asanoha");
@@ -319,9 +322,11 @@ try {
   await pat.locator("select").selectOption("japanese");
   await settled();
   check(/pattern=japanese, edge=cell/.test(await code()), `a group is not in the line: ${await code()}`);
-  await pat.locator("select").selectOption("");
+  check(await pat.locator("select option[value='']").count() === 0, "the pattern pick still offers Flora");
+  // Back to Flora for the panel's remaining controls.
+  await page.getByRole("button", { name: "Flora", exact: true }).click();
   await settled();
-  check(!/pattern|edge=|outer=|scale=/.test(await code()), `flora still has pattern keys in the line: ${await code()}`);
+  check(!/pattern=|edge=|outer=|scale=/.test(await code()), `flora still has pattern keys in the line: ${await code()}`);
 
   // A ?pattern= that names nothing is ignored: the mixer starts on flora.
   // (A page of its own, so the state above stays.)
@@ -329,7 +334,10 @@ try {
   const freshCode = () => fresh.locator(".controls pre code").textContent();
   await fresh.goto(MIXER + "?pattern=nonesuch");
   await fresh.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
-  check(!/pattern/.test(await freshCode()) && await fresh.locator("details.pattern select").inputValue() === "", `an unknown ?pattern= is not ignored: ${await freshCode()}`);
+  check(!/pattern/.test(await freshCode()) && await fresh.getByRole("button", { name: "Flora", exact: true }).getAttribute("aria-pressed") === "true", `an unknown ?pattern= does not open on Flora: ${await freshCode()}`);
+  await fresh.goto(MIXER + "?expression=geometry");
+  await fresh.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
+  check(/pattern=kikko/.test(await freshCode()), `?expression=geometry with no pattern does not open on kikko: ${await freshCode()}`);
   await fresh.goto(MIXER + "?pattern=truchet");
   await fresh.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
   check(/pattern=truchet/.test(await freshCode()), `?pattern=truchet is not kept: ${await freshCode()}`);
@@ -339,6 +347,8 @@ try {
   await fresh.close();
 
   // An ornament weight reaches the setup line, and the page regrows.
+  // (The section remounts closed on the way back to Flora.)
+  await page.locator("details.ornaments").evaluate((d) => { d.open = true; });
   await page.locator(".controls details.ornaments .row", { hasText: "Crescent moon" }).locator('input[type="range"]').fill("5");
   await grown();
   check(/ornaments=\{[^}]*moon=5/.test(await code()), `the ornament weight is not in the setup line: ${await code()}`);
@@ -449,6 +459,422 @@ try {
     const title = await leftInk("title"), flank = await leftInk("flank");
     check(title < 0.02, `the mixer's Title page grows down its left side (${title.toFixed(3)}): not a title crown`);
     check(flank > 0.05, `the mixer's Flank page has no plant up its left side (${flank.toFixed(3)})`);
+  }
+
+  // Beamer: the 16:9 pages at their own shape, the line only (no complete
+  // document), and the theme's Growth section writing growth= to the line.
+  {
+    const m = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await m.goto(`${MIXER}?project=beamer&layout=perimeter`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    const box = await m.locator(".sheet").boundingBox();
+    check(Math.abs(box.width / box.height - 16 / 9) < 0.02, `the beamer sheet is not 16:9 (${box.width}x${box.height})`);
+    check(await m.getByRole("radio", { name: "Perimeter" }).isChecked(), "the beamer Perimeter layout is not chosen");
+    // The stage rides with the layout: right puts the floated page in the
+    // staged bake and stage=right in the line, at standard measures.
+    await m.getByRole("button", { name: "Right", exact: true }).click();
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check((await m.locator(".sheet img").getAttribute("src")).includes("text-23"), "stage right is not on the staged page");
+    check(/stage=right/.test(await m.locator(".controls pre code").textContent()), "the line lacks stage=right");
+    check(await m.getByRole("button", { name: "Copy complete document" }).count() === 0, "Beamer offers a complete document");
+    await m.locator("details.growth summary").click();
+    await m.getByRole("button", { name: "Timed", exact: true }).click();
+    await m.waitForTimeout(800);
+    const l = await m.locator(".controls pre code").textContent();
+    check(l.includes("growth=timed") && l.includes("growth duration=") && l.includes("growth fps="), `the beamer line lacks growth: ${l}`);
+    // The title layouts are offered on the title slide, at 16:9.
+    await m.goto(`${MIXER}?project=beamer&layout=wreath`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(await m.getByRole("radio", { name: "Wreath" }).isChecked(), "the beamer Wreath layout is not chosen");
+    check(await m.locator("legend", { hasText: /^Stage$/ }).count() === 0, "the stage buttons show on a title layout, where the stage does not apply");
+    check((await m.locator(".sheet img").getAttribute("src")).includes("text-22"), "the beamer title layout is not on the title slide");
+    await m.close();
+  }
+
+  // The band controls stand with the layout choice, before Colourway.
+  {
+    for (const q of ["?project=article&expression=flora&layout=perimeter", "?project=beamer&expression=geometry&pattern=kikko&layout=perimeter"]) {
+      const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+      await m.goto(MIXER + q);
+      await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+      const before = await m.evaluate(() => {
+        const band = [...document.querySelectorAll(".row")].find((r) => r.textContent.includes("Perimeter width"));
+        const head = document.getElementById("colourway-h");
+        return !!(band && head && (band.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING));
+      });
+      check(before, `the band controls do not stand before Colourway on ${q}`);
+      await m.close();
+    }
+  }
+
+  // The sheet keeps the page's proportion in every window shape, for both
+  // page kinds (it did not: the height stood while the width was capped).
+  {
+    const wins = [[1600, 900], [900, 900], [1200, 1700], [1400, 600], [390, 844]];
+    for (const [w, h] of wins) {
+      for (const [project, want] of [["article", 210 / 297], ["beamer", 16 / 9]]) {
+        const m = await browser.newPage({ viewport: { width: w, height: h } });
+        await m.goto(`${MIXER}?project=${project}`);
+        await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+        const box = await m.locator(".sheet").boundingBox();
+        const ratio = box.width / box.height;
+        check(Math.abs(ratio / want - 1) < 0.01, `the ${project} sheet at ${w}x${h} is ${ratio.toFixed(3)}, want ${want.toFixed(3)}`);
+        await m.close();
+      }
+    }
+  }
+
+  // Flora never carries a pattern and Geometry (with one chosen) always
+  // does: the same page grown both ways differs, in both projects.
+  {
+    const grown = async (query) => {
+      const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+      await m.goto(MIXER + query);
+      await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+      const s = await m.evaluate(() => {
+        const c = document.querySelector(".sheet canvas");
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+        let h = 0;
+        for (let i = 0; i < d.length; i += 4 * 5) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 3]) | 0;
+        return h;
+      });
+      const line = await m.locator(".controls pre code").textContent();
+      await m.close();
+      return { s, line };
+    };
+    for (const project of ["article", "beamer"]) for (const layout of ["left", "perimeter"]) {
+      const f = await grown(`?project=${project}&expression=flora&layout=${layout}`);
+      const g = await grown(`?project=${project}&expression=geometry&pattern=kikko&layout=${layout}`);
+      check(!/pattern=/.test(f.line), `flora ${project}/${layout} line carries a pattern: ${f.line}`);
+      check(/pattern=kikko/.test(g.line), `geometry ${project}/${layout} line lacks the pattern: ${g.line}`);
+      check(f.s !== g.s, `${project}/${layout}: flora and geometry grow the same page`);
+    }
+  }
+
+  // The captured worker job is the page the line describes, through click
+  // sequences forth and back: Geometry always paints a pattern (kikko the
+  // first time, the remembered one after), Flora with a pattern retained
+  // shows and paints flora, and a staged perimeter page paints its side
+  // (hero reachable, band width gone), with the band width reaching the
+  // painter.
+  {
+    const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await m.addInitScript(() => {
+      window.__jobs = [];
+      const Orig = window.Worker;
+      window.Worker = class extends Orig {
+        postMessage(msg, transfer) {
+          try {
+            if (msg && msg.kind === "render") {
+              const { spec, page, px, ...rest } = msg;
+              window.__jobs.push(JSON.parse(JSON.stringify(rest)));
+            }
+          } catch { /* the capture must never break the mixer */ }
+          return super.postMessage(msg, transfer);
+        }
+      };
+    });
+    const lastJob = () => m.evaluate(() => window.__jobs.at(-1));
+    const sheetSumOn = () => m.evaluate(() => {
+      const c = document.querySelector(".sheet canvas");
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let h = 0;
+      for (let i = 0; i < d.length; i += 4 * 5) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 3]) | 0;
+      return h;
+    });
+    const openAll = () => m.locator(".controls details").evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));
+    const codeOn = () => m.locator(".controls pre code").textContent();
+    const settledOn = async () => { await m.waitForTimeout(800); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); };
+    await m.goto(`${MIXER}?project=article&expression=flora&layout=left`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    await openAll();
+    await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).locator('input[type="range"]').fill("0");
+    await settledOn();
+    check(/mix=\{[^}]*leaves=0/.test(await codeOn()), `the flora weights are not in the line: ${await codeOn()}`);
+    let job = await lastJob();
+    check(job.pattern === "" && job.mix.leaves === 0, `the flora job does not carry the weights: ${JSON.stringify(job.pattern)}`);
+    const floraSum = await sheetSumOn();
+    await m.getByRole("button", { name: "Geometry", exact: true }).click();
+    await settledOn();
+    job = await lastJob();
+    check(/^pattern=kikko/.test(job.pattern ?? ""), `geometry from flora does not paint kikko first: ${job.pattern}`);
+    check(/pattern=kikko/.test(await codeOn()) && !/mix=\{/.test(await codeOn()), `geometry's line is not the pattern's: ${await codeOn()}`);
+    check((await sheetSumOn()) !== floraSum, "geometry from flora did not repaint");
+    check(await m.locator("details.pattern select").inputValue() === "kikko", "geometry's pattern pick is not kikko");
+    check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 0,
+      "geometry shows the flora shapes");
+    await m.getByRole("button", { name: "Flora", exact: true }).click();
+    await settledOn();
+    job = await lastJob();
+    check(job.pattern === "" && !/pattern=/.test(await codeOn()), `flora with a retained pattern paints or writes the pattern: ${job.pattern} / ${await codeOn()}`);
+    check(/mix=\{[^}]*leaves=0/.test(await codeOn()), `flora with a retained pattern lost the flora weights: ${await codeOn()}`);
+    await openAll();
+    check(await m.locator(".controls h2", { hasText: /^Inks$/ }).count() === 1, "flora with a retained pattern hides the inks");
+    check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 1,
+      "flora with a retained pattern hides the shapes");
+    await m.getByRole("button", { name: "Geometry", exact: true }).click();
+    await settledOn();
+    job = await lastJob();
+    check(/^pattern=kikko/.test(job.pattern ?? "") && /pattern=kikko/.test(await codeOn())
+      && await m.locator("details.pattern select").inputValue() === "kikko",
+      `back to Geometry does not resume kikko: ${job.pattern} / ${await codeOn()}`);
+
+    await m.goto(`${MIXER}?project=beamer&expression=geometry&pattern=kikko&hero=rosette&layout=perimeter`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    await openAll();
+    const unstaged = await sheetSumOn();
+    await m.getByRole("button", { name: "Right", exact: true }).click();
+    await settledOn();
+    job = await lastJob();
+    check(job.layout === "right", `the staged job does not paint the side layout: ${job.layout}`);
+    const stagedLine = await codeOn();
+    check(/layout=perimeter/.test(stagedLine) && /stage=right/.test(stagedLine) && !/perimeterwidth/.test(stagedLine),
+      `the staged line is not the theme layout plus stage: ${stagedLine}`);
+    check(await m.locator('details.pattern [data-pattern-key="hero"]').count() === 1,
+      "the hero control is missing on the staged (painted side) page");
+    check(await m.locator(".controls .row", { hasText: "Perimeter width" }).count() === 0,
+      "the perimeter width shows on the staged page it cannot affect");
+    check((await sheetSumOn()) !== unstaged, "staging the perimeter page did not repaint it");
+
+    await m.goto(`${MIXER}?project=article&expression=flora&layout=perimeter`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    // A first flora paint differs from later ones by antialiasing rounding
+    // alone (measured: 254 pixels by at most 3/255, invisible), so the
+    // comparison below is tolerant, not an exact checksum: a band the
+    // worker dropped would still be caught, by exactly nothing changing.
+    const widthCtl = m.locator(".controls .row", { hasText: "Perimeter width" }).locator('input[type="range"]');
+    await widthCtl.fill("13");
+    await settledOn();
+    await widthCtl.fill("12");
+    await settledOn();
+    const narrow = await pixels(m);
+    await widthCtl.fill("28");
+    await settledOn();
+    job = await lastJob();
+    check(job.band.width === 28, `the job does not carry the band width: ${JSON.stringify(job.band)}`);
+    check(/perimeterwidth=28/.test(await codeOn()), `the line does not carry the band width: ${await codeOn()}`);
+    const widePixels = await pixels(m);
+    const wide = compare(narrow, widePixels);
+    check(wide.differ > wide.ink * 0.01, `the band width did not repaint the page (${wide.differ} of ${wide.ink} inked samples differ; the worker drops it)`);
+    await m.getByRole("button", { name: "pinwheel", exact: true }).click();
+    await settledOn();
+    job = await lastJob();
+    check(job.band.flora === "pinwheel", `the job does not carry the band flora: ${JSON.stringify(job.band)}`);
+    check(/perimeterflora=pinwheel/.test(await codeOn()), `the line does not carry the band flora: ${await codeOn()}`);
+    const pinwheeled = compare(widePixels, await pixels(m));
+    check(pinwheeled.differ > pinwheeled.ink * 0.005, `the band flora did not repaint the page (${pinwheeled.differ} of ${pinwheeled.ink} inked samples differ; the worker drops it)`);
+    await m.close();
+  }
+
+  // An untouched role's picker shows the ink the chosen colourway paints.
+  {
+    const catalog = JSON.parse(readFileSync(join(SITE, "public/bake/catalog.json"), "utf8"));
+    const m = await browser.newPage({ viewport: { width: 1400, height: 1700 } });
+    await m.goto(`${MIXER}?project=article&expression=geometry&pattern=kikko&way=summer`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    const summer = catalog.colourways.find((c) => c.name === "summer").pattern;
+    for (const role of catalog.pattern_roles) {
+      const row = m.locator(".controls .row", { has: m.locator(".cap", { hasText: new RegExp(`^${role.label}$`) }) });
+      const text = await row.locator("button.current").textContent();
+      // The colourway's role ink (its :L:share stripped), or the engine's
+      // default where the colourway sets none: core the paper, accent gold.
+      const want = summer[role.key] ? summer[role.key].split(":")[0] : role.key === "core" ? "Paper" : "Gold";
+      check(text.includes(want), `role ${role.key} picker shows "${text.trim()}", the colourway paints ${want}`);
+    }
+    // A role takes no random ink, its untouched choice is the colourway's
+    // own, and the random buttons do nothing on a pattern page under a
+    // named colourway, so none of them shows there.
+    const firstRole = m.locator(".controls .row", { has: m.locator(".cap", { hasText: new RegExp(`^${catalog.pattern_roles[0].label}$`) }) });
+    await firstRole.locator("button.current").click();
+    check(await firstRole.locator("[role='option']", { hasText: "Random ink" }).count() === 0, "a pattern role offers a random ink");
+    check(await firstRole.locator("[role='option']", { hasText: "Colourway's own" }).count() === 1, "a pattern role's untouched choice is not named for the colourway");
+    check(await firstRole.locator("[role='option']", { hasText: /^Original$/ }).count() === 0, "a pattern role still says Original");
+    await m.keyboard.press("Escape");
+    check(await m.getByRole("button", { name: "Randomise all inks" }).count() === 0, "Randomise all inks shows where it cannot change the page");
+    check(await m.getByRole("button", { name: "Spin random inks" }).count() === 0, "Spin random inks shows with nothing to spin");
+    await m.close();
+  }
+
+  // ?way= together with ?patternpalette= keeps the link's roles, and a
+  // link with an unknown role or ink opens on the colourway's own roles
+  // instead of failing.
+  {
+    const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await m.goto(`${MIXER}?project=article&expression=geometry&pattern=kikko&way=ember&patternpalette=band=gold,core=paper`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(/patternpalette=\{band=gold, core=paper\}/.test(await m.locator(".controls pre code").textContent()),
+      `?way= with ?patternpalette= lost the roles: ${await m.locator(".controls pre code").textContent()}`);
+    await m.goto(`${MIXER}?project=article&expression=geometry&pattern=kikko&patternpalette=band=nonsense,foo=gold`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(!/patternpalette/.test(await m.locator(".controls pre code").textContent()),
+      `an unknown role reached the line: ${await m.locator(".controls pre code").textContent()}`);
+    await m.goto(`${MIXER}?project=article&expression=flora&layout=left&giltlook=bogus=1,grain=99`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(!/bogus|grain=99/.test(await m.locator(".controls pre code").textContent()),
+      `an unknown giltlook key or value reached the line: ${await m.locator(".controls pre code").textContent()}`);
+    await m.goto(`${MIXER}?project=article&expression=flora&layout=left&way=tsuki-mi`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(/colourway=tsuki-mi/.test(await m.locator(".controls pre code").textContent()),
+      `?way= does not take every catalog colourway: ${await m.locator(".controls pre code").textContent()}`);
+    check((await m.locator(".controls [data-way-name]").textContent()).includes("tsuki-mi"),
+      "a link-only colourway is not named in the panel");
+    await m.close();
+  }
+
+  // Every number field follows one bounds table (state.js
+  // NUMERIC_FIELDS, from the theme's and engine's own rules): empty, 0,
+  // negative, too large and (in whole-number fields) fractional entries
+  // never reach the state, and leaving the field with invalid text
+  // restores the value it held at focus. Field, line and captured job
+  // say the same thing afterwards.
+  {
+    const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await m.addInitScript(() => {
+      window.__jobs = [];
+      const Orig = window.Worker;
+      window.Worker = class extends Orig {
+        postMessage(msg, transfer) {
+          try {
+            if (msg && msg.kind === "render") {
+              const { spec, page, px, ...rest } = msg;
+              window.__jobs.push(JSON.parse(JSON.stringify(rest)));
+            }
+          } catch { /* the capture must never break the mixer */ }
+          return super.postMessage(msg, transfer);
+        }
+      };
+    });
+    await m.goto(`${MIXER}?project=beamer&expression=flora&layout=left`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    await m.getByRole("button", { name: "Right", exact: true }).click();
+    await m.locator("details.growth").evaluate((d) => { d.open = true; });
+    await m.locator("details.growth").getByRole("button", { name: "Timed", exact: true }).click();
+    await m.waitForTimeout(800);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
+    const line = () => m.locator(".controls pre code").textContent();
+    const lastJob = () => m.evaluate(() => window.__jobs.at(-1));
+    const numInput = (label) => m.locator(".controls .row", { has: m.locator("span", { hasText: label }) }).locator('input[type="number"]');
+    const badLine = /seed=(null|0|-)|stage (width|margin)=(null|0|-)|growth (duration|fps)=(null|0|-)|growth fps=\d+\.\d/;
+    const FIELDS = [
+      ["seed", "Seed", (v) => `seed=${v}`],
+      ["stageWidth", "Stage width (mm)", (v) => `stage width=${v}mm`],
+      ["stageMargin", "Stage margin (mm)", (v) => `stage margin=${v}mm`],
+      ["growthDuration", "Duration (s)", (v) => `growth duration=${v}`],
+      ["growthFps", "Frame rate (fps)", (v) => `growth fps=${v}`],
+    ];
+    for (const [field, label, lineFor] of FIELDS) {
+      const t = NUMERIC_FIELDS[field];
+      const input = numInput(label);
+      check(await input.count() === 1, `${label}: not exactly one number input`);
+      const shown = async () => Number(await input.inputValue());
+      const startVal = field === "seed" ? 11 : field === "stageWidth" ? 62.4 : field === "stageMargin" ? 12 : field === "growthDuration" ? 8 : 20;
+      await input.scrollIntoViewIfNeeded();
+      // Typing past the table maximum restores the focus-time value.
+      await input.click();
+      await input.fill("");
+      await input.pressSequentially(String(t.max * 10), { delay: 30 });
+      await m.keyboard.press("Enter");
+      await m.keyboard.press("Tab");
+      check((await shown()) === startVal, `${label}: typing past the maximum left ${await input.inputValue()}, want its focus value ${startVal}`);
+      check(!badLine.test(await line()), `${label}: typing past the maximum put a bad value on the line: ${await line()}`);
+      if (field === "seed") { await m.waitForTimeout(900); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); check((await lastJob()).seed === startVal, `seed: the job seed is ${(await lastJob()).seed}, want ${startVal}`); }
+      // Empty, zero and negative revert to the focus value.
+      for (const bad of ["", "0", "-5"]) {
+        await input.click();
+        await input.fill(bad);
+        await m.keyboard.press("Tab");
+        check((await shown()) === startVal, `${label} with "${bad}" shows ${await input.inputValue()}, want ${startVal}`);
+        check(!badLine.test(await line()), `${label} with "${bad}" put a bad value on the line: ${await line()}`);
+      }
+      // A fraction in a whole-number field reverts; in a decimal field it applies.
+      await input.click();
+      await input.fill("12.5");
+      await m.keyboard.press("Tab");
+      if (t.integer) {
+        check((await shown()) === startVal, `${label} with 12.5 shows ${await input.inputValue()}, want ${startVal}`);
+        check(!/growth fps=12\.5|seed=12\.5/.test(await line()), `${label} with 12.5 wrote a fraction: ${await line()}`);
+      } else {
+        check((await shown()) === 12.5, `${label} with 12.5 shows ${await input.inputValue()}, want 12.5`);
+        check((await line()).includes(lineFor("12.5")), `${label} with 12.5: the line lacks ${lineFor("12.5")}: ${await line()}`);
+      }
+      // Ordinary typing keeps working digit by digit.
+      await input.click();
+      await input.fill("");
+      const target = field === "growthFps" ? "60" : field === "seed" ? "123" : field === "stageMargin" ? "35" : "45";
+      await input.pressSequentially(target, { delay: 40 });
+      await m.keyboard.press("Tab");
+      check((await shown()) === Number(target), `${label} typed ${target} shows ${await input.inputValue()}, want ${target}`);
+      check((await line()).includes(lineFor(target)), `${label} typed ${target} is not on the line: ${await line()}`);
+      if (field === "seed") { await m.waitForTimeout(900); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); check((await lastJob()).seed === Number(target), `seed typed ${target}: the job seed is ${(await lastJob()).seed}`); }
+    }
+    await m.close();
+  }
+
+  // Every visible control carries a visible label, and no label or button
+  // text carries an underscore: across projects, expressions and layouts.
+  {
+    const problems = async (query) => {
+      const m = await browser.newPage({ viewport: { width: 1400, height: 1700 } });
+      await m.goto(MIXER + query);
+      await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+      if (query.includes("geometry")) await m.locator("details.pattern").evaluate((d) => { d.open = true; });
+      const bad = await m.evaluate(() => {
+        const out = [];
+        const vis = (el) => !!(el.offsetParent || el.getClientRects().length);
+        document.querySelectorAll('[role="group"], fieldset').forEach((g) => {
+          if (!vis(g)) return;
+          const lab = g.getAttribute("aria-labelledby") ? document.getElementById(g.getAttribute("aria-labelledby")) : null;
+          const legend = g.querySelector(":scope > legend")?.textContent.trim();
+          if (!(lab?.textContent.trim() || legend)) out.push(`group without a visible label: ${g.getAttribute("aria-label") ?? g.className}`);
+        });
+        document.querySelectorAll("button").forEach((b) => {
+          if (vis(b) && b.textContent.includes("_")) out.push(`button text with underscore: ${b.textContent.trim()}`);
+        });
+        document.querySelectorAll("input, select").forEach((i) => {
+          if (!vis(i)) return;
+          const t = (i.closest(".row")?.querySelector(":scope > span")?.textContent ?? i.closest("label")?.textContent ?? "").trim();
+          if (!t || t.includes("_")) out.push(`input without a readable label: "${t}"`);
+        });
+        document.querySelectorAll(".grouplabel, legend").forEach((el) => {
+          if (vis(el) && el.textContent.includes("_")) out.push(`label with underscore: ${el.textContent.trim()}`);
+        });
+        return out;
+      });
+      await m.close();
+      return bad.map((b) => `${query}: ${b}`);
+    };
+    let bad = [];
+    for (const project of ["article", "beamer"])
+      for (const [expression, extra] of [["flora", ""], ["geometry", "&pattern=kikko"]])
+        for (const layout of ["left", "perimeter"])
+          bad = bad.concat(await problems(`?project=${project}&expression=${expression}${extra}&layout=${layout}`));
+    check(bad.length === 0, `controls without visible labels:\n${bad.join("\n")}`);
+  }
+
+  // The marked colourway is the one painted: at start, by ?way=, by click.
+  {
+    const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const go = async (query) => {
+      await m.goto(MIXER + query);
+      await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+      return {
+        marked: (await m.locator(".ways button[aria-pressed='true']").first().textContent()).trim(),
+        line: await m.locator(".controls pre code").textContent(),
+      };
+    };
+    let r = await go("");
+    check(r.marked.includes("Ember and moss") && /colourway=ember/.test(r.line), `at start: marked "${r.marked}", line ${r.line}`);
+    r = await go("?way=ember");
+    check(r.marked.includes("Ember and moss"), `?way=ember marks "${r.marked}"`);
+    r = await go("?way=summer");
+    check(r.marked.includes("Summer") && /colourway=summer/.test(r.line), `?way=summer: marked "${r.marked}"`);
+    await m.getByRole("button", { name: "Winter" }).click();
+    await m.waitForTimeout(800);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
+    const marked = (await m.locator(".ways button[aria-pressed='true']").first().textContent()).trim();
+    check(marked.includes("Winter") && /colourway=winter/.test(await m.locator(".controls pre code").textContent()),
+      `after clicking Winter: marked "${marked}"`);
+    await m.close();
   }
 
   // The home page shows the four seasons; one opens in the mixer, which

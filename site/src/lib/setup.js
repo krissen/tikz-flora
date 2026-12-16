@@ -1,44 +1,93 @@
-// The \florasetup line for a mixer state: only what differs from the
-// defaults, so it reads like something a person would write.
-export function setupLine({ layout, seed, mix, ornaments = {}, palette, spin, gilt, giltenv, giltlook = {}, backdrop, pattern = {} }, meta) {
+import { TITLE_PAGE_LAYOUTS, patternDefaults, finishesFor, glintFor } from "./state.js";
+
+export { patternDefaults, finishesFor, glintFor };
+
+// The \florasetup line for the mixer's effective state (state.js): only
+// what differs from the defaults, so it reads like something a person
+// would write, and only what applies on the painted page — a flora page
+// carries the flora settings, a pattern page the pattern's, whichever
+// expression the panel is showing. The line keeps the theme's layout
+// plus its stage keys, where the job paints the staged layout. Growth
+// is the beamer-floral theme's own key (its growth.md), written only
+// for Beamer.
+export function setupLine(state, meta) {
+  const { layout, paintedLayout = layout, seed, mix = {}, ornaments = {}, palette = {}, spin = 0, gilt, giltenv, giltlook = {}, backdrop, pattern = {}, way = "original", project = "article", pageFlora = true, isPattern = false, growth = null, band = {}, stage = null, titleLayout = TITLE_PAGE_LAYOUTS.has(layout) || layout === "title" } = state ?? {};
   const parts = [`layout=${layout}`, `seed=${seed}`];
   const defaults = Object.fromEntries(meta.kinds.map(([k, , , d]) => [k, d]));
   const changed = Object.entries(mix).filter(([k, v]) => k !== "density" && v !== defaults[k]);
   if (mix.density !== undefined && mix.density !== defaults.density) parts.push(`density=${mix.density}`);
-  if (changed.length) parts.push(`mix={${changed.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
+  if (pageFlora && changed.length) parts.push(`mix={${changed.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
   const ornDefaults = Object.fromEntries((meta.ornaments ?? []).flatMap((s) => s.kinds.map(([k, , d]) => [k, d])));
   const orn = Object.entries(ornaments).filter(([k, v]) => v !== ornDefaults[k]);
-  if (orn.length) parts.push(`ornaments={${orn.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
-  parts.push(...colourParts(palette, meta));
+  if (pageFlora && orn.length) parts.push(`ornaments={${orn.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
+  parts.push(...colourParts(palette, meta, way, pattern.roles ?? {}));
   if (spin && Object.values(palette).includes("random")) parts.push(`spin=${spin}`);
   const g = meta.catalog?.gilt;
-  if (g && gilt && gilt !== g.default) parts.push(`gilt=${gilt}`);
-  if (g && gilt !== "vector") {
+  if (pageFlora && g && gilt && gilt !== g.default) parts.push(`gilt=${gilt}`);
+  if (pageFlora && g && gilt !== "vector") {
     if (giltenv && giltenv !== g.env) parts.push(`giltenv=${giltenv}`);
     const look = Object.entries(giltlook);
     if (look.length) parts.push(`giltlook={${look.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
   }
-  parts.push(...patternParts(pattern, meta));
+  if (isPattern) parts.push(...patternParts(pattern, meta));
+  // Growth (beamer-floral, not the engine): off writes nothing; timed also
+  // carries its duration and frame rate when they are set to a positive
+  // number. An emptied field reads back as null, 0 or negative here and
+  // writes nothing, like the theme's own positive lengths require.
+  const positive = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) && Number(v) > 0;
+  if (project === "beamer" && growth && growth.mode && growth.mode !== "off") {
+    parts.push(`growth=${growth.mode}`);
+    if (growth.mode === "timed") {
+      if (positive(growth.duration)) parts.push(`growth duration=${growth.duration}`);
+      if (positive(growth.fps)) parts.push(`growth fps=${growth.fps}`);
+    }
+  }
+  // The theme's stage (beamer-floral, like growth): Beamer only, and only
+  // what differs from its defaults (0.39 paperwidth = 62.4mm on 16:9, 12mm).
+  // A title layout stages nothing (the theme stages no title page) and
+  // its stage controls are hidden, so the line writes no stage there:
+  // the line describes the page shown.
+  if (project === "beamer" && !titleLayout && stage && stage.mode && stage.mode !== "off") {
+    parts.push(`stage=${stage.mode}`);
+    if (positive(stage.width) && Number(stage.width) !== 62.4) parts.push(`stage width=${stage.width}mm`);
+    if (positive(stage.margin) && Number(stage.margin) !== 12) parts.push(`stage margin=${stage.margin}mm`);
+  }
+  // The perimeter band's keys, on the painted perimeter layout only
+  // (a staged perimeter page is painted as its side, bandless): the
+  // width on either kind of page, the flora form and its density on a
+  // flora page.
+  if (paintedLayout === "perimeter") {
+    if (band.width !== undefined && band.width !== 12) parts.push(`perimeterwidth=${band.width}`);
+    if (pageFlora) {
+      if (band.flora && band.flora !== "vine") parts.push(`perimeterflora=${band.flora}`);
+      if (band.density && band.density !== "dense") parts.push(`perimeterdensity=${band.density}`);
+    }
+  }
   if (backdrop && backdrop !== "light") parts.push(`backdrop=${backdrop}`);
   return `\\florasetup{${parts.join(", ")}}`;
 }
 
-// The colour parts of the \florasetup line for a mixer palette: the
-// colourway it is closest to, when naming one saves writing parts out, and
-// the parts that differ from it. The worker's preview parses these same
-// parts (settings.lua's pattern_preview), so a colourway's pattern roles
-// reach the preview as they reach the downloaded document.
-export function colourParts(palette, meta) {
+// The colour parts of the \florasetup line for a mixer palette and its
+// pattern roles: the colourway chosen, by name (it is state, not guessed from
+// the inks, and it stays when an ink or role is changed), then only the
+// palette parts and roles that differ from it. original names no colourway,
+// only what differs from the package's own. The worker's preview parses
+// these same parts (settings.lua's pattern_preview), so a colourway's pattern
+// roles reach the preview as they reach the downloaded document.
+export function colourParts(palette, meta, way = "original", roles = {}) {
   const partDefaults = Object.fromEntries(meta.parts);
-  const differ = (base) => Object.entries(palette).filter(([k, v]) => v !== base[k]);
-  let way = null, pal = differ(partDefaults);
-  for (const [name, inks] of Object.entries(meta.colourways ?? {})) {
-    const d = differ({ ...partDefaults, ...inks });
-    if (d.length + 1 < pal.length + (way ? 1 : 0)) [way, pal] = [name, d];
-  }
+  const named = way && way !== "original" ? way : null;
+  const wayInks = { ...partDefaults, ...(named ? meta.colourways[named] : {}) };
+  const pal = Object.entries(palette).filter(([k, v]) => v !== wayInks[k]);
   const parts = [];
-  if (way) parts.push(`colourway=${way}`);
+  if (named) parts.push(`colourway=${named}`);
   if (pal.length) parts.push(`palette={${pal.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
+  const wayRoles = meta.catalog?.colourways?.find((c) => c.name === (named ?? "original"))?.pattern ?? {};
+  // "look" is the picker's untouched value: the colourway's own role.
+  // "random" is never written for a role: the engine takes no random
+  // ink in patternpalette, so a stray one would only break the line.
+  const rl = Object.entries(roles).filter(([k, v]) => v !== "look" && v !== "random" && v !== wayRoles[k]);
+  if (rl.length) parts.push(`patternpalette={${rl.map(([k, v]) => `${k}=${v}`).join(", ")}}`);
   return parts;
 }
 
@@ -55,40 +104,54 @@ export function patternParts(state = {}, meta) {
   return parts;
 }
 
-// The pattern settings the catalog describes, `Settings.PATTERN`'s keys in
-// catalog order: `keys`; each key's `defaults` value; `choices`, the values
-// of a key that lists them (edge, hero, outer); and `range`, `[min, max]`,
-// for a key that takes a number (scale, 1 being a pattern's own size).
-export function patternDefaults(meta) {
-  const keys = (meta?.catalog?.pattern_keys ?? []).map((k) => k.key);
-  const defaults = Object.fromEntries((meta?.catalog?.pattern_keys ?? []).map((k) => [k.key, k.default]));
-  const choices = {}, range = {};
-  for (const k of keys) {
-    const row = meta.catalog.settings.find((x) => x.key === k)?.values ?? "";
-    if (/^[\d.]+ to [\d.]+$/.test(row)) range[k] = row.match(/[\d.]+/g).map(Number);
-    else choices[k] = row.split(",").map((v) => v.trim()).filter(Boolean);
-  }
-  return { keys, defaults, choices, range };
+// The worker job for the effective state (state.js), minus what only the
+// Mixer knows (the baked spec text, the page number, the picture width):
+// the painted layout, and the same pattern and colour parts the setup
+// line writes, so the preview paints what the line downloads. Keys the
+// effective state dropped are absent here too.
+export function jobFromState(state, meta) {
+  return {
+    layout: state.paintedLayout ?? state.layout,
+    seed: state.seed,
+    mix: state.mix ?? {},
+    ornaments: state.ornaments ?? {},
+    palette: state.palette ?? {},
+    spin: state.spin ?? 0,
+    gilt: state.gilt ?? "raster",
+    giltenv: state.giltenv ?? "studio",
+    giltlook: Object.entries(state.giltlook ?? {}).map(([k, v]) => `${k}=${v}`).join(", "),
+    backdrop: state.backdrop ?? "light",
+    band: state.band ?? { width: 12, flora: "vine", density: "dense" },
+    pattern: state.isPattern ? patternParts(state.pattern ?? {}, meta).join(", ") : "",
+    colours: colourParts(state.palette ?? {}, meta, state.way ?? "original", state.pattern?.roles ?? {}).join(", "),
+  };
 }
 
 // A mixer state's pattern keys from a URL's query (?pattern=asanoha&edge=cell
 // &hero=rosette&outer=margin&scale=1.5): each key that names one of its
 // catalog values, or a number inside its range, and none else.
-// The finishes the mixer offers for a pattern or group `name`: those every
-// pattern the name can pick takes (catalog.patterns[].finishes; lacquer
-// only on the patterns that name it). A group's members are as the mixer
-// lists them: an opt-in pattern belongs to its own name and to symbol only.
-// With no pattern chosen every finish is offered (the controls are off).
-export function finishesFor(name, choices, meta) {
-  const patterns = meta?.catalog?.patterns ?? [];
-  const members = patterns.filter((p) => p.name === name || (p.tags.includes(name) && (!p.opt_in || name === "symbol")));
-  if (members.length === 0) return choices;
-  return choices.filter((v) => members.every((p) => !p.finishes || p.finishes.includes(v)));
-}
 
 export function patternFromQuery(query, meta) {
   const s = patternDefaults(meta);
-  const state = { name: query.get("pattern") ?? "", ...s.defaults };
+  const state = { name: query.get("pattern") ?? "", ...s.defaults, roles: {} };
+  // The pattern roles, as the line writes them: ?patternpalette=band=gold,core=paper.
+  // A role or ink the catalog does not know is skipped, like a bad pattern
+  // key: written to the line it would break the document (and the
+  // preview's palette resolution) instead of opening the mixer. A role
+  // takes no random ink either (the engine refuses it there).
+  const roleKeys = new Set((meta.catalog?.pattern_roles ?? []).map((r) => r.key));
+  const roleValues = new Set([
+    ...(meta.catalog?.inks ?? []),
+    ...(meta.catalog?.ink_groups ?? []).map((g) => g.name),
+    "look", "paper", "gold",
+  ]);
+  for (const kv of (query.get("patternpalette") ?? "").split(",")) {
+    const [k, v] = kv.split("=").map((x) => x.trim());
+    if (!k || !v || !roleKeys.has(k)) continue;
+    const base = v.split(":")[0];
+    const rest = v.slice(base.length);
+    if (roleValues.has(base) && (rest === "" || /^(:[\d.]*)(:[\d.]*)?$/.test(rest))) state.roles[k] = v;
+  }
   for (const k of s.keys) {
     const v = query.get(k);
     if (v === null) continue;
@@ -106,6 +169,7 @@ const GEOMETRY = {
   centered: "a4paper,left=4.6cm,right=4.6cm,top=3.5cm,bottom=3.5cm",
   title: "a4paper,margin=3.2cm,top=5cm",
   surround: "a4paper,margin=3.2cm",
+  perimeter: "a4paper,margin=3.2cm",
   flank: "a4paper,margin=2.5cm",
   wreath: "a4paper,margin=2.5cm",
   bouquet: "a4paper,margin=2.5cm",
@@ -113,8 +177,9 @@ const GEOMETRY = {
 };
 
 // The title-page layouts after engraved title pages: a whole title page,
-// lettered with \floraletters, with the text on the next page.
-export const TITLE_PAGES = new Set(["flank", "wreath", "bouquet", "scrollwork"]);
+// lettered with \floraletters, with the text on the next page (state.js
+// owns the set; re-exported here for the mixer's imports).
+export const TITLE_PAGES = TITLE_PAGE_LAYOUTS;
 
 // The arches the mixer offers for the lettering, in degrees, each baked
 // (just site-bake).
@@ -130,7 +195,7 @@ export function letterOptions({ style = "engraved", arch = 20, ink = "black" } =
 // layout's title is lettered as `letters` asks.
 // `ground` ("#rrggbb"), for a dark backdrop, is also given the page and
 // its text is set light, so the document compiles as the mixer shows it.
-export function documentFor(line, layout, letters, ground) {
+export function documentFor(line, layout, letters, ground, project = "article") {
   const body = TITLE_PAGES.has(layout)
     ? [
       "\\thispagestyle{empty}",
@@ -152,7 +217,7 @@ export function documentFor(line, layout, letters, ground) {
       : "\\section{A first garden}\n";
   return [
     "% Save as main.tex beside tikzflora.sty and lua/, then run: lualatex main",
-    "\\documentclass[11pt]{article}",
+    project === "book" ? "\\documentclass[11pt,twoside]{book}" : "\\documentclass[11pt]{article}",
     `\\usepackage[${GEOMETRY[layout] ?? GEOMETRY.left}]{geometry}`,
     "\\usepackage{tikzflora}",
     line,

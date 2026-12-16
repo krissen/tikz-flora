@@ -120,6 +120,28 @@ Some text.
     swatch.
   </p>
 
+  <h3 id="g-mixer">The mixer panel</h3>
+  <p>
+    Project (Article, Book, Beamer) and expression (Flora, Geometry) stand fixed at the
+    panel's top, with the colourway; the sections below follow the expression — Flora's
+    shapes and inks in Flora, the pattern's controls (always a named pattern) in
+    Geometry. A control is hidden only where the engine cannot
+    use its setting at all in that state; it may still show where this page happens not
+    to change. In Geometry the labels are
+    geometric (<em>Placement</em> for layout, <em>Cell size</em>, <em>Distance to text</em>,
+    <em>New pattern</em>) and the pattern's inks stand in the colourway section; the flora
+    ink parts show only on a flora page.
+  </p>
+  <p>
+    On a perimeter layout the band stands with the layout choice: its width in both
+    expressions, its form and vine density in Flora. In Beamer the theme's
+    <code>stage</code> (off, right, left, with <code>stage width</code> and
+    <code>stage margin</code>) stands there too; the line writes it only for Beamer and
+    only where it differs from the defaults, and the preview bakes the standard measures
+    (62.4&nbsp;mm decorated side, 12&nbsp;mm text margin), so other measures apply in your
+    document.
+  </p>
+
   <h3 id="g-layouts">5. Layouts</h3>
   <dl>
     {#each cat?.layouts ?? [] as l}<dt><code>{l.name}</code></dt><dd>{l.about}</dd>{/each}
@@ -157,7 +179,10 @@ Some text.
   <h3 id="g-reference">7. Every option</h3>
   <p>
     Read from the package itself, so it lists exactly what it accepts. The
-    <a href="/mixer/">mixer</a> has a control for each.
+    <a href="/mixer/">mixer</a> has a control for each option except <code>tune</code> (free
+    text for the package's own tuning), <code>cache</code> (a compile's render cache),
+    <code>giltdpi</code> (a print resolution) and <code>header</code> (the baked page's
+    furniture, which the preview cannot show).
   </p>
   {#if cat}
     <h4>Mix: <code>mix=&#123;kind=weight, …&#125;</code></h4>
@@ -183,9 +208,9 @@ Some text.
       {#each cat.colourways as c}<dt><code>{c.name}</code></dt><dd>{Object.keys(c.inks).length ? Object.entries(c.inks).map(([p, ink]) => `${p} ${ink}`).join(", ") : "the package's own blue look"}</dd>{/each}
     </dl>
     <h4>Patterns: <code>pattern=…</code></h4>
-    <p class="list">A page can be filled with a geometric pattern instead of flora; the settings
-      <code>pattern</code>, <code>edge</code>, <code>outer</code> and <code>scale</code> are in the table
-      above. Name a pattern or a group; a group picks one of its patterns per page, and
+    <p class="list">A page can be filled with a geometric pattern instead of flora; <code>pattern</code>
+      and its own keys (<code>edge</code>, <code>hero</code>, <code>outer</code>, <code>scale</code> and the
+      rest) are in the table above. Name a pattern or a group; a group picks one of its patterns per page, and
       <code>pattern=&#123;name=weight, …&#125;</code> weighs them.</p>
     <dl class="ref">
       {#each cat.patterns as p}<dt><code>{p.name}</code> <span class="muted">{p.tags.join(", ")}</span></dt><dd>{p.title}</dd>{/each}

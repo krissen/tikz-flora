@@ -70,11 +70,63 @@ function M.build()
   end
 
   c.patterns = {}
+  local Touches = require("flora.pattern_touches")
   for _, p in ipairs(require("flora.patterns").list) do
     -- The finishes it takes (lacquer only on a pattern with a ground), so
     -- the mixer offers only those.
+    -- Which pattern keys the pattern's painter can use, derived from the
+    -- engine's own tables: the touches' no-cell/no-centre/no-node sets,
+    -- and the choices the pattern definition itself names (its ends,
+    -- panels, star choices, joint and cellcolour). The generic keys every
+    -- painter reads through pattern.lua's own options are listed first.
+    -- tests/test_pattern_reads.lua paints each pattern and fails when
+    -- this list and the painter disagree.
+    local reads = { "pattern", "edge", "hero", "outer", "scale", "patternpalette" }
+    local function put(k) reads[#reads + 1] = k end
+    -- Saturation and lighten reach a pattern's fills through role_inks'
+    -- shares (pattern.lua:581,603); these painters take their cell
+    -- colours outside those shares, so the keys reach only the hero
+    -- motif there (tests/test_pattern_reads.lua paints it; asanoha's
+    -- saturation still reaches its fills on a dark page, so it stays).
+    local NO_SHARE = { celtic_knot = true, overlapping_circles = true, truchet = true }
+    if not NO_SHARE[p.name] then put("saturation") end
+    local NO_LIGHT = { asanoha = true, celtic_knot = true, overlapping_circles = true, truchet = true }
+    if not NO_LIGHT[p.name] then put("lighten") end
+    -- Bandwidth sizes the generic band ink (pattern.lua:690) and the
+    -- patterns' own turns (truchet's hairpins, cosmatesque's frame
+    -- line, whose width it reaches with edge=border or finish=lines
+    -- set — pat_cosmatesque.lua's bwkey).
+    put("bandwidth")
+    -- Bands: the band character (pattern.lua's band_ink), except where
+    -- the painter draws no bands (cosmatesque's stones).
+    if p.name ~= "cosmatesque" then put("bands") end
+    -- Finish: lines where the painter reads base.lines (asanoha,
+    -- celtic_knot and truchet paint through it), lacquer where the
+    -- pattern takes it (finishes_of above).
+    local finishes = require("flora.pattern").finishes_of(p)
+    local lacquer = false
+    for _, f in ipairs(finishes) do if f == "lacquer" then lacquer = true end end
+    local NO_LINES = { asanoha = true, celtic_knot = true, truchet = true }
+    if lacquer or not NO_LINES[p.name] then put("finish") end
+    if p.ground ~= nil then put("ground") end
+    if p.ends ~= nil or p.reweave or p.field_panel then put("ends") end
+    if p.panels ~= nil then put("panels") end
+    if p.starfill ~= nil then put("starfill") end
+    if p.gapfill ~= nil then put("gapfill") end
+    if p.alternate ~= nil then put("alternate") end
+    if p.joint ~= nil then put("joint") end
+    if p.cellcolour ~= nil then put("cellcolour") end
+    if not Touches.NO_CELLS[p.name] then put("deviant"); put("stray") end
+    local glint = { "core" }
+    if not Touches.NO_CELLS[p.name] then glint[#glint + 1] = "cells" end
+    if not Touches.NO_CENTRES[p.name] then glint[#glint + 1] = "knobs" end
+    if not Touches.NO_CROSSINGS[p.name] then glint[#glint + 1] = "on" end
+    table.sort(glint)
+    table.insert(glint, 1, "off")
+    if #glint > 1 then put("glint") end
+    table.sort(reads)
     c.patterns[#c.patterns + 1] = { name = p.name, title = p.title, tags = p.tags, opt_in = p.opt_in or false,
-      finishes = require("flora.pattern").finishes_of(p) }
+      finishes = require("flora.pattern").finishes_of(p), reads = reads, glint = glint }
   end
   -- The roles patternpalette={...} sets, with their labels and the flora
   -- part each is taken from when a palette leaves it out, so a reader can

@@ -280,6 +280,43 @@ def test_measure_tools(d):
         check(rc == 0 and len(rows) > 1 and len(widths) == 1, f"touches_measure {' '.join(args)}: rc {rc}, {len(rows)} lines of {sorted(widths)} fields")
 
 
+def test_settings_effect(d):
+    """The proof painter (tools/settings_effect.lua --sample <list>):
+    a zero under three seeds is compared with the page at that seed, with
+    the state's own settings kept, and a failed paint is E, never a 0.
+    (Against a seed base painted without the state's settings every key
+    read 1.) Pattern keys on a flora state are the reference shortcut —
+    written 0 unpainted, named in the mode column — while edge and the
+    perimeter keys are still painted there."""
+    tool = os.path.join(TOOLS, "settings_effect.lua")
+    lst = os.path.join(d, "list.tsv")
+    out = os.path.join(d, "proof.tsv")
+    write(lst, "project\texpression\tlayout\tpattern\thero\tbackdrop\tkey\n"
+               "article\tgeometry\tleft\tkikko\tnone\tlight\tvisitors\n"
+               "article\tgeometry\tleft\tkikko\tnone\tlight\tornaments\n"
+               "article\tgeometry\tleft\tkikko\tnone\tlight\tseed\n"
+               "article\tflora\tleft\t-\tnone\tlight\thero\n"
+               "article\tflora\tleft\t-\tnone\tlight\tedge\n")
+    p = toolproc.run(["texlua", tool, "--sample", lst, "--scale", "0.5", "--out", out],
+                     cwd=ROOT, capture_output=True, text=True, check=False)
+    rows = {}
+    if os.path.exists(out):
+        lines = read_text(out).splitlines()
+        head = lines[0].split("\t")
+        ci, ki, mi = head.index("changed"), head.index("key"), head.index("mode")
+        for line in lines[1:]:
+            f = line.split("\t")
+            rows.setdefault(f[1], {})[f[ki]] = (f[ci], f[mi])
+    geo = rows.get("geometry", {})
+    check(p.returncode == 0 and geo.get("visitors", ("",))[0] == "0" and geo.get("ornaments", ("",))[0] == "0" and geo.get("seed", ("",))[0] == "1",
+          f"settings_effect: three-seed zeros on a pattern page read {rows} (rc {p.returncode})")
+    flo = rows.get("flora", {})
+    check(flo.get("hero") == ("0", "flora-shortcut"),
+          f"settings_effect: a pattern key on a flora state is not the named shortcut: {rows}")
+    check(flo.get("edge", ("", "flora-shortcut"))[1] == "painted",
+          f"settings_effect: edge was not painted on a flora state: {rows}")
+
+
 FAKE_TESTS = {
     "ok": 'print("ok: ok")\n',
     "fail": 'print("fail: failing on purpose"); os.exit(3)\n',
@@ -1016,6 +1053,7 @@ def main():
         if part != "runner":
             test_profile(os.path.join(d, "profile"))
             test_measure_tools(os.path.join(d, "measure"))
+            test_settings_effect(os.path.join(d, "effect"))
         test_runner(os.path.join(d, "runner"))
         if part != "runner":
             test_times_files(os.path.join(d, "times"))
