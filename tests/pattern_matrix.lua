@@ -98,6 +98,30 @@ function M.isolated(info)
   return Pattern.field_edges(info.all, info.kept, info.onpage or {}).isolated
 end
 
+-- One ring gone from the kept cells, after painting (the engine is
+-- untouched; the kept list is edited here): the mid kept cell's ring
+-- neighbours (within 1.6 median nearest distances in the laid list)
+-- taken out, the cell itself kept. Returns the isolated counts on the
+-- page before and after the surgery: a counting that measures rings
+-- from the kept list alone grows its ring over the hole and misses
+-- the lone cell; counting against the laid list alarms.
+function M.ring_hole(info)
+  local med = Pattern.field_edges(info.all, {}, {}).nd / 1.6
+  local c, bd
+  for _, k in ipairs(info.kept) do
+    local d = (k.cell.x - 60) ^ 2 + (k.cell.y - 120) ^ 2
+    if not bd or d < bd then c, bd = k.cell, d end
+  end
+  if not c then return M.isolated(info), 0 end
+  local r2 = (1.6 * med) ^ 2
+  local kept2 = {}
+  for _, k in ipairs(info.kept) do
+    if k.cell == c or (k.cell.x - c.x) ^ 2 + (k.cell.y - c.y) ^ 2 > r2 then kept2[#kept2 + 1] = k end
+  end
+  local holed = M.isolated({ all = info.all, kept = kept2, onpage = info.onpage })
+  return M.isolated(info), holed
+end
+
 local function key(c) return string.format("%.4f,%.4f,%.4f", c[1], c[2], c[3]) end
 
 local function lab(c)
@@ -323,6 +347,20 @@ local function colours_per_star(kept, fillpaths)
     if n > 1 then bad = bad + 1 end
   end
   return bad
+end
+
+-- The ring-hole counts over a pattern's matrix pages (one colourway,
+-- filled, the three grounds, both backdrops): pages, plain, holed.
+function M.ring_hole_pages(name)
+  local pages, plain, holed = 0, 0, 0
+  for _, ground in ipairs({ "auto", "panel", "cells" }) do
+    for _, bd in ipairs({ "light", "dark" }) do
+      local spec = page(name, "colourway=tsuki-mi, finish=filled, ground=" .. ground .. ", backdrop=" .. bd)
+      local p, h = M.ring_hole(paint(spec).pt.pattern)
+      pages, plain, holed = pages + 1, plain + p, holed + h
+    end
+  end
+  return pages, plain, holed
 end
 
 function M.run(floors, filter)
