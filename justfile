@@ -284,6 +284,7 @@ test-site:
     node site/tests/base-sweep.mjs
     cd site && npx vite build --base=/prov/ --outDir ../build/prov-site --emptyOutDir --logLevel warn
     node site/tests/base-sweep.mjs --base /prov/ --dist build/prov-site
+    node site/tests/base-sweep-test.mjs
     node site/tests/publish.mjs
     node site/tests/pattern-keys.mjs
     node site/tests/state-matrix.mjs
@@ -297,7 +298,7 @@ test-site:
 # would be pushed. Refuses a dirty worktree, missing baked data, or data baked
 # from another version than HEAD (just site-bake stamps it).
 site-publish push="":
-    tools/site-publish.sh {{ if push == "push" { "--push" } else { "" } }}
+    tools/site-publish.sh {{ push }}
 
 # Integration tests for the shipout measurer and \floraletters (need
 # lualatex).
