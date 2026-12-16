@@ -259,7 +259,7 @@
   function numCommit(field, get, apply) {
     return (e) => {
       const el = e.currentTarget;
-      if (numericOk(field, el.value)) { apply(Number(el.value)); changed(); }
+      if (numericOk(field, el.value)) { apply(Number(el.value)); el.dataset.origin = String(el.value); changed(); }
       else {
         const origin = Number(el.dataset.origin ?? get());
         apply(origin);
