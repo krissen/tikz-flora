@@ -61,9 +61,10 @@ export function shows(key, ctx, data) {
     // paints it only outside the band).
     if ((key === "hero" || key === "herogilding") && ctx.layout === "perimeter") return false;
     if (key === "herogilding") return hasHero(ctx);
-    // Saturation and lighten reach the hero motif's colours even where
-    // the pattern's own fills bypass them (pattern.lua's role shares).
-    if ((key === "saturation" || key === "lighten") && hasHero(ctx)) return true;
+    // Saturation, lighten and the lines finish reach the hero motif's
+    // colours even where the pattern's own fills bypass them
+    // (pattern.lua's role shares and lines flag, on the hero colours).
+    if ((key === "saturation" || key === "lighten" || key === "finish") && hasHero(ctx)) return true;
     // Per-pattern availability from the catalog's reads (the engine's
     // own tables: touches gates, painter choices).
     const reads = data?.patterns?.find((p) => p.name === ctx.pattern.name)?.reads;

@@ -48,7 +48,7 @@ for (const r of rows) {
   if (col.mode !== undefined && at(r, "mode") === "flora-shortcut") { shortcut++; continue; }
   if (cell === "E") { errors++; console.error(`FAIL: ${key} on ${id}: a paint failed (E)`); continue; }
   const on = shows(key, ctx, data);
-  // Covered hides (ORDER #22 B4): the same effect is reachable by another
+  // Covered hides: the same effect is reachable by another
   // visible control — the pattern roles for palette inks under a pattern,
   // the distance-to-text slider for mix's density kind. Reported apart,
   // not counted as hidden with effect.

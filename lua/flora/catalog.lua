@@ -92,11 +92,11 @@ function M.build()
     if not NO_SHARE[p.name] then put("saturation") end
     local NO_LIGHT = { asanoha = true, celtic_knot = true, overlapping_circles = true, truchet = true }
     if not NO_LIGHT[p.name] then put("lighten") end
-    -- Bandwidth sizes a pattern's own band turns (truchet's hairpins,
-    -- pat_truchet.lua; cosmatesque's frame line under joint=frame,
-    -- pat_cosmatesque.lua) and the generic band ink (pattern.lua:690);
-    -- cosmatesque's stones otherwise take no band width.
-    if p.name ~= "cosmatesque" then put("bandwidth") end
+    -- Bandwidth sizes the generic band ink (pattern.lua:690) and the
+    -- patterns' own turns (truchet's hairpins, cosmatesque's frame
+    -- line, whose width it reaches with edge=border or finish=lines
+    -- set — pat_cosmatesque.lua's bwkey).
+    put("bandwidth")
     -- Bands: the band character (pattern.lua's band_ink), except where
     -- the painter draws no bands (cosmatesque's stones).
     if p.name ~= "cosmatesque" then put("bands") end

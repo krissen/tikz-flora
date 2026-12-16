@@ -1,10 +1,14 @@
 -- The catalog's per-pattern `reads` (lua/flora/catalog.lua) against what
--- the painters actually do, over a matrix of pages (ORDER #24): each
--- pattern is painted at left and perimeter, light and dark, with and
--- without one key at a time (two seeds for the seed-drawn keys). The
--- requirement is one-sided and protective: a key that changes any page
--- in the matrix must stand in reads (and a glint mode that changes any
--- page must be offered); separately, a key in reads must change some
+-- the painters actually do, over a matrix of pages: each pattern is
+-- painted at left and perimeter, light and dark, with and without one
+-- key at a time (two seeds for the seed-drawn keys), and again under
+-- opener keys (a hero present, edge=border, finish=lines) that can open
+-- a key the plain page leaves shut. The requirement is protective: a
+-- key that changes any page in the matrix must stand in reads (and a
+-- glint mode that changes any page must be offered), except the hero
+-- clauses visibility.js carries (saturation, lighten and finish reach
+-- the hero motif where reads leaves them out, tested in
+-- panel-visibility.mjs); separately, a key in reads must change some
 -- page in the matrix. The matrix is deliberately small (240x180) so the
 -- suite stays near a minute: layouts left/perimeter (band behaviour
 -- included), both backdrops, seed 7 (seed 8 additionally for the
@@ -105,6 +109,30 @@ for _, p in ipairs(Catalog.patterns) do
             end
           end
         end
+      end
+    end
+  end
+  -- Openers: another key set can open a key the plain page leaves shut
+  -- (a hero present, edge=border, finish=lines). An effect under an
+  -- opener must be listed too — except saturation/lighten/finish under
+  -- a hero, which visibility.js carries as its hero clause.
+  for _, opener in ipairs({ ", hero=rosette", ", edge=border", ", finish=lines" }) do
+    local bs = "pattern=" .. p.name .. opener
+    local base = paint(bs)
+    if base then
+      for key, v in pairs(PROBES) do
+        if opener == ", hero=rosette" and (key == "saturation" or key == "lighten" or key == "finish") then goto next_combo end
+        if opener == ", finish=lines" and key == "finish" then goto next_combo end
+        if paint(bs .. ", " .. key .. "=" .. v) ~= base then effect[key] = true end
+        ::next_combo::
+      end
+      if opener ~= ", hero=rosette" then
+        local fv = "lines"
+        for _, f in ipairs(p.finishes or {}) do if f == "lacquer" then fv = "lacquer" end end
+        if opener ~= ", finish=lines" and paint(bs .. ", finish=" .. fv) ~= base then effect.finish = true end
+      end
+      for _, mode in ipairs(GLINT_MODES) do
+        if paint(bs .. ", glint=" .. mode) ~= base then geffect[mode] = true end
       end
     end
   end

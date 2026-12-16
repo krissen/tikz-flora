@@ -76,6 +76,8 @@ const cases = [
   ["saturation", C({ pattern: { name: "asanoha", hero: "rose" } }), true],
   ["lighten", C({ pattern: { name: "overlapping_circles", hero: "rose" } }), true],
   ["lighten", C({ pattern: { name: "overlapping_circles", hero: "none" } }), false],
+  ["finish", C({ pattern: { name: "celtic_knot", hero: "rose" } }), true],
+  ["finish", C({ pattern: { name: "celtic_knot", hero: "none" } }), false],
   // hero/herogilding: not in a perimeter band; gilding needs a hero
   ["hero", C({ layout: "perimeter" }), false],
   ["hero", C({}), true],
