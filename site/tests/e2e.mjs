@@ -546,6 +546,96 @@ try {
     }
   }
 
+  // The captured worker job is the page the line describes, through click
+  // sequences forth and back: Geometry with the flora fill carries the
+  // flora settings in both, Flora with a pattern retained shows and paints
+  // flora, and a staged perimeter page paints its side (hero reachable,
+  // band width gone), with the band width reaching the painter.
+  {
+    const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await m.addInitScript(() => {
+      window.__jobs = [];
+      const Orig = window.Worker;
+      window.Worker = class extends Orig {
+        postMessage(msg, transfer) {
+          try {
+            if (msg && msg.kind === "render") {
+              const { spec, page, px, ...rest } = msg;
+              window.__jobs.push(JSON.parse(JSON.stringify(rest)));
+            }
+          } catch { /* the capture must never break the mixer */ }
+          return super.postMessage(msg, transfer);
+        }
+      };
+    });
+    const lastJob = () => m.evaluate(() => window.__jobs.at(-1));
+    const sheetSumOn = () => m.evaluate(() => {
+      const c = document.querySelector(".sheet canvas");
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let h = 0;
+      for (let i = 0; i < d.length; i += 4 * 5) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 3]) | 0;
+      return h;
+    });
+    const openAll = () => m.locator(".controls details").evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));
+    await m.goto(`${MIXER}?project=article&expression=flora&layout=left`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    await openAll();
+    await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).locator('input[type="range"]').fill("0");
+    await settled();
+    check(/mix=\{[^}]*leaves=0/.test(await code()), `the flora weights are not in the line: ${await code()}`);
+    let job = await lastJob();
+    check(job.pattern === "" && job.mix.leaves === 0, `the flora job does not carry the weights: ${JSON.stringify(job.pattern)}`);
+    await m.getByRole("button", { name: "Geometry", exact: true }).click();
+    await settled();
+    job = await lastJob();
+    check(job.pattern === "" && job.mix.leaves === 0, `geometry with the flora fill paints a pattern or drops the weights: ${JSON.stringify(job)}`);
+    check(/mix=\{[^}]*leaves=0/.test(await code()), `geometry with the flora fill drops the weights from the line: ${await code()}`);
+    await openAll();
+    check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 1,
+      "geometry with the flora fill hides the flora shapes");
+    await m.locator("details.pattern select").selectOption("kikko");
+    await settled();
+    job = await lastJob();
+    check(/^pattern=kikko/.test(job.pattern ?? ""), `the pattern job is not a pattern: ${job.pattern}`);
+    await m.getByRole("button", { name: "Flora", exact: true }).click();
+    await settled();
+    job = await lastJob();
+    check(job.pattern === "" && !/pattern=/.test(await code()), `flora with a retained pattern paints or writes the pattern: ${job.pattern} / ${await code()}`);
+    check(/mix=\{[^}]*leaves=0/.test(await code()), `flora with a retained pattern lost the flora weights: ${await code()}`);
+    await openAll();
+    check(await m.locator(".controls h2", { hasText: /^Inks$/ }).count() === 1, "flora with a retained pattern hides the inks");
+    check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 1,
+      "flora with a retained pattern hides the shapes");
+
+    await m.goto(`${MIXER}?project=beamer&expression=geometry&pattern=kikko&hero=rosette&layout=perimeter`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    await openAll();
+    const unstaged = await sheetSumOn();
+    await m.getByRole("button", { name: "Right", exact: true }).click();
+    await settled();
+    job = await lastJob();
+    check(job.layout === "right", `the staged job does not paint the side layout: ${job.layout}`);
+    const stagedLine = await code();
+    check(/layout=perimeter/.test(stagedLine) && /stage=right/.test(stagedLine) && !/perimeterwidth/.test(stagedLine),
+      `the staged line is not the theme layout plus stage: ${stagedLine}`);
+    check(await m.locator('details.pattern [data-pattern-key="hero"]').count() === 1,
+      "the hero control is missing on the staged (painted side) page");
+    check(await m.locator(".controls .row", { hasText: "Perimeter width" }).count() === 0,
+      "the perimeter width shows on the staged page it cannot affect");
+    check((await sheetSumOn()) !== unstaged, "staging the perimeter page did not repaint it");
+
+    await m.goto(`${MIXER}?project=article&expression=flora&layout=perimeter`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    const narrow = await sheetSumOn();
+    await m.locator(".controls .row", { hasText: "Perimeter width" }).locator('input[type="range"]').fill("28");
+    await settled();
+    job = await lastJob();
+    check(job.band.width === 28, `the job does not carry the band width: ${JSON.stringify(job.band)}`);
+    check(/perimeterwidth=28/.test(await code()), `the line does not carry the band width: ${await code()}`);
+    check((await sheetSumOn()) !== narrow, "the band width did not repaint the page (the worker drops it)");
+    await m.close();
+  }
+
   // An untouched role's picker shows the ink the chosen colourway paints.
   {
     const catalog = JSON.parse(readFileSync(join(SITE, "public/bake/catalog.json"), "utf8"));

@@ -99,6 +99,12 @@ const cases = [
   ["perimeterflora", C({ layout: "perimeter" }), false],
   ["perimeterdensity", C({ expression: "flora", layout: "perimeter", pattern: { name: "", hero: "none" } }), true],
   ["perimeterdensity", C({ expression: "flora", pattern: { name: "", hero: "none" } }), false],
+  // seed and density paint in both expressions (the pattern grows from
+  // the seed; density is the distance to text under a pattern)
+  ["seed", C({}), true],
+  ["density", C({}), true],
+  ["seed", C({ expression: "flora", pattern: { name: "", hero: "none" } }), true],
+  ["density", C({ expression: "flora", pattern: { name: "", hero: "none" } }), true],
   // spin needs a random ink
   ["spin", C({ randomInk: true }), true],
   ["spin", C({}), false],
