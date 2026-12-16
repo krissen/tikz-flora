@@ -155,12 +155,28 @@ export function effectiveState(raw = {}, meta = null) {
   const envDefault = meta?.catalog?.gilt?.env ?? "studio";
   const gilt = pageFlora ? (raw.gilt ?? giltDefault) : giltDefault;
   const giltenv = pageFlora ? (raw.giltenv ?? envDefault) : envDefault;
-  const giltlook = pageFlora ? { ...(raw.giltlook ?? {}) } : {};
+  // Gilt look keys the catalog does not list, or values outside their
+  // ranges, are dropped here (a link can carry them): written to the
+  // line or the job they would fail in the engine's own parser.
+  const giltKeys = meta?.catalog?.gilt?.keys;
+  const giltlook = {};
+  if (pageFlora) {
+    for (const [k, v] of Object.entries(raw.giltlook ?? {})) {
+      const spec = giltKeys?.find((x) => x.key === k);
+      if (giltKeys && (!spec || !Number.isFinite(Number(v)) || Number(v) < spec.min || Number(v) > spec.max)) continue;
+      giltlook[k] = v;
+    }
+  }
+  // An emptied or nonsense seed never reaches the line as null: the
+  // panel keeps its last valid value (the input handlers below), and
+  // this fallback covers any other path into the state.
+  const seedNum = Number(raw.seed);
+  const seed = raw.seed !== null && raw.seed !== undefined && raw.seed !== "" && Number.isFinite(seedNum) && seedNum > 0 ? seedNum : 11;
 
   return {
     project, expression, layout, paintedLayout, backdrop, staged, titleLayout,
     patternName, isPattern, pageFlora, pattern,
-    seed: raw.seed, mix, ornaments, palette,
+    seed, mix, ornaments, palette,
     spin: randomInk ? (raw.spin ?? 0) : 0,
     gilt, giltenv, giltlook, band, way,
     stage, growth: raw.growth ? { ...raw.growth } : (raw.growth ?? null),

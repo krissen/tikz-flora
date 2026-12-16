@@ -637,13 +637,31 @@ try {
 
     await m.goto(`${MIXER}?project=article&expression=flora&layout=perimeter`);
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
-    const narrow = await sheetSumOn();
-    await m.locator(".controls .row", { hasText: "Perimeter width" }).locator('input[type="range"]').fill("28");
+    // A first flora paint differs from later ones by antialiasing rounding
+    // alone (measured: 254 pixels by at most 3/255, invisible), so the
+    // comparison below is tolerant, not an exact checksum: a band the
+    // worker dropped would still be caught, by exactly nothing changing.
+    const widthCtl = m.locator(".controls .row", { hasText: "Perimeter width" }).locator('input[type="range"]');
+    await widthCtl.fill("13");
+    await settledOn();
+    await widthCtl.fill("12");
+    await settledOn();
+    const narrow = await pixels(m);
+    await widthCtl.fill("28");
     await settledOn();
     job = await lastJob();
     check(job.band.width === 28, `the job does not carry the band width: ${JSON.stringify(job.band)}`);
     check(/perimeterwidth=28/.test(await codeOn()), `the line does not carry the band width: ${await codeOn()}`);
-    check((await sheetSumOn()) !== narrow, "the band width did not repaint the page (the worker drops it)");
+    const widePixels = await pixels(m);
+    const wide = compare(narrow, widePixels);
+    check(wide.differ > wide.ink * 0.01, `the band width did not repaint the page (${wide.differ} of ${wide.ink} inked samples differ; the worker drops it)`);
+    await m.getByRole("button", { name: "pinwheel", exact: true }).click();
+    await settledOn();
+    job = await lastJob();
+    check(job.band.flora === "pinwheel", `the job does not carry the band flora: ${JSON.stringify(job.band)}`);
+    check(/perimeterflora=pinwheel/.test(await codeOn()), `the line does not carry the band flora: ${await codeOn()}`);
+    const pinwheeled = compare(widePixels, await pixels(m));
+    check(pinwheeled.differ > pinwheeled.ink * 0.005, `the band flora did not repaint the page (${pinwheeled.differ} of ${pinwheeled.ink} inked samples differ; the worker drops it)`);
     await m.close();
   }
 
@@ -689,6 +707,45 @@ try {
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
     check(!/patternpalette/.test(await m.locator(".controls pre code").textContent()),
       `an unknown role reached the line: ${await m.locator(".controls pre code").textContent()}`);
+    await m.goto(`${MIXER}?project=article&expression=flora&layout=left&giltlook=bogus=1,grain=99`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(!/bogus|grain=99/.test(await m.locator(".controls pre code").textContent()),
+      `an unknown giltlook key or value reached the line: ${await m.locator(".controls pre code").textContent()}`);
+    await m.goto(`${MIXER}?project=article&expression=flora&layout=left&way=tsuki-mi`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    check(/colourway=tsuki-mi/.test(await m.locator(".controls pre code").textContent()),
+      `?way= does not take every catalog colourway: ${await m.locator(".controls pre code").textContent()}`);
+    await m.close();
+  }
+
+  // Every number field keeps its last valid value: empty, zero, negative
+  // and out-of-range entries never reach the state or the line.
+  {
+    const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await m.goto(`${MIXER}?project=beamer&expression=flora&layout=left`);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    await m.getByRole("button", { name: "Right", exact: true }).click();
+    await m.locator("details.growth").evaluate((d) => { d.open = true; });
+    await m.locator("details.growth").getByRole("button", { name: "Timed", exact: true }).click();
+    await m.waitForTimeout(800);
+    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
+    const line = () => m.locator(".controls pre code").textContent();
+    const numInput = (label) => m.locator(".controls .row", { has: m.locator("span", { hasText: label }) }).locator('input[type="number"]');
+    const badLine = /seed=(null|0|-)|stage (width|margin)=(null|0|-)|growth (duration|fps)=(null|0|-)|seed=\d{6,}|stage width=\d{4}/;
+    for (const [label, want] of [["Seed", "11"], ["Stage width (mm)", "62.4"], ["Stage margin (mm)", "12"], ["Duration (s)", "8"], ["Frame rate (fps)", "20"]]) {
+      const input = numInput(label);
+      await input.scrollIntoViewIfNeeded();
+      for (const bad of ["", "0", "-5"]) {
+        await input.fill(bad);
+        await m.keyboard.press("Tab");
+        check((await input.inputValue()) === want, `${label} with "${bad}" shows ${await input.inputValue()}, want its last valid ${want}`);
+        check(!badLine.test(await line()), `${label} with "${bad}" put a bad value on the line: ${await line()}`);
+      }
+      await input.fill("999999");
+      await m.keyboard.press("Tab");
+      check((await input.inputValue()) === want, `${label} with a huge value shows ${await input.inputValue()}, want ${want}`);
+      check(!badLine.test(await line()), `${label} with a huge value put a bad value on the line: ${await line()}`);
+    }
     await m.close();
   }
 
