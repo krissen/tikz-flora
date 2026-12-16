@@ -582,49 +582,51 @@ try {
       return h;
     });
     const openAll = () => m.locator(".controls details").evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));
+    const codeOn = () => m.locator(".controls pre code").textContent();
+    const settledOn = async () => { await m.waitForTimeout(800); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); };
     await m.goto(`${MIXER}?project=article&expression=flora&layout=left`);
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
     await openAll();
     await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).locator('input[type="range"]').fill("0");
-    await settled();
-    check(/mix=\{[^}]*leaves=0/.test(await code()), `the flora weights are not in the line: ${await code()}`);
+    await settledOn();
+    check(/mix=\{[^}]*leaves=0/.test(await codeOn()), `the flora weights are not in the line: ${await codeOn()}`);
     let job = await lastJob();
     check(job.pattern === "" && job.mix.leaves === 0, `the flora job does not carry the weights: ${JSON.stringify(job.pattern)}`);
     const floraSum = await sheetSumOn();
     await m.getByRole("button", { name: "Geometry", exact: true }).click();
-    await settled();
+    await settledOn();
     job = await lastJob();
     check(/^pattern=kikko/.test(job.pattern ?? ""), `geometry from flora does not paint kikko first: ${job.pattern}`);
-    check(/pattern=kikko/.test(await code()) && !/mix=\{/.test(await code()), `geometry's line is not the pattern's: ${await code()}`);
+    check(/pattern=kikko/.test(await codeOn()) && !/mix=\{/.test(await codeOn()), `geometry's line is not the pattern's: ${await codeOn()}`);
     check((await sheetSumOn()) !== floraSum, "geometry from flora did not repaint");
     check(await m.locator("details.pattern select").inputValue() === "kikko", "geometry's pattern pick is not kikko");
     check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 0,
       "geometry shows the flora shapes");
     await m.getByRole("button", { name: "Flora", exact: true }).click();
-    await settled();
+    await settledOn();
     job = await lastJob();
-    check(job.pattern === "" && !/pattern=/.test(await code()), `flora with a retained pattern paints or writes the pattern: ${job.pattern} / ${await code()}`);
-    check(/mix=\{[^}]*leaves=0/.test(await code()), `flora with a retained pattern lost the flora weights: ${await code()}`);
+    check(job.pattern === "" && !/pattern=/.test(await codeOn()), `flora with a retained pattern paints or writes the pattern: ${job.pattern} / ${await codeOn()}`);
+    check(/mix=\{[^}]*leaves=0/.test(await codeOn()), `flora with a retained pattern lost the flora weights: ${await codeOn()}`);
     await openAll();
     check(await m.locator(".controls h2", { hasText: /^Inks$/ }).count() === 1, "flora with a retained pattern hides the inks");
     check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 1,
       "flora with a retained pattern hides the shapes");
     await m.getByRole("button", { name: "Geometry", exact: true }).click();
-    await settled();
+    await settledOn();
     job = await lastJob();
-    check(/^pattern=kikko/.test(job.pattern ?? "") && /pattern=kikko/.test(await code())
+    check(/^pattern=kikko/.test(job.pattern ?? "") && /pattern=kikko/.test(await codeOn())
       && await m.locator("details.pattern select").inputValue() === "kikko",
-      `back to Geometry does not resume kikko: ${job.pattern} / ${await code()}`);
+      `back to Geometry does not resume kikko: ${job.pattern} / ${await codeOn()}`);
 
     await m.goto(`${MIXER}?project=beamer&expression=geometry&pattern=kikko&hero=rosette&layout=perimeter`);
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
     await openAll();
     const unstaged = await sheetSumOn();
     await m.getByRole("button", { name: "Right", exact: true }).click();
-    await settled();
+    await settledOn();
     job = await lastJob();
     check(job.layout === "right", `the staged job does not paint the side layout: ${job.layout}`);
-    const stagedLine = await code();
+    const stagedLine = await codeOn();
     check(/layout=perimeter/.test(stagedLine) && /stage=right/.test(stagedLine) && !/perimeterwidth/.test(stagedLine),
       `the staged line is not the theme layout plus stage: ${stagedLine}`);
     check(await m.locator('details.pattern [data-pattern-key="hero"]').count() === 1,
@@ -637,10 +639,10 @@ try {
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
     const narrow = await sheetSumOn();
     await m.locator(".controls .row", { hasText: "Perimeter width" }).locator('input[type="range"]').fill("28");
-    await settled();
+    await settledOn();
     job = await lastJob();
     check(job.band.width === 28, `the job does not carry the band width: ${JSON.stringify(job.band)}`);
-    check(/perimeterwidth=28/.test(await code()), `the line does not carry the band width: ${await code()}`);
+    check(/perimeterwidth=28/.test(await codeOn()), `the line does not carry the band width: ${await codeOn()}`);
     check((await sheetSumOn()) !== narrow, "the band width did not repaint the page (the worker drops it)");
     await m.close();
   }
