@@ -85,6 +85,7 @@
     ends: "Line ends", panels: "Panels", starfill: "Star fill", gapfill: "Gap fill",
     alternate: "Alternate stars", glint: "Glint", herogilding: "Hero gilding",
     deviant: "Deviant cells", stray: "Stray cell", lighten: "Lighten", bandwidth: "Band width",
+    joint: "Joint", cellcolour: "Cell colour",
   };
   const patternLabel = (k) => PATTERN_LABELS[k] ?? k;
   const keyTitle = (k) => (aboutOf(k) ? `${k} — ${aboutOf(k)}` : k);
