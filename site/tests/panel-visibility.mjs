@@ -61,10 +61,36 @@ for (const k of keys) {
   check(data.contexts.some((x) => x.keys?.[k] !== undefined), missing(`the key ${k}`));
 }
 
+// The pattern cells measured over every mode (pm/ contexts): the verdict
+// in the data file (data.patterns) must be 1 exactly where some mode
+// measured a change, 0 exactly where every measured mode measured none.
+{
+  const recomputed = {};
+  for (const at of data.contexts) {
+    if (!at.name.startsWith("pm/")) continue;
+    const [, pattern, , , backdrop] = at.name.split("/");
+    for (const [k, v] of Object.entries(at.keys ?? {})) {
+      if (v !== 0 && v !== 1) continue;
+      recomputed[pattern] ??= {};
+      recomputed[pattern][backdrop] ??= {};
+      recomputed[pattern][backdrop][k] = Math.max(recomputed[pattern][backdrop][k] ?? 0, v);
+    }
+  }
+  for (const [pattern, byBd] of Object.entries(recomputed)) {
+    for (const [bd, byKey] of Object.entries(byBd)) {
+      for (const [k, v] of Object.entries(byKey))
+        check(data.patterns?.[pattern]?.[bd]?.[k] === v, `patterns verdict ${pattern}/${bd}/${k} is ${data.patterns?.[pattern]?.[bd]?.[k]}, the pm modes give ${v}`);
+    }
+  }
+}
+
 // Every context of the measurement, every key, both ways: a measured change
-// has its control, and a control has a measured change.
+// has its control, and a control has a measured change. (The pm/ contexts
+// are checked by verdict above instead: a zero there is one mode's, and
+// the rule answers from the verdict over all modes.)
 const ctxOf = (at) => ({ project: at.project, expression: at.expression, layout: at.layout, backdrop: at.backdrop, pattern: { name: at.pattern, hero: at.hero }, randomInk: at.randomInk === 1 });
 for (const at of data.contexts) {
+  if (at.name.startsWith("pm/")) continue;
   const ctx = ctxOf(at);
   for (const k of keys) {
     if (EXEMPT.has(k)) continue;
