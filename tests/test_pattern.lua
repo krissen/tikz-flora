@@ -1463,14 +1463,16 @@ do
     H.check(cc_body({}) == cc_body({ pattern_cellcolour = "varied" }), "cellcolour: auto is not varied at depth 1")
     H.check(cc_body({ pattern_cellcolour = "single", pattern_scale = 2 }) == cc_body({ pattern_cellcolour = "varied", pattern_scale = 2 }),
       "cellcolour: single and varied differ on deeper cells")
-    -- Across a perimeter band's mitres the neighbours differ too, as
-    -- far as constant per-side phases allow: measured on the painted
-    -- cells of a 640x360 band (the kept copies carry their strip
-    -- side; a cell across its strip's mitre diagonal was clipped
-    -- away by its strip and is no neighbour), no same-colour pair
-    -- crosses three of the mitres, and the fourth keeps at most 6 —
-    -- four steps of -1 around the band cannot sum to 0 (mod 3), so
-    -- one mitre always keeps some (pat_cosmatesque.lua's PHASE).
+    -- Across a perimeter band's mitres a few neighbours share a
+    -- colour whatever the per-side phases: the four steps of -1
+    -- around the band sum to -4, not 0 (mod 3), and where the
+    -- remaining same-colour pairs fall among the mitres depends on
+    -- the page. Measured on the painted cells of this 640x360 band
+    -- (the kept copies carry their strip side; a cell across its
+    -- strip's mitre diagonal was clipped away by its strip and is
+    -- no neighbour): 3, 1, 1, 1 at the four mitres (bottom-left,
+    -- top-left, bottom-right, top-right) — each mitre counted and
+    -- bounded on its own (pat_cosmatesque.lua's PHASE).
     do
       local mpt = page({ width = 640, height = 360, layout = "perimeter", perimeter_width = 12,
         text = { x0 = 170, y0 = 90, x1 = 470, y1 = 270 }, pattern = { cosmatesque = 1 }, pattern_edge = "rows" })
@@ -1504,7 +1506,7 @@ do
         { f = function(x, y) return y - (640 - x) end, inside = function(x, y) return x >= 640 - bw and y <= bw end },
         { f = function(x, y) return (360 - y) - (640 - x) end, inside = function(x, y) return x >= 640 - bw and y >= 360 - bw end },
       }
-      local same_mitre, same_within, neigh = 0, 0, 0
+      local per_mitre, same_within, neigh = { 0, 0, 0, 0 }, 0, 0
       for i = 1, #cells do
         for j = i + 1, #cells do
           local a, b = cells[i], cells[j]
@@ -1512,21 +1514,30 @@ do
             neigh = neigh + 1
             if a.shift == b.shift then
               local across = false
-              for _, m in ipairs(mitres) do
+              for mi, m in ipairs(mitres) do
                 local fa, fb = m.f(a.x, a.y), m.f(b.x, b.y)
                 if fa * fb < 0 then
                   local t = fa / (fa - fb)
-                  if m.inside(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) then across = true end
+                  if m.inside(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) then
+                    across = true
+                    per_mitre[mi] = per_mitre[mi] + 1
+                  end
                 end
               end
-              if across then same_mitre = same_mitre + 1 else same_within = same_within + 1 end
+              if not across then same_within = same_within + 1 end
             end
           end
         end
       end
       H.check(neigh > 100, "cosmatesque mitres: only " .. neigh .. " neighbour pairs on the band page")
       H.check(same_within == 0, "cosmatesque mitres: " .. same_within .. " same-colour neighbours within a side")
-      H.check(same_mitre <= 6, "cosmatesque mitres: " .. same_mitre .. " same-colour neighbours across the mitres (more than the one unavoidable corner's share)")
+      local mitre_names = { "bottom-left", "top-left", "bottom-right", "top-right" }
+      local mitre_bound = { 3, 1, 1, 1 }
+      for mi = 1, 4 do
+        H.check(per_mitre[mi] <= mitre_bound[mi], "cosmatesque mitres: " .. per_mitre[mi]
+          .. " same-colour neighbours across the " .. mitre_names[mi] .. " mitre (more than this page's "
+          .. mitre_bound[mi] .. ")")
+      end
     end
     -- The frame line's reach is in the cell's pad: measured on the
     -- stroke the paint actually draws, at three bandwidths.

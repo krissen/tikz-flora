@@ -23,8 +23,9 @@
 -- differ. Deeper cells already show all three colours and are
 -- unchanged either way. A band of whole rows is laid strip by strip,
 -- each turned, so the colouring turns with it; PHASE (by strip side,
--- pattern.lua opts.strip_side) shifts each side's dealing so the
--- neighbours across a mitre differ too, measured on the band pages.
+-- pattern.lua opts.strip_side) shifts each side's dealing so as few
+-- neighbours as possible share a colour across the mitres; some
+-- still do (below), measured on the band pages.
 
 local K = require("flora.pat_kit")
 local Hero = require("flora.pattern_hero")
@@ -32,12 +33,12 @@ local pi, cos, sin = math.pi, math.cos, math.sin
 local SCALE, WIDTH = 26, 1.6
 -- Per-side colour phase for a band of whole rows (sides in
 -- pattern.lua's order: foot, right, top, left): each side turned a
--- quarter turn from the last takes a step of -1 in the dealing, so
--- neighbours across three of the four mitres differ too. The fourth
--- cannot: four steps of -1 around the band sum to -4, not 0 (mod 3),
--- so one mitre keeps a few same-colour neighbours whatever phases
--- are chosen (measured on a 640x360 band: 6 pairs there, none at the
--- other three; the test counts them).
+-- quarter turn from the last takes a step of -1 in the dealing.
+-- Around the band the four steps sum to -4, not 0 (mod 3), so no
+-- phases make every mitre's neighbours differ: a few same-colour
+-- pairs remain across the mitres, at more than one of them, falling
+-- where the page's side lengths put them (measured on a 640x360
+-- band: 3, 1, 1, 1 at the four mitres; the test counts each mitre).
 local PHASE = { 0, 2, 1, 0 }
 
 local function hexring(c, ink)
