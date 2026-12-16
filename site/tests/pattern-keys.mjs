@@ -241,6 +241,14 @@ else {
       }
       const ctl = page.locator(`details.pattern [data-pattern-key="${k}"]`);
       if (await ctl.count() !== 1) { check(false, `${k}: the mixer has no control for it`); continue; }
+      // Repaint the same state once before the baseline: a first paint
+      // differs from later ones by antialiasing rounding alone, which
+      // the exact checksum would read as this key's effect (or its
+      // absence on the way back).
+      if (pat.choices[k]) await ctl.getByRole("button", { name: String(pat.defaults[k]), exact: true }).click();
+      else await ctl.locator('input[type="range"]').fill(String(pat.defaults[k]));
+      await settled(page);
+      before = await sum(page);
       const v = VALUE[k] ?? (pat.choices[k] ? pat.choices[k].find((x) => x !== String(pat.defaults[k])) : String(pat.range[k][1]));
       if (pat.choices[k]) await ctl.getByRole("button", { name: v, exact: true }).click();
       else await ctl.locator('input[type="range"]').fill(v);

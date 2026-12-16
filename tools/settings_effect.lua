@@ -195,8 +195,8 @@ for _, row in ipairs(Settings.about) do
   if values_of(row[1]) then KEYS[#KEYS + 1] = row[1] end
 end
 
--- The withheld selection: states not used to build the data file, so the
--- site's rule can be checked where it was not fitted. Two forms:
+-- The withheld selection: states drawn fresh (a new seed after any rule
+-- change), so the site's rule is checked where it was not fitted. Two forms:
 --   --sample N      N states drawn at random, painted for every key; and
 --   --sample FILE   a list (site/tests/sample-states.mjs) of states with
 --                   only the keys the rule hides in each, painted
