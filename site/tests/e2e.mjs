@@ -771,12 +771,13 @@ try {
       await input.scrollIntoViewIfNeeded();
       // Typing past the table maximum restores the focus-time value.
       await input.click();
+      await input.fill("");
       await input.pressSequentially(String(t.max * 10), { delay: 30 });
       await m.keyboard.press("Enter");
       await m.keyboard.press("Tab");
       check((await shown()) === startVal, `${label}: typing past the maximum left ${await input.inputValue()}, want its focus value ${startVal}`);
       check(!badLine.test(await line()), `${label}: typing past the maximum put a bad value on the line: ${await line()}`);
-      if (field === "seed") check((await lastJob()).seed === startVal, `seed: the job seed is ${(await lastJob()).seed}, want ${startVal}`);
+      if (field === "seed") { await m.waitForTimeout(900); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); check((await lastJob()).seed === startVal, `seed: the job seed is ${(await lastJob()).seed}, want ${startVal}`); }
       // Empty, zero and negative revert to the focus value.
       for (const bad of ["", "0", "-5"]) {
         await input.click();
@@ -804,7 +805,7 @@ try {
       await m.keyboard.press("Tab");
       check((await shown()) === Number(target), `${label} typed ${target} shows ${await input.inputValue()}, want ${target}`);
       check((await line()).includes(lineFor(target)), `${label} typed ${target} is not on the line: ${await line()}`);
-      if (field === "seed") check((await lastJob()).seed === Number(target), `seed typed ${target}: the job seed is ${(await lastJob()).seed}`);
+      if (field === "seed") { await m.waitForTimeout(900); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); check((await lastJob()).seed === Number(target), `seed typed ${target}: the job seed is ${(await lastJob()).seed}`); }
     }
     await m.close();
   }
