@@ -189,6 +189,14 @@
       const rolesFromLink = { ...pattern.roles };
       if (w >= 0) { useColourway(w); chose = true; }
       else if (params.get("way") === "original") { useColourway(-1); chose = true; }
+      // Any other colourway the catalog lists opens too, with its inks;
+      // the seed stays the panel's (the seven above carry their own).
+      else if (params.get("way") && m.colourways[params.get("way")]) {
+        way = params.get("way");
+        palette = { ...Object.fromEntries(m.parts), ...m.colourways[way] };
+        spin = 0;
+        chose = true;
+      }
       if (chose) pattern.roles = rolesFromLink;
       if (lay >= 0) layout = lay;
       if (!chose) grow();
@@ -230,6 +238,20 @@
   function changed() {
     clearTimeout(timer);
     timer = setTimeout(grow, 500);
+  }
+
+  // A number field keeps its last valid value: an emptied, zero,
+  // negative or out-of-range entry never reaches the state (the line
+  // would carry seed=null and the like, which the engine refuses), and
+  // leaving the field restores the valid value in it. Range sliders
+  // cannot be emptied and need no such guard.
+  function numField(e, min, max, apply) {
+    const el = e.currentTarget;
+    const v = Number(el.value);
+    if (el.value.trim() !== "" && Number.isFinite(v) && v >= min && v <= max) { apply(v); changed(); }
+  }
+  function revertNum(e, current) {
+    e.currentTarget.value = current;
   }
 
   // The project keeps every setting but the page: the same layout by name
@@ -345,11 +367,11 @@
       {#if stage.mode !== "off"}
       <label class="row" title="stage width — The margin on the decorated side (0.39\paperwidth by default)">
         <span>Stage width (mm)</span>
-        <input type="number" min="20" max="100" step="0.5" bind:value={stage.width} onchange={changed}>
+        <input type="number" min="20" max="100" step="0.5" value={stage.width} oninput={(e) => numField(e, 20, 100, (v) => { stage.width = v; })} onchange={(e) => revertNum(e, stage.width)}>
       </label>
       <label class="row" title="stage margin — The text margin on the other side (12mm by default)">
         <span>Stage margin (mm)</span>
-        <input type="number" min="0" max="40" step="1" bind:value={stage.margin} onchange={changed}>
+        <input type="number" min="0" max="40" step="1" value={stage.margin} oninput={(e) => numField(e, 0, 40, (v) => { stage.margin = v; })} onchange={(e) => revertNum(e, stage.margin)}>
       </label>
       <p class="hint">The preview shows the stage at its standard measures (62.4 mm decorated side, 12 mm text margin); other measures apply in your document.</p>
       {/if}
@@ -452,7 +474,7 @@
         {#if on("seed")}
         <label class="row">
           <span>New pattern</span>
-          <input type="number" min="1" max="99999" bind:value={seed} onchange={changed}>
+          <input type="number" min="1" max="99999" value={seed} oninput={(e) => numField(e, 1, 99999, (v) => { seed = v; })} onchange={(e) => revertNum(e, seed)}>
         </label>
         <p class="spin"><button type="button" onclick={reroll}>Reroll pattern</button></p>
         {/if}
@@ -469,7 +491,7 @@
             <span class="grouplabel" id={`pl-${k}`} title={keyTitle(k)}>{patternLabel(k)}</span>
             <div class="choices" role="group" aria-labelledby={`pl-${k}`} data-pattern-key={k}>
               {#each offered[k] as v}
-                <button type="button" aria-pressed={pattern[k] === v}
+                <button type="button" aria-pressed={(eff.pattern[k] ?? pat.defaults[k]) === v}
                   title={keyTitle(k)} onclick={() => { pattern[k] = v; changed(); }}>{v.replaceAll("_", " ")}</button>
               {/each}
             </div>
@@ -509,7 +531,7 @@
       {#if on("seed")}
       <label class="row">
         <span>Seed</span>
-        <input type="number" min="1" max="99999" bind:value={seed} onchange={changed}>
+        <input type="number" min="1" max="99999" value={seed} oninput={(e) => numField(e, 1, 99999, (v) => { seed = v; })} onchange={(e) => revertNum(e, seed)}>
       </label>
       <p class="spin"><button type="button" onclick={reroll}>New shapes</button></p>
       {/if}
@@ -566,11 +588,11 @@
         {#if growth.mode === "timed"}
         <label class="row">
           <span>Duration (s)</span>
-          <input type="number" min="1" max="60" bind:value={growth.duration} onchange={changed}>
+          <input type="number" min="1" max="60" value={growth.duration} oninput={(e) => numField(e, 1, 60, (v) => { growth.duration = v; })} onchange={(e) => revertNum(e, growth.duration)}>
         </label>
         <label class="row">
           <span>Frame rate (fps)</span>
-          <input type="number" min="1" max="30" bind:value={growth.fps} onchange={changed}>
+          <input type="number" min="1" max="30" value={growth.fps} oninput={(e) => numField(e, 1, 30, (v) => { growth.fps = v; })} onchange={(e) => revertNum(e, growth.fps)}>
         </label>
         {/if}
         <p class="hint">Growth is the beamer-floral theme's reveal across overlays;
