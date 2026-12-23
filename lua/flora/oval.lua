@@ -45,7 +45,8 @@ end
 
 -- The arclength at angle th, in [0, len).
 function O:arclength(th)
-  local k = ((-pi / 2 - th) / (2 * pi) % 1) * N
+  -- % 1 rounds up to 1 an ulp past the foot; % N brings that back to 0.
+  local k = (-pi / 2 - th) / (2 * pi) % 1 * N % N
   local i = math.floor(k)
   return self.s[i + 1] + (self.s[i + 2] - self.s[i + 1]) * (k - i)
 end

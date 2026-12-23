@@ -145,6 +145,35 @@ do
   H.check(fy < 0 and fy > -40, string.format("a point past the foot maps to frame y %.1f", fy))
 end
 
+-- The oval's seam: an angle a rounding off the foot, on either side and
+-- any whole turn, has an arclength in [0, len); and a wreath whose frame
+-- meets such an angle (seven or eight title rows on a slide) is painted.
+do
+  local ov = Oval.new(226.77, 128, 200, 100)
+  local off
+  for turns = -2, 2 do
+    for e = -40, 40 do
+      local ok, s = pcall(ov.arclength, ov, -math.pi / 2 + turns * 2 * math.pi + e * 2 ^ -52)
+      if not (ok and s >= 0 and s < ov.len) then off = off or string.format("turns %d, %d ulps: %s", turns, e, tostring(s)) end
+    end
+  end
+  H.check(not off, "arclength at the foot: " .. tostring(off))
+  local w, h = 453.54, 256.07
+  for _, rows in ipairs({ 7, 8 }) do
+    local lines = {}
+    for i = 1, rows do
+      local y1 = h / 2 + rows * 7 - (i - 1) * 14
+      lines[i] = { x0 = 120, x1 = w - 120, y0 = y1 - 10, y1 = y1 }
+    end
+    Paint.reset_resources()
+    local ok, err = pcall(function()
+      return Compose.page({ width = w, height = h, seed = 1, page = 1, layout = "wreath",
+        text = { x0 = 28, y0 = 20, x1 = w - 28, y1 = h - 20 }, lines = lines }):code()
+    end)
+    H.check(ok, string.format("wreath round %d title rows: %s", rows, tostring(err)))
+  end
+end
+
 -- Wreath: each plant keeps to its own half of the oval, and inside the
 -- band round it.
 do
