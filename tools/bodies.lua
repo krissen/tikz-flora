@@ -6,7 +6,9 @@
 --
 -- Run from a tree's root: that tree's lua/ and tests/ are used. Prints one
 -- line per page (or plan stage, or sweep cell): the suite, a name and the
--- md5 of what was painted. The suites:
+-- md5 of what was painted: the text, and the pixels of the images it
+-- registered (raster gilt, at 100 dpi), which the body only names. The
+-- suites:
 --
 --   bands        the perimeter band (tests/pattern_perimeter.lua's pages):
 --                every pattern x edge (each and none) on the 16:9 slide
@@ -18,7 +20,9 @@
 --   slides       four slide layouts measured by LuaLaTeX (DIR, default
 --                tests/fixtures/slides) x five layouts x eight pattern
 --                setups, flora (pattern=none) among them, painted one
---                after another as in one document.
+--                after another as in one document; then the scrollwork
+--                layout on the same four slides and an A4 title page x
+--                three seeds x flora and a pattern.
 --   progression  growth plans (flora.progression) of seven layouts (flora
 --                in the perimeter band in its three forms among them) x
 --                three seeds, each plan's eight stages.
@@ -54,10 +58,23 @@ local Paint = require("flora.paint")
 local Settings = require("flora.settings")
 local Patterns = require("flora.patterns")
 
+-- `text` and the pixels of the images registered since the last call.
+local digested = setmetatable({}, { __mode = "k" })
+local function with_pixels(text)
+  local t = { text }
+  for _, x in ipairs(Paint.resources().xobjects) do
+    if x.image and not digested[x] then
+      digested[x] = true
+      t[#t + 1] = md5.sum(x.image.rgb) .. md5.sum(x.image.alpha)
+    end
+  end
+  return table.concat(t, "\n")
+end
+
 local counts = {}
 local function out(suite, name, text)
   counts[suite] = (counts[suite] or 0) + 1
-  io.write(suite, "\t", name, "\t", md5.sumhexa(text), "\n")
+  io.write(suite, "\t", name, "\t", md5.sumhexa(with_pixels(text)), "\n")
 end
 
 -- A page's body with the warnings it gave and how many cells it kept.
@@ -125,15 +142,20 @@ end
 
 function run.slides()
   local Serial = require("flora.serial")
+  local names = { "m8_t0_169", "m12_t1_169", "m18_t0_43", "m12_t1_43" }
+  local function slide(n)
+    local f = assert(io.open(fixtures .. "/" .. n .. ".lua"))
+    local spec = Serial.decode(f:read("a"))
+    f:close()
+    return spec
+  end
   local layouts = { "left", "right", "centered", "split", "surround" }
   local setups = { "pattern=none", "pattern=kikko", "pattern=kikko, edge=border", "pattern=kikko, edge=guilloche, outer=margin",
     "pattern=celtic_knot", "pattern=sikku_kolam, backdrop=dark", "pattern=asanoha, edge=fade, hero=rosette", "pattern=stars_8_4, edge=cell" }
-  for _, n in ipairs({ "m8_t0_169", "m12_t1_169", "m18_t0_43", "m12_t1_43" }) do
+  for _, n in ipairs(names) do
     for _, l in ipairs(layouts) do
       for _, s in ipairs(setups) do
-        local f = assert(io.open(fixtures .. "/" .. n .. ".lua"))
-        local spec = Serial.decode(f:read("a"))
-        f:close()
+        local spec = slide(n)
         spec.seed = 5
         Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse(s)), spec)
         spec.layout = l
@@ -142,6 +164,20 @@ function run.slides()
         -- a document paints them: a page that leaves state behind for the
         -- next shows here.
         out("slides", string.format("%s %s %s", n, l, s), Compose.page(spec):body())
+      end
+    end
+  end
+  names[#names + 1] = "a4"
+  for _, n in ipairs(names) do
+    for _, seed in ipairs({ 1, 5, 7 }) do
+      for _, s in ipairs({ "pattern=none", "pattern=kikko" }) do
+        local spec = n ~= "a4" and slide(n) or { width = 595.28, height = 841.89, text = { x0 = 71, y0 = 71, x1 = 524, y1 = 771 },
+          lines = { { x0 = 200, y0 = 470, x1 = 395, y1 = 600 } } }
+        spec.seed = seed
+        Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse(s)), spec)
+        spec.layout = "scrollwork"
+        spec.ornaments = spec.ornaments or {}
+        out("slides", string.format("%s scrollwork %d %s", n, seed, s), Compose.page(spec):body())
       end
     end
   end
