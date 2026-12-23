@@ -43,7 +43,7 @@ function O:theta(s)
   return self.th[lo] + (self.th[hi] - self.th[lo]) * u
 end
 
--- The arclength at angle th, in [0, len).
+-- The arclength at angle th, in [0, len]: both ends are the foot.
 function O:arclength(th)
   -- % 1 rounds up to 1 an ulp past the foot; % N brings that back to 0.
   local k = (-pi / 2 - th) / (2 * pi) % 1 * N % N

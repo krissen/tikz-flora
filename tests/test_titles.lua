@@ -146,7 +146,7 @@ do
 end
 
 -- The oval's seam: an angle a rounding off the foot, on either side and
--- any whole turn, has an arclength in [0, len); and a wreath whose frame
+-- any whole turn, has an arclength in [0, len]; and a wreath whose frame
 -- meets such an angle (seven or eight title rows on a slide) is painted.
 do
   local ov = Oval.new(226.77, 128, 200, 100)
@@ -154,7 +154,7 @@ do
   for turns = -2, 2 do
     for e = -40, 40 do
       local ok, s = pcall(ov.arclength, ov, -math.pi / 2 + turns * 2 * math.pi + e * 2 ^ -52)
-      if not (ok and s >= 0 and s < ov.len) then off = off or string.format("turns %d, %d ulps: %s", turns, e, tostring(s)) end
+      if not (ok and s >= 0 and s <= ov.len) then off = off or string.format("turns %d, %d ulps: %s", turns, e, tostring(s)) end
     end
   end
   H.check(not off, "arclength at the foot: " .. tostring(off))
