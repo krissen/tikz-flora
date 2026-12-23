@@ -244,6 +244,36 @@ do
   _G.tex, _G.texio = nil, nil
 end
 
+-- Frames laid out only to place marks (spec._placing) are the page's own,
+-- save that a curved frame, which has no running head, leaves out the lines
+-- and reserves: they are slow to carry through its inverse, and every page
+-- with a reserve places its marks before it is painted.
+do
+  local curved = 0
+  for _, layout in ipairs(Frames.order) do
+    local function frames(placing)
+      local s = page(layout, "margin", { { 0, 60, W, PH } }, 0)
+      if layout == "perimeter" then s.perimeter_width, s.perimeter_flora = 12, "vine"; s.text.y0, s.text.y1, s.header_y = 60, 196, nil end
+      s._placing = placing
+      return Frames.of(s)
+    end
+    local painting, placing = frames(nil), frames(true)
+    H.check(#painting > 0 and #painting == #placing, layout .. ": placing marks lays out other frames")
+    for k, f in ipairs(placing) do
+      local a, b = painting[k].spec, f.spec
+      if f.inv then
+        curved = curved + 1
+        H.check(b.header_y == nil and b.lines == nil and #b.reserve == 0, layout .. ": a curved frame carries lines or reserves to place no mark")
+        H.check(#a.reserve > 0 and a.lines ~= nil, layout .. ": a painted curved frame lost its lines or reserves")
+      else
+        H.check(a.header_y == b.header_y and Serial.encode({ a.lines, a.reserve }) == Serial.encode({ b.lines, b.reserve }),
+          layout .. ": placing marks changed an affine frame")
+      end
+    end
+  end
+  H.check(curved >= 4, "the wreath and the scrollwork have curved frames")
+end
+
 -- The spec given is not changed by placing its marks.
 do
   local s = page("surround", "untitled", reserves[3].boxes, 0)

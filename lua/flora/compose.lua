@@ -843,14 +843,13 @@ end
 
 -- The page's frames (frames.lua), after its top inset is applied to its
 -- text block, each told the page's foot runs; and that inset. C.frames and
--- C.header_marks lay a page out alike; the latter only places marks, so
--- it is `quiet`: what the log says of the frames comes with the page.
-local function page_frames(spec, quiet)
+-- C.header_marks lay a page out alike.
+local function page_frames(spec)
   -- A perimeter band, a pattern's (pattern.lua's M.perimeter_band) or
   -- flora's (frames.lua's M.vine), keeps clear of the whole text block,
   -- the frame title in it included, and runs to the paper's top: the block
   -- is not cut down to the inset.
-  if C.perimeter_page(spec) then return Frames.of(spec, quiet), 0 end
+  if C.perimeter_page(spec) then return Frames.of(spec), 0 end
   -- The wreath frames the text below the running head, not the head itself.
   if spec.header == "body" and spec.body_top then
     spec.top_inset = math.max(spec.height - spec.body_top, Tune.gesture.top_inset or 0)
@@ -860,7 +859,7 @@ local function page_frames(spec, quiet)
   if inset > 0 and spec.text then
     spec.text.y1 = math.min(spec.text.y1, spec.height - inset)
   end
-  local frames = Frames.of(spec, quiet)
+  local frames = Frames.of(spec)
   C.stem_runs(frames, spec)
   return frames, inset
 end
@@ -916,12 +915,13 @@ MarkLayout.__index = MarkLayout
 function C.mark_layout(spec)
   local s = deep_copy(spec)
   if not Frames.follows_lines(s) then s.lines = nil end
+  s._placing = true  -- the frames are for placing marks, not painting (frames.lua)
   local frames = {}
   -- A page filled with a pattern grows no plant, so it has no mark.
   if s.pattern and require("flora.pattern").applies(s) then return setmetatable({ frames = frames }, MarkLayout) end
   Tune._with(s.tune, function()
     local held = marks_held(s)
-    for k, f in ipairs(page_frames(s, true)) do
+    for k, f in ipairs(page_frames(s)) do
       local fs = f.spec
       if fs.header_y then
         local function bounds()
