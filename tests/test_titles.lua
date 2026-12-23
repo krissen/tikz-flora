@@ -138,6 +138,12 @@ do
     local mx = fn(50, ov.len / 4)
     H.check(mirror and mx > ov.cx or not mirror and mx < ov.cx, "frame is on the wrong side")
   end
+  -- An arclength's angle lies between the samples either side of it.
+  for i = 1, #ov.s - 1 do
+    H.check(ov:theta(ov.s[i]) == ov.th[i], "theta misses sample " .. i)
+    local mid = ov:theta((ov.s[i] + ov.s[i + 1]) / 2)
+    H.check(mid < ov.th[i] and mid > ov.th[i + 1], "theta leaves the samples round " .. i)
+  end
   -- A point past the foot maps below the frame, not past its top.
   local _, inv = ov:maps(0, 50, false)
   local x, y = ov:point(ov:theta(ov.len - 30))

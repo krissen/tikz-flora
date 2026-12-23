@@ -27,6 +27,14 @@ function M.new(cx, cy, a, b)
     px, py = x, y
   end
   o.len = o.s[N + 1]
+  -- For each of N equal lengths, the last sample at or before its start:
+  -- where theta starts looking.
+  o.from = {}
+  local lo = 1
+  for i = 0, N do
+    while lo < N and o.s[lo + 1] <= o.len * i / N do lo = lo + 1 end
+    o.from[i] = lo
+  end
   return o
 end
 
@@ -34,11 +42,11 @@ end
 function O:theta(s)
   s = s % self.len
   local S = self.s
-  local lo, hi = 1, N + 1
-  while hi - lo > 1 do
-    local mid = (lo + hi) // 2
-    if S[mid] <= s then lo = mid else hi = mid end
-  end
+  local lo = self.from[math.floor(s / self.len * N)]
+  -- Rounding can land one length too far along.
+  while S[lo] > s do lo = lo - 1 end
+  while lo < N and S[lo + 1] <= s do lo = lo + 1 end
+  local hi = lo + 1
   local u = (s - S[lo]) / (S[hi] - S[lo])
   return self.th[lo] + (self.th[hi] - self.th[lo]) * u
 end
