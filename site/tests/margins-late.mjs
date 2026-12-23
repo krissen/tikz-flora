@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { fetchRead } from "./fetch-read.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = process.env.SITE_TEST_PORT_LATE || "4319";
@@ -25,7 +26,7 @@ const server = spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", 
 let browser;
 try {
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(URL)).ok) break; } catch { /* not up yet */ }
+    try { if ((await fetchRead(URL)).ok) break; } catch { /* not up yet */ }
     await sleep(150);
   }
   browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });

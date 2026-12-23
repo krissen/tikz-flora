@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { NUMERIC_FIELDS } from "../src/lib/state.js";
+import { fetchRead } from "./fetch-read.mjs";
 import { requestFailure } from "./request-failure.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -54,14 +55,14 @@ const server = process.env.SITE_URL ? null : spawn("npx", ["vite", "preview", "-
 let browser;
 try {
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(URL)).ok) break; } catch { /* not up yet */ }
+    try { if ((await fetchRead(URL)).ok) break; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 150));
   }
   // The preview is served under the base, as on Pages: anything outside it
   // is a 404, so an address built without the base cannot pass unnoticed.
   if (!process.env.SITE_URL) {
     for (const outside of ["/img/og.jpg", "/mixer/", "/tikzflora.zip", "/bake/manifest.json"]) {
-      const r = await fetch(new globalThis.URL(outside, URL));
+      const r = await fetchRead(new globalThis.URL(outside, URL));
       check(r.status === 404, `the preview serves ${outside} outside the base (${r.status})`);
     }
   }
@@ -70,7 +71,7 @@ try {
     "img/title-1.jpg", "img/title-4.jpg", "bake/catalog.json",
     ...["outline", "shaded", "engraved"].flatMap((st) => [0, 20, 40].flatMap((a) =>
       [11, 14].flatMap((p) => [`bake/spec-${p}-${st}-${a}.lua`, `bake/text-${p}-${st}-${a}.png`, `bake/letters-${p}-${st}-${a}.png`])))]) {
-    const r = await fetch(URL + path);
+    const r = await fetchRead(URL + path);
     check(r.ok, `${path} is not served (${r.status})`);
   }
   // The GPU flags give headless Chrome hardware WebGL2, as browsers have.
@@ -122,7 +123,7 @@ try {
       const r = await page.goto(u.href);
       check(!!r && r.ok(), `the link ${href} is not served (${r?.status()})`);
     } else {
-      const r = await fetch(u);
+      const r = await fetchRead(u);
       check(r.ok, `the link ${href} is not served (${r.status})`);
     }
   }

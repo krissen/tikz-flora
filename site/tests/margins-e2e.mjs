@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { rowGrowth, targetRow, tilesOf, MIN_MARGIN, TILE, FIRST_TILE } from "../src/lib/margins-layout.js";
+import { fetchRead } from "./fetch-read.mjs";
 import { requestFailure } from "./request-failure.mjs";
 
 // A run is drawn in windows that cover it exactly, each a whole number of
@@ -59,7 +60,7 @@ const server = spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", 
 let browser;
 try {
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(URL)).ok) break; } catch { /* not up yet */ }
+    try { if ((await fetchRead(URL)).ok) break; } catch { /* not up yet */ }
     await sleep(150);
   }
   browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });

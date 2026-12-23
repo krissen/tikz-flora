@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { fetchRead } from "./fetch-read.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = process.env.BENCH_PORT || "4318";
@@ -29,7 +30,7 @@ let browser, failed = false;
 try {
   let up = false;
   for (let i = 0; i < 100 && !up; i++) {
-    try { up = (await fetch(url)).ok; } catch { await new Promise((r) => setTimeout(r, 150)); }
+    try { up = (await fetchRead(url)).ok; } catch { await new Promise((r) => setTimeout(r, 150)); }
   }
   if (!up) throw new Error(`the dev server did not answer at ${url}`);
   browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
