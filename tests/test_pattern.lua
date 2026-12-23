@@ -1052,6 +1052,19 @@ do
       "truchet perf: " .. c.layouts .. " wall layouts on one closed drawing (more than one per trial drop plus the first)")
     H.check(c.segment_tests <= 500000,
       "truchet perf: " .. c.segment_tests .. " segment-pair tests on the slowest page shape, not at most 500000 (was 2985936)")
+    -- A margin page at a small scale walls its field in more than once;
+    -- the meetings are sought on the last drawing alone (before that:
+    -- 3 whole searches, 109 layouts, 1393160 segment pairs).
+    for _, k in ipairs({ "segment_tests", "full_searches", "layouts" }) do c[k] = 0 end
+    local pt2 = page({ width = 455, height = 256, layout = "surround", pattern = { truchet = 1 },
+      pattern_scale = 0.35, pattern_outer = "margin", seed = 7,
+      text = { x0 = 455 * .3, y0 = 256 * .25, x1 = 455 * .75, y1 = 256 * .75 } })
+    H.check(pt2.pattern.weaves > 2, "truchet perf margin: " .. pt2.pattern.weaves .. " drawings, the page no longer walls its field in")
+    H.check(c.full_searches == 1,
+      "truchet perf margin: " .. c.full_searches .. " whole-field meeting searches, not 1")
+    H.check(c.layouts <= 45, "truchet perf margin: " .. c.layouts .. " wall layouts, not at most 45")
+    H.check(c.segment_tests <= 550000,
+      "truchet perf margin: " .. c.segment_tests .. " segment-pair tests, not at most 550000")
   end
   -- The tiles list reused between a field's first and closed drawings
   -- keyed by box, size and stream state (band strips never reuse,

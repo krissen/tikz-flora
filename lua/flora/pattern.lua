@@ -2123,10 +2123,16 @@ function M.paint(spec, pt)
     -- by cell (kolam's) nothing is left loose by that, but a knot's strand
     -- can end there (celtic_knot, which is drawn again only under
     -- pattern_opts.reweave: its closed ends are its field panel).
+    -- A pattern with a costly last step on its drawing (p.walls_first:
+    -- truchet's meeting search) has the walls built on drawings without it,
+    -- env.walling; the field is then drawn once more in full, and walled on
+    -- from there should that drawing have a cell that may not be painted.
     local list
+    local walling, walls, again = p.walls_first, 0, true
     weaves = 0
-    for _ = 1, 6 do
+    while again do
       weaves = weaves + 1
+      env.walling = walling
       -- The same draws as the first drawing, so only the edge changes.
       env.rng = rng:fork(cells_stream)
       cells = draw_cells()
@@ -2142,7 +2148,6 @@ function M.paint(spec, pt)
           failed[#failed + 1] = c
         end
       end
-      if #failed == 0 then break end
       local r2 = (0.75 * size) ^ 2
       -- The failed cells in squares of the reach, so each kept cell looks
       -- at its neighbours and not at every one of them.
@@ -2166,7 +2171,9 @@ function M.paint(spec, pt)
       for _, e in ipairs(keep.entries) do
         if not e.dead and reached(e.v) then e.dead = true; walled = walled + 1 end
       end
-      if walled == 0 then break end
+      if walled > 0 then walls = walls + 1 end
+      again = walled > 0 and walls < 6
+      if walling and not again then walling, again = false, true end
     end
     kept, offered, bare = {}, #list, {}
     for _, v in ipairs(list) do kept[#kept + 1] = { cell = v.c, a = v.a, turn = v.turn, jitter = stagger:next() } end

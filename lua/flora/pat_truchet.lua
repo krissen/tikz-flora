@@ -502,7 +502,10 @@ local function closed_cells(env)
   for _, t in ipairs(list) do kept[t.idx] = not env.blocked(t.x + r, t.y + r) end
   local cur_edges = boundary_edges(kept)
   local extra = lay_out(kept, cur_edges)
-  local ms = Meetings.all(meet, list, kept, extra)
+  -- While the field is only being walled in (p.walls_first) none are
+  -- sought: the walls come out the same, and the drops are the last
+  -- drawing's.
+  local ms = env.walling and {} or Meetings.all(meet, list, kept, extra)
   -- The meetings by tile pair: the dropping loop keeps this map, not
   -- just the sorted list, so a trial drop can be scored by the pairs it
   -- touches alone.
@@ -599,7 +602,7 @@ local function closed_cells(env)
     local bestn, bestinfo = math.huge, nil
     for _, c in ipairs(cands) do
       local trial_kept = {}
-      for i = 1, N do trial_kept[i] = kept[i] end
+      table.move(kept, 1, N, 1, trial_kept)
       trial_kept[c.idx] = false
       local ok, info = pcall(function() return trial_info(c, trial_kept) end)
       local n = ok and info.count or math.huge
@@ -656,7 +659,7 @@ return {
   -- own ends value (auto takes it): the bands turn back paired along the
   -- wall, on its dropped side. Under ends=whole its bands fall whole;
   -- under cut they end tile by tile, as before.
-  reweave = true, ends = "closed",
+  reweave = true, ends = "closed", walls_first = true,
   cells = function(env)
     if env.blocked then return closed_cells(env) end
     local opts = env.opts or {}
