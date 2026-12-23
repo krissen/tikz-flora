@@ -285,6 +285,8 @@ test-site:
     cd site && npx vite build --base=/prov/ --outDir ../build/prov-site --emptyOutDir --logLevel warn
     node site/tests/base-sweep.mjs --base /prov/ --dist build/prov-site
     node site/tests/base-sweep-test.mjs
+    node site/tests/request-failure-test.mjs
+    node site/tests/fetch-read-test.mjs
     node site/tests/publish.mjs
     node site/tests/pattern-keys.mjs
     node site/tests/state-matrix.mjs

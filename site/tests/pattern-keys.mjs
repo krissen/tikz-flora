@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { patternDefaults, patternParts, patternFromQuery, colourParts, documentFor, finishesFor, setupLine } from "../src/lib/setup.js";
 import { effectiveState } from "../src/lib/state.js";
+import { requestFailure } from "./request-failure.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 // The site's base, as Vite resolved it: the preview serves the mixer only
@@ -220,9 +221,10 @@ else {
   const PORT = process.env.PATTERN_KEYS_PORT || "4318";
   const base = `http://127.0.0.1:${PORT}${BASE}mixer/`;
   const server = spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], { cwd: SITE, stdio: "ignore" });
-  await new Promise((r) => setTimeout(r, 3000));
-  const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+  let browser;
   try {
+    await new Promise((r) => setTimeout(r, 3000));
+    browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
     const sum = (page) => page.evaluate(() => {
       const c = document.querySelector(".sheet canvas");
       const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
@@ -237,7 +239,7 @@ else {
       p.on("pageerror", (e) => check(false, `page error: ${e}`));
       p.on("console", (m) => { if (m.type() === "error") check(false, `console error: ${m.text()}`); });
       p.on("response", (r) => { if (r.status() >= 400) check(false, `${r.status()}: ${r.url()}`); });
-      p.on("requestfailed", (r) => check(false, `request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
+      p.on("requestfailed", (r) => { const why = requestFailure(r); check(!why, why); });
     };
     const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     watch(page);
@@ -281,7 +283,7 @@ else {
       await url.close();
     }
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
     server.kill();
   }
 }
