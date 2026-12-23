@@ -88,11 +88,11 @@ local function keys(marks)
   return table.concat(out, "; ")
 end
 
--- Whether a mark at centre (hx, m.y), its box widened as placement widens
--- it, meets the oval round `hero`, `k` times as large.
-local function meets(m, hx, hero, k)
-  local half = (0.5 + K.clear) * m.size + K.head
-  local x, y, R = hero[1], hero[2], hero[3] * k
+-- Whether a mark at centre (hx, m.y), its box widened by `e` on every side,
+-- by default what a kind may paint past it, meets the oval round `hero`.
+local function meets(m, hx, hero, e)
+  local half = m.size / 2 + (e or K.clear * m.size)
+  local x, y, R = hero[1], hero[2], hero[3]
   local dx = math.max(math.abs(hx - x) - half, 0) / (R * B.side)
   -- The nearest of the box's heights to the centre, on its own side.
   local lo, hi = m.y - half - y, m.y + half - y
@@ -155,15 +155,11 @@ for _, layout in ipairs(Frames.order) do
           for _, m in ipairs(free) do was[key(m)] = true end
           for _, m in ipairs(keep) do
             local hx, hero = on.hx[m.frame], on.heroes[m.frame]
-            if was[key(m)] or not meets(m, hx, hero, 1.15) then
+            if was[key(m)] or not meets(m, hx, hero) then
               expected[#expected + 1] = m
               if was[key(m)] then kept_still = kept_still + 1 else moved_clear = moved_clear + 1 end
-            elseif meets(m, hx, hero, 1) then
-              gone = gone + 1
             else
-              -- Between the oval and the boxes that cover it either will do.
-              for _, d in ipairs(def) do if key(d) == key(m) then expected[#expected + 1] = m end end
-              if n > gone and expected[#expected] ~= m then gone = gone + 1 end
+              gone = gone + 1
             end
           end
           H.check(keys(def) == keys(expected) and n == gone, string.format(
@@ -207,6 +203,35 @@ H.check(left_out > 0 and moved_clear > 0 and kept_still > 0, string.format(
   "the matrix must leave marks out (%d), move some clear (%d) and leave some alone (%d)", left_out, moved_clear, kept_still))
 print(string.format("bloom matrix: %d cells, %d marks painted, %d left out, %d moved clear, %d not moved",
   cells, painted_marks, left_out, moved_clear, kept_still))
+
+-- The margin at the oval: a corner reserve that reaches down a little
+-- further each time pushes the mark onto the bloom from above. A mark whose
+-- rays alone reach the oval is left out; one short of it by less than the
+-- clearance placement keeps to a reserve stays.
+do
+  local hero
+  local rays, close = 0, 0
+  for low = PH - 10, 120, -0.5 do
+    local function spec(over) return page("left", "untitled", { { 0, low, 3 * CM, PH } }, over) end
+    local m = Compose.header_marks(spec(1))[1]
+    if m then
+      hero = hero or painted(spec(1)).heroes[1]
+      local hx = spec(1).text.x0 - 6
+      local def, _, n = Compose.header_marks(spec(0))
+      local by_rays = meets(m, hx, hero) and not meets(m, hx, hero, 0)
+      local by_head = not meets(m, hx, hero) and meets(m, hx, hero, K.clear * m.size + K.head)
+      if by_rays then
+        rays = rays + 1
+        H.check(#def == 0 and n == 1, string.format("reserve down to %g: a mark whose rays reach the bloom stays", low))
+      elseif by_head then
+        close = close + 1
+        H.check(#def == 1 and n == 0, string.format("reserve down to %g: a mark that does not reach the bloom is left out", low))
+      end
+    end
+  end
+  H.check(rays > 0 and close > 0, string.format("no page tries the margin: %d by its rays, %d by the clearance", rays, close))
+  print(string.format("bloom margin: %d marks reach the oval by their rays alone, %d fall short by less than the clearance", rays, close))
+end
 
 -- ------------------------------------------------------------------
 -- The log line, through flora.page and \florasetup: once for each page

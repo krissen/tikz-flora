@@ -118,36 +118,25 @@ end
 -- shares of its radius to the sides, down and up of its centre. Measured
 -- over 300 seeds a style by `just mark-measure bloom --seeds 300 --styles
 -- wedge,fan,round,soft,obovate`: the wedge reaches furthest, 1.12, 1.07 and
--- 0.78, and its petals on the diagonals need the oval a little wider. It is
--- cut into BLOOM_STRIPS boxes that cover it, as clear_place's obstacles are.
-local BLOOM_SIDE, BLOOM_DOWN, BLOOM_UP, BLOOM_STRIPS = 1.18, 1.14, 0.84, 12
-C.BLOOM = { side = BLOOM_SIDE, down = BLOOM_DOWN, up = BLOOM_UP }
-local function bloom_boxes(spec)
+-- 0.78, and its petals on the diagonals need the oval a little wider.
+C.BLOOM = { side = 1.18, down = 1.14, up = 0.84 }
+local function bloom_oval(spec)
   local x, y, R = table.unpack(hero_at(spec, Layout.margins(spec), Tune.compose))
-  local out = {}
-  for i = 0, BLOOM_STRIPS - 1 do
-    local v0, v1 = 2 * i / BLOOM_STRIPS - 1, 2 * (i + 1) / BLOOM_STRIPS - 1
-    -- The strip is as wide as the oval at its edge nearer the centre.
-    local near = math.min(math.abs(v0), math.abs(v1))
-    local half = BLOOM_SIDE * R * math.sqrt(1 - near * near)
-    local ry = R * (v1 <= 0 and BLOOM_DOWN or BLOOM_UP)
-    out[#out + 1] = { x - half, y + v0 * ry, x + half, y + v1 * ry }
-  end
-  return out
+  return { x = x, y = y, side = C.BLOOM.side * R, down = C.BLOOM.down * R, up = C.BLOOM.up * R }
 end
 
 -- What a plant spec's mark must keep clear of besides its band: the
 -- reserved boxes, which clip the page (C.frames), and the forbidden corner
 -- of a frame's notch clip (clip_x1, clip_y1), as {x0, y0, x1, y1} in the
 -- frame's coordinates. On a page with reserves, `unreserved` lists them
--- without the reserves and `bloom` the hero's boxes, for mark_at to tell
+-- without the reserves and `bloom` the hero's oval, for mark_at to tell
 -- a mark a reserve has pushed onto the bloom; gesture.mark_over_bloom
 -- turns that off.
 local function mark_obstacles(spec)
   local out = {}
   for _, r in ipairs(spec.reserve or {}) do out[#out + 1] = { r[1], r[2], r[3], r[4] } end
   local reserved = #out > 0 and (Tune.gesture.mark_over_bloom or 0) <= 0
-  if reserved then out.unreserved, out.bloom = {}, bloom_boxes(spec) end
+  if reserved then out.unreserved, out.bloom = {}, bloom_oval(spec) end
   if spec.clip_x1 then
     out[#out + 1] = { spec.clip_x1, 0, spec.width, spec.clip_y1 or spec.height }
     if reserved then out.unreserved[1] = out[#out] end
@@ -228,22 +217,23 @@ local function clear_place(ceil, lo, hx, min, reach, obstacles)
 end
 
 -- Whether a reserve has moved a mark of `size` with its box top at `top`,
--- or made it smaller, and it then comes as near the bloom as clear_place
--- lets it come to no obstacle. The mark of a page whose reserves leave it
--- where it was may touch the bloom, as on a page without any.
+-- or made it smaller, and the mark, its box widened by all a kind may paint
+-- past it (reach), then meets the bloom's oval. The clearance clear_place
+-- keeps besides (MARK_HEAD) is not asked for here: a mark close beside the
+-- bloom stays. So does one a reserve leaves where it was, though it may
+-- touch the bloom, as on a page without reserves.
 local function pushed_onto_bloom(size, top, ceil, lo, hx, min, reach, obstacles)
-  if not obstacles.bloom then return false end
+  local bloom = obstacles.bloom
+  if not bloom then return false end
   local size0, top0 = clear_place(ceil, lo, hx, min, reach, obstacles.unreserved)
   if size == size0 and top == top0 then return false end
-  local e = reach * size + MARK_HEAD
-  local half = size / 2 + e
-  for _, o in ipairs(obstacles.bloom) do
-    if o[3] > hx - half + EXACT and o[1] < hx + half - EXACT
-      and o[4] > top - size - e + EXACT and o[2] < top + e - EXACT then
-      return true
-    end
-  end
-  return false
+  local e = reach * size
+  -- The box's nearest point to the oval's centre, as shares of the oval's
+  -- half axes on that side.
+  local dx = math.max(math.abs(hx - bloom.x) - size / 2 - e, 0) / bloom.side
+  local above, below = top - size - e - bloom.y, bloom.y - top - e
+  local dy = math.max(above / bloom.up, below / bloom.down, 0)
+  return dx * dx + dy * dy < 1
 end
 
 -- C.header_mark once its bounds, the smallest mark `min`, the mark's reach
