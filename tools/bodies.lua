@@ -22,7 +22,8 @@
 --                setups, flora (pattern=none) among them, painted one
 --                after another as in one document; then the scrollwork
 --                layout on the same four slides and an A4 title page x
---                three seeds x flora and a pattern.
+--                three seeds x flora and a pattern, each page from no
+--                PDF resources.
 --   progression  growth plans (flora.progression) of seven layouts (flora
 --                in the perimeter band in its three forms among them) x
 --                three seeds, each plan's eight stages.
@@ -177,6 +178,7 @@ function run.slides()
         Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse(s)), spec)
         spec.layout = "scrollwork"
         spec.ornaments = spec.ornaments or {}
+        Paint.reset_resources()
         out("slides", string.format("%s scrollwork %d %s", n, seed, s), Compose.page(spec):body())
       end
     end
