@@ -65,7 +65,7 @@ end
 -- placement keeps clear of obstacles whatever the kind, so a mark's place
 -- does not depend on its kind: an adapter that draws another kind over a
 -- shared drawing places it alike. MARK_CLEAR is at least every header
--- kind's reach (ornaments.lua); the widest is now the sunburst's 0.20,
+-- kind's reach (ornaments.lua); the widest is now the sunburst's 0.21,
 -- sideways. It stays at 0.26, the compass's reach before the compass was
 -- drawn inside its box, so marks beside obstacles keep their places.
 local MARK_CLEAR = 0.26

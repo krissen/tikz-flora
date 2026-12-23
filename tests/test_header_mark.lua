@@ -412,6 +412,37 @@ do
   end
 end
 
+-- How far header kind `k` paints in box `b` at `seed`: x0, y0, x1, y1 over
+-- every point drawn, a stroke's taken half its width further out. The
+-- painter's probe sees a stroke's points but not its width; its caps and
+-- joins are round (paint.lua), so half the width all round is what it adds.
+-- Strokes come through P.stroke, or as gilt straight to the raster.
+local function extent(k, seed, b)
+  local Paint, Raster = require("flora.paint"), require("flora.orn_raster")
+  local P = getmetatable(Paint.new({})).__index
+  local stroke, add, half = P.stroke, Raster.add, 0
+  local function within(w, cap, fn, ...)
+    H.check((cap or 1) ~= 2, k.name .. ": a square cap reaches further than this measures")
+    local was = half
+    half = math.max(half, w / 2)
+    fn(...)
+    half = was
+  end
+  P.stroke = function(pt, cmds, rgb, w, a, o) within(w, o and o.cap, stroke, pt, cmds, rgb, w, a, o) end
+  Raster.add = function(pt, kind, paths, o) within(kind == "stroke" and o.width or 0, nil, add, pt, kind, paths, o) end
+  local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+  local pt = Paint.new({})
+  pt.probe = function(x, y, pad)
+    pad = pad + half
+    x0, x1 = math.min(x0, x - pad), math.max(x1, x + pad)
+    y0, y1 = math.min(y0, y - pad), math.max(y1, y + pad)
+  end
+  local ok, err = pcall(Orn.draw, k, pt, require("flora.rng").new(seed), b)
+  P.stroke, Raster.add = stroke, add
+  assert(ok, err)
+  return x0, y0, x1, y1
+end
+
 -- Whole or absent, against everything that can cut a painted mark: every
 -- clip compose opens around a mark (the page inset, a body-mode body clip,
 -- a margin-mode header clip, the reserved boxes, a frame's notch) and the
@@ -422,19 +453,11 @@ end
 -- Placement holds the mark's box to the ceilings, so this needs every
 -- header kind to paint inside its box vertically; that is checked first.
 do
-  local Paint = require("flora.paint")
-  local Rng = require("flora.rng")
   for _, k in ipairs(Orn.of("header")) do
     for _, size in ipairs({ 10, 13, 20, 26 }) do
       for _, seed in ipairs({ 1, 3, 7 }) do
-        local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
-        local pt = Paint.new({})
-        pt.probe = function(x, y, pad)
-          x0, x1 = math.min(x0, x - pad), math.max(x1, x + pad)
-          y0, y1 = math.min(y0, y - pad), math.max(y1, y + pad)
-        end
         local b = { 100 - size / 2, 100 - size / 2, 100 + size / 2, 100 + size / 2 }
-        Orn.draw(k, pt, Rng.new(seed), b)
+        local x0, y0, x1, y1 = extent(k, seed, b)
         local tag = string.format("%s at %d pt, seed %d", k.name, size, seed)
         H.check(y0 >= b[2] - 1e-6 and y1 <= b[4] + 1e-6, string.format(
           "%s paints past its box vertically (%.2f below, %.2f above)", tag, b[2] - y0, y1 - b[4]))
@@ -448,19 +471,12 @@ do
 end
 do
   local Paint = require("flora.paint")
-  local Rng = require("flora.rng")
   local P = getmetatable(Paint.new({})).__index
   -- How far each header kind paints past its box, per side, as a share of
   -- its size.
   local over = {}
   for _, k in ipairs(Orn.of("header")) do
-    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
-    local pt = Paint.new({})
-    pt.probe = function(x, y, pad)
-      x0, x1 = math.min(x0, x - pad), math.max(x1, x + pad)
-      y0, y1 = math.min(y0, y - pad), math.max(y1, y + pad)
-    end
-    Orn.draw(k, pt, Rng.new(3), { 90, 90, 110, 110 })
+    local x0, y0, x1, y1 = extent(k, 3, { 90, 90, 110, 110 })
     over[k.name] = { math.max(0, 90 - x0) / 20, math.max(0, 90 - y0) / 20, math.max(0, x1 - 110) / 20, math.max(0, y1 - 110) / 20 }
   end
   local function base(mode, seed)
