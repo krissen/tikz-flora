@@ -281,9 +281,12 @@ function M.page(a)
   -- Said here, before the page is painted, cached or handed to an adapter,
   -- so that it is said once whichever of them draws the page.
   if #(spec.reserve or {}) > 0 then
+    -- Protected: an adapter's own page may hold what compose cannot lay out
+    -- (a layout of its own, no text block), and a log line must not stop
+    -- it. A real fault in the spec is raised when C.page paints the page.
     local Compose = require("flora.compose")
-    local _, _, left_out = Compose.header_marks(spec)
-    if left_out > 0 then texio.write_nl("log", string.format("flora: page %d %s", a.page, Compose.MARK_LEFT_OUT)) end
+    local ok, _, _, left_out = pcall(Compose.header_marks, spec)
+    if ok and left_out > 0 then texio.write_nl("log", string.format("flora: page %d %s", a.page, Compose.MARK_LEFT_OUT)) end
   end
   if not a.render_page and #(spec.reserve or {}) == 0
       and (not a.background_height or pt_of(a.background_height) == 0)

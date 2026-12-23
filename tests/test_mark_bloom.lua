@@ -220,11 +220,14 @@ do
   Compose.page = function() return { defs = {}, out = {} } end
   local Flora = require("flora.init")
   local s = page("surround", "untitled", {}, 0)
-  local function lines(render)
+  local function lines(render, change)
     log = {}
     Flora.page({ width = W .. "pt", height = PH .. "pt", text_x0 = s.text.x0 .. "pt", text_x1 = s.text.x1 .. "pt",
       text_y0 = "20pt", text_y1 = "240.09pt", header_y = "240.09pt", seed = "3", page = 7,
-      prepare_spec = function(spec) spec.running_head = true end, render_page = render })
+      prepare_spec = function(spec)
+        spec.running_head = true
+        if change then change(spec) end
+      end, render_page = render })
     local n = 0
     for _, l in ipairs(log) do if l == "flora: page 7 " .. Compose.MARK_LEFT_OUT then n = n + 1 end end
     return n
@@ -235,6 +238,17 @@ do
   Flora.add_reserve("0pt", (PH - 1.2 * CM) .. "pt", (3 * CM) .. "pt", PH .. "pt")
   H.check(lines() == 1, "a mark left out is logged once")
   H.check(lines(function() return true end) == 1, "a page an adapter takes from its cache logs the mark left out, once")
+  -- A page an adapter paints may hold what compose cannot lay out; the
+  -- check for the log must not stop it.
+  for name, change in pairs({
+    ["an unknown layout"] = function(spec) spec.layout = "mine" end,
+    ["a cycle"] = function(spec) spec.own = spec end,
+    ["no text block"] = function(spec) spec.text = nil end,
+  }) do
+    local rendered = 0
+    local ok, n = pcall(lines, function() rendered = rendered + 1; return true end, change)
+    H.check(ok and rendered == 1 and n == 0, "an adapter's page with " .. name .. " is stopped by the log's check: " .. tostring(n))
+  end
   Flora.setup("tune={gesture={mark_over_bloom=1}}", true)
   H.check(lines() == 0, "\\florathispage{tune=...} keeps the mark on its page")
   H.check(lines() == 1, "\\florathispage's setting ends with its page")
