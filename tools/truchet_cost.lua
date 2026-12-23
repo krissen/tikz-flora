@@ -11,7 +11,9 @@ package.path = "./lua/?.lua;" .. package.path
 require("flora.tune").gilt_dpi = 100
 local Compose = require("flora.compose")
 local Paint = require("flora.paint")
-local Meetings = require("flora.pat_truchet_meetings")
+-- A tree from before the meeting search has no counts: zeros.
+local found, Meetings = pcall(require, "flora.pat_truchet_meetings")
+if not found then Meetings = { counters = { layouts = 0, full_searches = 0, pair_searches = 0, segment_tests = 0 } } end
 
 local rows = {
   { 455, 256, 0.35, "margin" }, { 455, 256, 0.25, "margin" },
@@ -31,5 +33,5 @@ for _, r in ipairs(rows) do
     text = { x0 = W * .3, y0 = H * .25, x1 = W * .75, y1 = H * .75 } })
   local c = Meetings.counters
   print(string.format("%dx%d\t%g\t%s\t%.2f\t%d\t%d\t%d\t%d\t%d\t%d", W, H, r[3], r[4], os.clock() - t0,
-    c.layouts, c.full_searches, c.pair_searches, c.segment_tests, #pt.pattern.kept, pt.pattern.weaves))
+    c.layouts, c.full_searches, c.pair_searches, c.segment_tests, #pt.pattern.kept, pt.pattern.weaves or 0))
 end
