@@ -221,9 +221,10 @@ else {
   const PORT = process.env.PATTERN_KEYS_PORT || "4318";
   const base = `http://127.0.0.1:${PORT}${BASE}mixer/`;
   const server = spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], { cwd: SITE, stdio: "ignore" });
-  await new Promise((r) => setTimeout(r, 3000));
-  const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+  let browser;
   try {
+    await new Promise((r) => setTimeout(r, 3000));
+    browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
     const sum = (page) => page.evaluate(() => {
       const c = document.querySelector(".sheet canvas");
       const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
@@ -282,7 +283,7 @@ else {
       await url.close();
     }
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
     server.kill();
   }
 }
