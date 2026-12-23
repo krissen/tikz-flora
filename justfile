@@ -76,6 +76,12 @@ touches-measure *args:
 mark-measure *args:
     texlua tools/mark_measure.lua "$@"
 
+# What a page costs (tools/page_times.lua, docs/testing.md): CPU seconds,
+# instructions and a digest of the paint, for the layouts whose costs differ
+# most or for the pages named, e.g. `just page-times "454 255 wreath 7 none"`.
+page-times *pages:
+    texlua tools/page_times.lua "$@"
+
 # The withheld proof (docs/testing.md): draw states and the keys the rule
 # hides in them, paint those keys at the pages' real sizes, and check
 # that no hidden control has an effect. E.g. `just proof 31 96`. Its
