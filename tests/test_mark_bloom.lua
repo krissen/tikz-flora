@@ -13,32 +13,37 @@ local Rng = require("flora.rng")
 local Serial = require("flora.serial")
 local Tune = require("flora.tune")
 
-local K, B = Compose.MARK, Compose.BLOOM
+local K = Compose.MARK
 local W, PH = 453.54, 256.07
 
 -- ------------------------------------------------------------------
--- The oval holds every style's petals. The seeds are 1 to 6 and those of 1
--- to 300 whose wedge reaches furthest against it (`just mark-measure bloom`).
+-- The oval holds every style's petals over the tilts the tuner offers, 0
+-- to 70, and is not much larger than they need. 119 and 284 are the seeds of 1 to
+-- 300 whose wedge, the style that reaches furthest, comes nearest its edge
+-- (`just mark-measure bloom`); the wedge is tried at more seeds and tilts.
 do
   local styles = {}
   for style in pairs(Tune.blooms) do styles[#styles + 1] = style end
   table.sort(styles)
   H.check(#styles >= 5, "every bloom style is measured")
   for _, style in ipairs(styles) do
-    Tune._with({ hero = { style = style } }, function()
-      local far, at = 0, nil
-      for _, seed in ipairs({ 1, 2, 3, 4, 5, 6, 119, 284 }) do
-        local pt = Paint.new({ backend = "pdf" })
-        pt.probe = function(x, y, pad)
-          local u = (math.abs(x) + pad) / (28 * B.side)
-          local v = (math.abs(y) + pad) / (28 * (y < 0 and B.down or B.up))
-          local d = math.sqrt(u * u + v * v)
-          if d > far then far, at = d, seed end
+    local wedge = style == "wedge"
+    for _, tilt in ipairs(wedge and { 0, 15, 35, 50, 70 } or { 0, 35, 70 }) do
+      Tune._with({ hero = { style = style, tilt = tilt } }, function()
+        local side, down, up = Compose.bloom_extent()
+        local far, at = 0, nil
+        for _, seed in ipairs(wedge and { 1, 4, 119, 284 } or { 1, 119, 284 }) do
+          local pt = Paint.new({ backend = "pdf" })
+          pt.probe = function(x, y, pad)
+            local u, v = (math.abs(x) + pad) / (28 * side), (math.abs(y) + pad) / (28 * (y < 0 and down or up))
+            local d = math.sqrt(u * u + v * v)
+            if d > far then far, at = d, seed end
+          end
+          Flower.hero(pt, Rng.new(seed):fork("hero"), { 0, 0, 28 })
         end
-        Flower.hero(pt, Rng.new(seed):fork("hero"), { 0, 0, 28 })
-      end
-      H.check(far > 0.8 and far <= 1, string.format("%s: a petal reaches %.3f of the bloom's oval (seed %s)", style, far, at))
-    end)
+        H.check(far > 0.8 and far <= 1, string.format("%s, tilt %g: a petal reaches %.3f of the bloom's oval (seed %s)", style, tilt, far, at))
+      end)
+    end
   end
 end
 
@@ -93,10 +98,11 @@ end
 local function meets(m, hx, hero, e)
   local half = m.size / 2 + (e or K.clear * m.size)
   local x, y, R = hero[1], hero[2], hero[3]
-  local dx = math.max(math.abs(hx - x) - half, 0) / (R * B.side)
+  local side, down, up = Compose.bloom_extent()
+  local dx = math.max(math.abs(hx - x) - half, 0) / (R * side)
   -- The nearest of the box's heights to the centre, on its own side.
   local lo, hi = m.y - half - y, m.y + half - y
-  local dy = lo > 0 and lo / (R * B.up) or hi < 0 and -hi / (R * B.down) or 0
+  local dy = lo > 0 and lo / (R * up) or hi < 0 and -hi / (R * down) or 0
   return dx * dx + dy * dy < 1
 end
 

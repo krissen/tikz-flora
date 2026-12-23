@@ -114,15 +114,29 @@ local function hero_at(spec, m, cfg)
   return { cx, hy, R }
 end
 
--- An oval round the hero that holds its petals in every bloom style, as
--- shares of its radius to the sides, down and up of its centre. Measured
--- over 300 seeds a style by `just mark-measure bloom --seeds 300 --styles
--- wedge,fan,round,soft,obovate`: the wedge reaches furthest, 1.12, 1.07 and
--- 0.78, and its petals on the diagonals need the oval a little wider.
-C.BLOOM = { side = 1.18, down = 1.14, up = 0.84 }
+-- The half axes to the sides, down and up of an oval round the hero that
+-- holds its petals in every bloom style, as shares of its radius: the
+-- extents of the circle BLOOM_REACH radii round its centre, seen at
+-- hero.tilt as the petals are (flower.lua's F.tilt). Measured over 300
+-- seeds a style and tilts from 0 to 70 by `just mark-measure bloom`
+-- (--seeds, --styles, --tilts): the wedge reaches furthest, 0.99 of the oval.
+local BLOOM_REACH = 1.12
+function C.bloom_extent()
+  local tilt = Tune.hero.tilt
+  local fn = tilt > 0 and F.tilt(0, 0, 1, tilt)
+  local side, down, up = 0, 0, 0
+  for i = 0, 63 do
+    local a = i * math.pi / 32
+    local x, y = BLOOM_REACH * math.cos(a), BLOOM_REACH * math.sin(a)
+    if fn then x, y = fn(x, y) end
+    side, down, up = math.max(side, x), math.max(down, -y), math.max(up, y)
+  end
+  return side, down, up
+end
 local function bloom_oval(spec)
   local x, y, R = table.unpack(hero_at(spec, Layout.margins(spec), Tune.compose))
-  return { x = x, y = y, side = C.BLOOM.side * R, down = C.BLOOM.down * R, up = C.BLOOM.up * R }
+  local side, down, up = C.bloom_extent()
+  return { x = x, y = y, side = side * R, down = down * R, up = up * R }
 end
 
 -- What a plant spec's mark must keep clear of besides its band: the
