@@ -211,10 +211,12 @@ end
 
 -- A curved frame of size w x h, mapped to the page by fn and back by inv,
 -- whose text block is `text` (in frame coordinates). The page's measured
--- lines are carried in through inv. It only frames the text.
+-- lines are carried in through inv. It only frames the text. It has no
+-- running head, so no mark either: while marks are placed (spec._placing)
+-- the lines and reserves, slow to carry through inv, are left out.
 local function curved(spec, fn, inv, w, h, text, opts)
   local lines
-  if spec.lines then
+  if spec.lines and not spec._placing then
     lines = {}
     for _, l in ipairs(spec.lines) do
       local c = inv_box(inv, l, w, h)
@@ -224,7 +226,7 @@ local function curved(spec, fn, inv, w, h, text, opts)
   local s = {}
   for k, v in pairs(spec) do s[k] = v end
   s.width, s.height, s.text, s.lines = w, h, text, lines
-  s.reserve = curved_reservations(spec, inv, w, h)
+  s.reserve = not spec._placing and curved_reservations(spec, inv, w, h) or {}
   s.header_y, s.layout, s.frame_only, s.bare = nil, nil, true, true
   -- Page-space vertical limits are enforced by compose's outer clip. They
   -- cannot be interpreted as vertical coordinates in an oval frame.
@@ -375,9 +377,12 @@ local function layout_frames(spec)
   end
 end
 
+-- spec._placing asks for the frames only to place running-head marks in
+-- them (compose.lua's C.mark_layout): the log line is left to the page
+-- painted, and a curved frame, which has no mark, stays empty (curved).
 function M.of(spec)
   local fs = layout_frames(spec)
-  if (fs.dropped or 0) > 0 and texio then
+  if (fs.dropped or 0) > 0 and texio and not spec._placing then
     texio.write_nl("log", string.format("flora: page %s layout %s: %d of its frames left bare, the text block lies outside them",
       tostring(spec.page or "?"), tostring(spec.layout), fs.dropped))
   end

@@ -55,8 +55,10 @@ Orn.register({
   end,
 })
 
+-- The bar runs 0.7 of the size each way from the centre, and its round end
+-- 0.1 pt further: at most 0.21 of the smallest mark (10 pt) past the box.
 Orn.register({
-  name = "sunburst", slot = "header", label = "Sunburst", reach = 0.2,
+  name = "sunburst", slot = "header", label = "Sunburst", reach = 0.21,
   draw = function(pt, _, b)
     local x, y, _, _, s = K.measure(b)
     local lit, shade = K.rays(x, y, s * 0.17, s * 0.5, 16)

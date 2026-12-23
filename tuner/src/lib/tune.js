@@ -29,7 +29,7 @@ const BOUNDS = {
   "gesture.bow_amp": [0, 0.7, 0.01], "gesture.bow_width": [0.2, 1.0, 0.01],
   "gesture.density_floor": [0, 1, 0.01],
   "gesture.bow_density": [0, 1, 0.01],
-  "gesture.end_reach": [1, 6, 0.1],
+  "gesture.end_reach": [1, 6, 0.1], "gesture.mark_over_bloom": [0, 1, 1],
   "plant.root": [0.4, 0.9, 0.01], "plant.lookahead": [8, 120, 1], "plant.bend_radius": [10, 120, 1],
   "plant.bend_ease": [5, 120, 1], "plant.long_shoots": [0, 5, 1],
   "plant.shoot_start": [-0.5, 1, 0.01], "plant.shoot_end": [0, 1, 0.01], "plant.shoot_reach": [0, 0.5, 0.01],

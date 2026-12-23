@@ -60,7 +60,7 @@ jobs:
           - headpiece lint mix pattern_reach_2
           - bake core floret_passes page_cache perimeter_flora_1 preview progression relief settings stem_taper tools
           - cache_key catalog letters pattern_colourways pattern_reads pattern_tiles pdf_form_cache perimeter_flora_3 prepare_spec render_page reserve row_phase scene_ops
-          - leaf ornaments pattern_perimeter_4 plant
+          - leaf mark_bloom ornaments pattern_perimeter_4 plant
     steps:
       - uses: actions/checkout@v4
       - name: texlua

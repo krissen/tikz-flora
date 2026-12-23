@@ -11,7 +11,8 @@ package.loaded['flora.cache']={page=function(spec)
   H.check(spec.width==400,'cache missed prepared spec')
   return 'cached.pdf',{coverage=.3},true
 end}
-package.loaded['flora.compose']={page=function() compose_calls=compose_calls+1; return painter end}
+package.loaded['flora.compose']={page=function() compose_calls=compose_calls+1; return painter end,
+  header_marks=function() return {},{},0 end}
 local Flora=require('flora.init')
 local function args()
  return {width='400pt',height='300pt',text_x0='40pt',text_x1='360pt',text_y0='30pt',text_y1='270pt',seed='3',page=1}

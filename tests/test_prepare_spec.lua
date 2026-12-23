@@ -5,7 +5,7 @@ local seen, exported, filename
 package.loaded["flora.compose"] = { page = function(s)
   seen = s
   return { defs = {}, out = {} }
-end }
+end, header_marks = function() return {}, {}, 0 end }
 package.loaded["flora.measure"] = { boxes = function()
   return { { x0 = 40, x1 = 120, y0 = 250, y1 = 265 } }
 end }

@@ -71,6 +71,11 @@ profile *args:
 touches-measure *args:
     texlua tools/touches_measure.lua "$@"
 
+# The running-head mark against the corner bloom: `just mark-measure bloom
+# --seeds 300`, `just mark-measure under SPEC...` (tools/mark_measure.lua).
+mark-measure *args:
+    texlua tools/mark_measure.lua "$@"
+
 # The withheld proof (docs/testing.md): draw states and the keys the rule
 # hides in them, paint those keys at the pages' real sizes, and check
 # that no hidden control has an effect. E.g. `just proof 31 96`. Its
