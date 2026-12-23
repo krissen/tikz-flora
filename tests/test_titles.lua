@@ -138,11 +138,40 @@ do
     local mx = fn(50, ov.len / 4)
     H.check(mirror and mx > ov.cx or not mirror and mx < ov.cx, "frame is on the wrong side")
   end
+  -- An arclength's angle lies between the samples either side of it.
+  for i = 1, #ov.s - 1 do
+    H.check(ov:theta(ov.s[i]) == ov.th[i], "theta misses sample " .. i)
+    local mid = ov:theta((ov.s[i] + ov.s[i + 1]) / 2)
+    H.check(mid < ov.th[i] and mid > ov.th[i + 1], "theta leaves the samples round " .. i)
+  end
   -- A point past the foot maps below the frame, not past its top.
   local _, inv = ov:maps(0, 50, false)
   local x, y = ov:point(ov:theta(ov.len - 30))
   local _, fy = inv(x, y)
   H.check(fy < 0 and fy > -40, string.format("a point past the foot maps to frame y %.1f", fy))
+end
+
+-- On a circle the samples lie at the starts of theta's table, so an
+-- arclength a rounding under a sample can look itself up one sample too
+-- far along, and must step back. The angle itself would hide a missing
+-- step (it moves by less than a rounding), so the samples' angles are
+-- set to 0 and 1 in turn: read from the wrong side, one leaves 0 to 1.
+do
+  local late, wrong = 0, 0
+  for r = 290, 310 do
+    local ov = Oval.new(0, 0, r, r)
+    local S, n = ov.s, #ov.s - 1
+    for i = 1, n + 1 do ov.th[i] = i % 2 end
+    for i = 2, n do
+      local s = S[i] - S[i] * 2 ^ -53
+      if s == S[i] then s = S[i] - S[i] * 2 ^ -52 end
+      if S[ov.from[math.floor(s / ov.len * n)]] > s then late = late + 1 end
+      local th = ov:theta(s)
+      if th < 0 or th > 1 then wrong = wrong + 1 end
+    end
+  end
+  H.check(late > 0, "no arclength looks itself up a sample too far along")
+  H.check(wrong == 0, wrong .. " arclengths just under a sample are read from the wrong side of it")
 end
 
 -- The oval's seam: an angle a rounding off the foot, on either side and

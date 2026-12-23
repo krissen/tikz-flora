@@ -57,6 +57,24 @@ do
   H.check(math.abs(peak - 8) < 0.6, "stroke centre lies " .. peak .. " px inside, not 8")
 end
 
+-- Empty pixels cost next to nothing: a slanted bar twice as long covers
+-- twice the pixels in an image of four times as many, and is computed in
+-- little more than twice the work, counted in virtual-machine
+-- instructions, which do not depend on the machine's load.
+do
+  local function work(len)
+    local pt = Paint.new({ backend = "pdf", gilt = "raster" })
+    Raster.add(pt, "fill", { G.polyline({ { 0, 0 }, { 8, 0 }, { len + 8, len }, { len, len } }, true) }, { bevel = 0.7, shadow = 0.5 })
+    local n = 0
+    debug.sethook(function() n = n + 1 end, "", 1000)
+    Raster.render(pt.gilt_pending, 200)
+    debug.sethook()
+    return n
+  end
+  local ratio = work(240) / work(120)
+  H.check(ratio < 2.5, string.format("a slanted bar twice as long takes %.2f times the work", ratio))
+end
+
 -- The distance transform is exact for a disc: the centre is its radius
 -- inside, and distance rises toward the centre.
 do
@@ -260,13 +278,16 @@ do
   Raster.add(spt, "fill", paths.shade, { bevel = 0.8, tone = "shade" })
   Raster.add(spt, "fill", paths.lit, { bevel = 0.8 })
   local g = R.grid(0, 0, 100, 100, 0.25)
-  local C, SX, SY, _, _, W = Relief.layers(g, spt.gilt_pending.shapes)
+  local C, SX, SY, _, _, W, _, _, _, lo, hi, off = Relief.layers(g, spt.gilt_pending.shapes)
   local seen, kinds, n = {}, 0, 0
-  for k = 1, g.n do
-    if C[k] > 0.999 and W[k] > 0.999 then
-      n = n + 1
-      local key = string.format("%.6f %.6f", SX[k], SY[k])
-      if not seen[key] then seen[key], kinds = true, kinds + 1 end
+  for row = 1, g.h do
+    for col = lo[row], hi[row] do
+      local k = off[row] + col
+      if C[(row - 1) * g.w + col] > 0.999 and W[k] > 0.999 then
+        n = n + 1
+        local key = string.format("%.6f %.6f", SX[k], SY[k])
+        if not seen[key] then seen[key], kinds = true, kinds + 1 end
+      end
     end
   end
   H.check(n > 5000 and kinds == 8, string.format("the star's faces take %d slopes over %d pixels; 8 planes have 8", kinds, n))

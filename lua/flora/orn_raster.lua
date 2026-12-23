@@ -29,6 +29,7 @@ local M = {}
 local sqrt, floor, max, min, abs = math.sqrt, math.floor, math.max, math.min, math.abs
 local cos, sin, pi = math.cos, math.sin, math.pi
 local char, concat, unpack = string.char, table.concat, table.unpack
+local CLEAR = char(0)
 
 -- A ramp of stops {brightness, {r, g, b}} as a 256-entry lookup of
 -- {r, g, b} bytes, built once per ramp.
@@ -173,6 +174,7 @@ end
 -- angle `light`.
 local function shade(g, R, shadow_px, light, L, kind)
   local C, SX, SY, T, Z, WA, BX, BY, BT = unpack(R, 1, 9)
+  local lo, hi, OFF = R[10], R[11], R[12]
   local GL, CL = lut(L.gold), lut(L.copper)
   local W, Hh = g.w, g.h
   local lx, ly = cos(light), sin(light)
@@ -189,17 +191,17 @@ local function shade(g, R, shadow_px, light, L, kind)
   -- The shadow: coverage moved away from the light, softened.
   local A = Raster.zeros(g.n)
   local sx, sy = floor(-lx * shadow_px + 0.5), floor(ly * shadow_px + 0.5)
+  -- The shadow's spans (raster.lua); beyond them and C's a row is clear.
+  local alo, ahi = Raster.spans(W, Hh, true)
   if shadow_px > 0 then
     for row = 1, Hh do
       local rs = row - sy
       if rs >= 1 and rs <= Hh then
-        for col = 1, W do
-          local cs = col - sx
-          if cs >= 1 and cs <= W then A[(row - 1) * W + col] = C[(rs - 1) * W + cs] end
-        end
+        alo[row], ahi[row] = max(1, lo[rs] + sx), min(W, hi[rs] + sx)
+        for col = alo[row], ahi[row] do A[(row - 1) * W + col] = C[(rs - 1) * W + col - sx] end
       end
     end
-    Raster.blur(g, A, 2)
+    A, alo, ahi = Raster.blur(g, A, 2, alo, ahi)
   end
   local s, gx, gy = g.s, g.x0, g.y1
   -- The eye hangs over the image's centre, near enough that flat gold
@@ -216,13 +218,16 @@ local function shade(g, R, shadow_px, light, L, kind)
     local base = (row - 1) * W
     local y = gy - (row - 0.5) * s
     local nb = 0
-    for col = 1, W do
-      local k = base + col
-      local c = C[k]
-      local sh = A[k] * SHADOW * (1 - c)
+    local from, to = min(lo[row], alo[row]), max(hi[row], ahi[row])
+    if from > to then from, to = 1, 0 end
+    local off = OFF[row]
+    for col = from, to do
+      local c = C[base + col]
+      local sh = A[base + col] * SHADOW * (1 - c)
       local a = c + sh
       local r, gg, b = 0, 0, 0
       if c > 0.002 then
+        local k = off + col
         local x = gx + (col - 0.5) * s
         -- Grain strokes no longer than the piece is thick, so a small
         -- leaf is not smeared.
@@ -284,10 +289,13 @@ local function shade(g, R, shadow_px, light, L, kind)
       rowbuf[nb + 3] = floor(b + 0.5)
       nb = nb + 3
       local av = floor((a > 1 and 1 or a) * 255 + 0.5)
-      abuf[col] = av
+      abuf[nb // 3] = av
     end
+    local na = nb // 3
+    rgb[#rgb + 1], alpha[#alpha + 1] = CLEAR:rep(3 * (from - 1)), CLEAR:rep(from - 1)
     for i = 1, nb, 3000 do rgb[#rgb + 1] = char(unpack(rowbuf, i, min(nb, i + 2999))) end
-    for i = 1, W, 3000 do alpha[#alpha + 1] = char(unpack(abuf, i, min(W, i + 2999))) end
+    for i = 1, na, 3000 do alpha[#alpha + 1] = char(unpack(abuf, i, min(na, i + 2999))) end
+    rgb[#rgb + 1], alpha[#alpha + 1] = CLEAR:rep(3 * (W - to)), CLEAR:rep(W - to)
   end
   return concat(rgb), concat(alpha)
 end

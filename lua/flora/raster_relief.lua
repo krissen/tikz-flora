@@ -127,9 +127,11 @@ end
 -- neighbouring ray's edge, overlapping it, does not count.
 local function share(a, b)
   local out = {}
+  -- b's window lies a pixel or more outside its edge.
+  local x0, y0, x1, y1 = b.win.c0, b.win.r0, b.win.c0 + b.win.w, b.win.r0 + b.win.h
   for _, s in ipairs(a.segs) do
     local mx, my = (s[1] + s[3]) / 2, (s[2] + s[4]) / 2
-    if on_edge(b.segs, s[1], s[2]) and on_edge(b.segs, s[3], s[4]) and on_edge(b.segs, mx, my) then
+    if mx > x0 and mx < x1 and my > y0 and my < y1 and on_edge(b.segs, s[1], s[2]) and on_edge(b.segs, s[3], s[4]) and on_edge(b.segs, mx, my) then
       local vx, vy = s[3] - s[1], s[4] - s[2]
       local l = sqrt(vx * vx + vy * vy)
       if l > 0 then
@@ -209,40 +211,52 @@ end
 
 -- Slopes (dh/dx, dh/dy per px, y down) of heights h over a group's
 -- window G, smoothed within the group alone: neighbours outside it carry
--- no weight.
-local function slopes(G, win, cov, tone, h, thick)
+-- no weight. `lo`, `hi` are cov's spans (raster.lua); the slopes are
+-- listed span after span.
+local function slopes(G, win, cov, tone, h, thick, lo, hi)
   local W, H = G.w, G.h
-  local hs = {}
+  local hs = Raster.zeros(G.n)
   for row = 1, H do
-    for col = 1, W do
+    for col = lo[row], hi[row] do
       local k = (row - 1) * W + col
       if cov[k] > 0 then
         local sum, wt = 0, 0
-        for r = max(1, row - 1), min(H, row + 1) do
-          for c = max(1, col - 1), min(W, col + 1) do
-            local q = (r - 1) * W + c
-            local cw = cov[q]
-            sum, wt = sum + h[q] * cw, wt + cw
+        if row > 1 and row < H and col > 1 and col < W then
+          -- The loops below, written out: the nine products in the same
+          -- order, so the sum rounds alike.
+          local u, d = k - W, k + W
+          local c1, c2, c3 = cov[u - 1], cov[u], cov[u + 1]
+          local c4, c5, c6 = cov[k - 1], cov[k], cov[k + 1]
+          local c7, c8, c9 = cov[d - 1], cov[d], cov[d + 1]
+          sum = h[u - 1] * c1 + h[u] * c2 + h[u + 1] * c3 + h[k - 1] * c4 + h[k] * c5 + h[k + 1] * c6
+            + h[d - 1] * c7 + h[d] * c8 + h[d + 1] * c9
+          wt = c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9
+        else
+          for r = max(1, row - 1), min(H, row + 1) do
+            for c = max(1, col - 1), min(W, col + 1) do
+              local q = (r - 1) * W + c
+              local cw = cov[q]
+              sum, wt = sum + h[q] * cw, wt + cw
+            end
           end
         end
         hs[k] = sum / wt
-      else
-        hs[k] = 0
       end
     end
   end
-  local sx, sy = {}, {}
+  local sx, sy, n = {}, {}, 0
   for row = 1, H do
     local base = (row - 1) * W
     local up = row > 1 and base - W or base
     local dn = row < H and base + W or base
-    for col = 1, W do
+    for col = lo[row], hi[row] do
       local k = base + col
-      sx[k] = ((col < W and hs[k + 1] or hs[k]) - (col > 1 and hs[k - 1] or hs[k])) * 0.5
-      sy[k] = (hs[dn + col] - hs[up + col]) * 0.5
+      n = n + 1
+      sx[n] = ((col < W and hs[k + 1] or hs[k]) - (col > 1 and hs[k - 1] or hs[k])) * 0.5
+      sy[n] = (hs[dn + col] - hs[up + col]) * 0.5
     end
   end
-  return { win = win, cov = cov, tone = tone, sx = sx, sy = sy, thick = thick }
+  return { win = win, cov = cov, tone = tone, sx = sx, sy = sy, thick = thick, lo = lo, hi = hi }
 end
 
 -- The relief of faces that share an edge (the halves of one ray): each
@@ -287,12 +301,13 @@ local function roof(g, grp, G, win, cov, L)
     bx[i], by[i], bt[i] = b.sx, b.sy, b.tone
     wa[i] = ca + cb > 0 and ca / (ca + cb) or 1
   end
-  return { win = win, cov = cov, sx = sx, sy = sy, tone = tone, bx = bx, by = by, bt = bt, wa = wa, thick = far * g.s }
+  local lo, hi = Raster.spans(W, G.h)
+  return { win = win, cov = cov, sx = sx, sy = sy, tone = tone, bx = bx, by = by, bt = bt, wa = wa, thick = far * g.s, lo = lo, hi = hi }
 end
 
--- The slopes (dh/dx, dh/dy per px, y down) of one group of pieces over
--- its own window, and its half-thickness in pt.
-local function group_relief(g, grp, L)
+-- The faces of one ray over a window that holds them all, their coverage
+-- added up across the edge they share, and their relief (roof).
+local function faces(g, grp, L)
   local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
   for _, p in ipairs(grp) do
     local w = p.win
@@ -301,83 +316,90 @@ local function group_relief(g, grp, L)
   end
   local win = { c0 = x0, r0 = y0, w = x1 - x0, h = y1 - y0 }
   local G = grid_of(g, win)
-  local n = G.n
-  -- Coverage of the whole group: faces meet edge to edge, so their
-  -- coverage adds up across the edge they share.
-  local cov, tone = Raster.zeros(n), Raster.zeros(n)
+  local cov = Raster.zeros(G.n)
   for _, p in ipairs(grp) do
     local pw = p.win
     for row = 1, pw.h do
       local src, dst = (row - 1) * pw.w, (row + pw.r0 - y0 - 1) * G.w + pw.c0 - x0
-      for col = 1, pw.w do
-        local c = p.cov[src + col]
-        cov[dst + col] = cov[dst + col] + c
-        tone[dst + col] = tone[dst + col] + c * p.tone
-      end
+      for col = 1, pw.w do cov[dst + col] = cov[dst + col] + p.cov[src + col] end
     end
   end
-  for i = 1, n do
-    local c = cov[i]
-    if c > 0 then tone[i] = tone[i] / c end
-    cov[i] = c > 1 and 1 or c
-  end
-  if #grp > 1 then return roof(g, grp, G, win, cov, L) end
+  for i = 1, G.n do if cov[i] > 1 then cov[i] = 1 end end
+  return roof(g, grp, G, win, cov, L)
+end
+
+-- The slopes (dh/dx, dh/dy per px, y down) of one group of pieces over
+-- its own window, and its half-thickness in pt.
+local function group_relief(g, grp, L)
+  if #grp > 1 then return faces(g, grp, L) end
+  local p = grp[1]
+  local win, cov, lo, hi = p.win, p.cov, p.lo, p.hi
+  local G = grid_of(g, win)
+  local W, H = G.w, G.h
+  -- The distance inside the edge, then the height, in one array; both are
+  -- worked out over the piece's spans and count for nothing beyond them.
   local d, bev
-  local single = grp[1]
-  if single.kind == "stroke" then
-    d = single.din
-    bev = single.half / g.s
+  if p.kind == "stroke" then
+    d = p.din
+    bev = p.half / g.s
   else
     -- The exact distance to the piece's edges within its bevel, where the
     -- surface turns fastest. Pixels further in, which only broad pieces
     -- have, take the distance transform.
-    bev = (single.bevel and single.bevel * 2.2 or 0.9) / g.s
+    bev = (p.bevel and p.bevel * 2.2 or 0.9) / g.s
     local band = bev + 2
     local segs = {}
-    for _, s in ipairs(single.segs) do
+    for _, s in ipairs(p.segs) do
       local m = #segs
-      segs[m + 1], segs[m + 2], segs[m + 3], segs[m + 4] = s[1] - x0, s[2] - y0, s[3] - x0, s[4] - y0
+      segs[m + 1], segs[m + 2], segs[m + 3], segs[m + 4] = s[1] - win.c0, s[2] - win.r0, s[3] - win.c0, s[4] - win.r0
     end
-    local d2 = {}
-    for i = 1, n do d2[i] = math.huge end
-    Raster.segment_distance(G, segs, band, d2)
-    d = {}
+    d = Raster.zeros(G.n)
+    for row = 1, H do
+      for k = (row - 1) * W + lo[row], (row - 1) * W + hi[row] do d[k] = math.huge end
+    end
+    Raster.segment_distance(G, segs, band, d, lo, hi)
     local e
-    for i = 1, n do
-      local c = cov[i]
-      if c < 0.5 then
-        d[i] = c - 0.5
-      else
-        local exact = sqrt(d2[i])
-        if exact <= band then
-          d[i] = exact
+    for row = 1, H do
+      for k = (row - 1) * W + lo[row], (row - 1) * W + hi[row] do
+        local c = cov[k]
+        if c < 0.5 then
+          d[k] = c - 0.5
         else
-          e = e or Raster.inside_distance(G, cov)
-          d[i] = max(e[i], band)
+          local exact = sqrt(d[k])
+          if exact <= band then
+            d[k] = exact
+          else
+            e = e or Raster.inside_distance(G, cov, lo, hi)
+            d[k] = max(e[k], band)
+          end
         end
       end
     end
   end
   local dmax = 0
-  for i = 1, n do if d[i] > dmax then dmax = d[i] end end
+  for row = 1, H do
+    for k = (row - 1) * W + lo[row], (row - 1) * W + hi[row] do if d[k] > dmax then dmax = d[k] end end
+  end
   local rr = max(0.5, min(bev, dmax))
   local r2 = max(rr, min(dmax, rr * 5))
   -- Small pieces (under about a point thick) slope more gently, so their
   -- far edges catch sky rather than ground and do not turn to a dark rim.
   local thick = dmax * g.s
   local tilt = L.relief * (thick >= 1 and 1 or max(0.55, thick))
-  local h = {}
-  for i = 1, n do h[i] = profile(d[i], rr, r2, tilt, L.cushion) end
-  return slopes(G, win, cov, tone, h, thick)
+  for row = 1, H do
+    for k = (row - 1) * W + lo[row], (row - 1) * W + hi[row] do d[k] = profile(d[k], rr, r2, tilt, L.cushion) end
+  end
+  return slopes(G, win, cov, p.tone, d, thick, lo, hi)
 end
 
 -- Rasterise `shapes` (orn_raster.lua's pending shapes) over grid g and lay
 -- them down in painting order, cut as look L (gilt_look.lua; default the
--- tuned one) sets. Returns flat arrays over g: coverage C; the first
+-- tuned one) sets. Returns arrays of pixels: coverage C; the first
 -- surface's slopes SX, SY (dh/dx, dh/dy per px, y down) and tone T (1
 -- copper); the half-thickness Z (pt) of the piece on top; the first
--- surface's share W of the pixel's gold; and the second surface's slopes
--- BX, BY and tone BT.
+-- surface's share W of the pixel's gold; the second surface's slopes BX,
+-- BY and tone BT; C's spans; and OFF: C is indexed as every flat array over
+-- g, the others hold the spans alone, a row's column col at OFF[row] + col.
 function M.layers(g, shapes, L)
   L = L or require("flora.gilt_look").resolve(require("flora.tune").gilt_env)
   local pieces = {}
@@ -399,9 +421,9 @@ function M.layers(g, shapes, L)
       local sg, local_polys = grid_of(g, win), shifted(polys, win)
       local pc = { kind = sh.kind, tone = sh.tone, call = sh.call, bevel = sh.bevel, half = sh.half, win = win, order = i }
       if sh.kind == "stroke" then
-        pc.cov, pc.din = Raster.stroke(sg, local_polys, hp)
+        pc.cov, pc.din, pc.lo, pc.hi = Raster.stroke(sg, local_polys, hp)
       else
-        pc.cov = Raster.fill(sg, local_polys, sh.evenodd)
+        pc.cov, pc.lo, pc.hi = Raster.fill(sg, local_polys, sh.evenodd)
         pc.segs = segments(polys)
       end
       pieces[#pieces + 1] = pc
@@ -423,29 +445,46 @@ function M.layers(g, shapes, L)
   -- and tones, and the first one's share W of the gold there), so the
   -- edge between two surfaces shades as a mix of their colours rather
   -- than as one surface tilted between them.
-  local N = g.n
-  local C, Z, W = Raster.zeros(N), Raster.zeros(N), Raster.zeros(N)
-  local SX, SY, T, BX, BY, BT = Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N)
   local GW = g.w
+  local lo, hi = Raster.spans(GW, g.h, true)
+  for _, p in ipairs(pieces) do
+    for row = 1, p.win.h do
+      if p.lo[row] <= p.hi[row] then
+        local r = row + p.win.r0
+        lo[r], hi[r] = min(lo[r], p.lo[row] + p.win.c0), max(hi[r], p.hi[row] + p.win.c0)
+      end
+    end
+  end
+  local OFF, N = {}, 0
+  for row = 1, g.h do
+    OFF[row] = N - lo[row] + 1
+    N = N + max(0, hi[row] - lo[row] + 1)
+  end
+  local C, Z, W = Raster.zeros(g.n), Raster.zeros(N), Raster.zeros(N)
+  local SX, SY, T, BX, BY, BT = Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N)
   for _, rel in ipairs(layers) do
     local rw = rel.win
-    local bx, wa = rel.bx, rel.wa
+    local bx, wa, tone = rel.bx, rel.wa, rel.tone
+    -- A single piece is of one tone; a ray's faces have one per pixel.
+    local tones = type(tone) == "table" and tone
+    local q = 0  -- place in the layer's lists
     for row = 1, rw.h do
       local src = (row - 1) * rw.w
       local dst = (row + rw.r0 - 1) * GW + rw.c0
-      for col = 1, rw.w do
-        local q = src + col
-        local c = rel.cov[q]
+      local off = OFF[row + rw.r0] + rw.c0
+      for col = rel.lo[row], rel.hi[row] do
+        q = q + 1
+        local c = rel.cov[src + col]
         if c > 0 then
-          local k = dst + col
-          local co = C[k]
+          local k = off + col
+          local co = C[dst + col]
           local cn = c + (1 - c) * co
           -- Weights of the old pair and the new pair of surfaces.
           local keep = (1 - c) * co / cn
           local o1, o2 = keep * W[k], keep * (1 - W[k])
           local fa = bx and wa[q] or 1
           local n1, n2 = c / cn * fa, c / cn * (1 - fa)
-          local ax, ay, at = rel.sx[q], rel.sy[q], rel.tone[q]
+          local ax, ay, at = rel.sx[q], rel.sy[q], tones and tones[q] or tone
           -- The new layer's first surface stays; the other slot goes to
           -- whichever of the rest weighs most.
           local w2, x2, y2, t2 = n2, 0, 0, 0
@@ -458,12 +497,12 @@ function M.layers(g, shapes, L)
           BX[k], BY[k], BT[k] = x2, y2, t2
           W[k] = n1 / (n1 + w2)
           Z[k] = Z[k] * (1 - c) + rel.thick * c
-          C[k] = cn
+          C[dst + col] = cn
         end
       end
     end
   end
-  return C, SX, SY, T, Z, W, BX, BY, BT
+  return C, SX, SY, T, Z, W, BX, BY, BT, lo, hi, OFF
 end
 
 return M
