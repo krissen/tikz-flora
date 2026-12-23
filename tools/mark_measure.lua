@@ -9,7 +9,9 @@
 -- bloom  Paints the hero alone at seeds 1 to N for each style (tune.hero)
 --        and radius (pt), and prints the least, median and largest reach of
 --        its paint left, down, right and up of its centre, as shares of the
---        radius: the numbers an outline of the bloom must hold.
+--        radius: the numbers an outline of the bloom must hold. `oval` is
+--        the paint's furthest point against compose.BLOOM's oval, 1 being
+--        on it: above 1, a petal is outside.
 -- under  For each SPEC (a page written with FLORA_SPEC_DIR set, as for
 --        tools/preview.lua) and density: the mark's size and centre
 --        (compose.header_marks), then at how many of the seeds 1 to N the
@@ -54,24 +56,28 @@ local function each(list, fn)
 end
 
 local function bloom()
+  local B = Compose.BLOOM
   print("style\tradius\tside\tleast\tmedian\tlargest")
   each(opts.styles, function(style)
     each(opts.radii, function(radius)
       local R = assert(tonumber(radius), USAGE)
-      local reach = { left = {}, down = {}, right = {}, up = {} }
+      local reach = { left = {}, down = {}, right = {}, up = {}, oval = {} }
       Tune._with({ hero = { style = style } }, function()
         for seed = 1, seeds do
-          local far = { left = 0, down = 0, right = 0, up = 0 }
+          local far = { left = 0, down = 0, right = 0, up = 0, oval = 0 }
           local pt = Paint.new({ backend = "pdf" })
           pt.probe = function(x, y, pad)
             far.left, far.right = math.max(far.left, pad - x), math.max(far.right, pad + x)
             far.down, far.up = math.max(far.down, pad - y), math.max(far.up, pad + y)
+            local u = (math.abs(x) + pad) / B.side
+            local v = (math.abs(y) + pad) / (y < 0 and B.down or B.up)
+            far.oval = math.max(far.oval, math.sqrt(u * u + v * v))
           end
           Flower.hero(pt, Rng.new(seed):fork("hero"), { 0, 0, R })
           for side, v in pairs(far) do reach[side][seed] = v / R end
         end
       end)
-      for _, side in ipairs({ "left", "down", "right", "up" }) do
+      for _, side in ipairs({ "left", "down", "right", "up", "oval" }) do
         local v = reach[side]
         table.sort(v)
         print(string.format("%s\t%g\t%s\t%.2f\t%.2f\t%.2f", style, R, side, v[1], v[math.ceil(#v / 2)], v[#v]))

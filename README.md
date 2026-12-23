@@ -462,7 +462,11 @@ without these settings every page is drawn as before.
   The perimeter band (`layout=perimeter`), of flora or of a pattern, runs past
   the top inset and the header clip to the paper's top, so a theme that draws
   in its top margin outside the text block reserves that rectangle, or the
-  band paints over it.
+  band paints over it. A rectangle over the running-head mark moves the mark
+  down or makes it smaller. Where that would put it on the corner bloom the
+  mark is left out, and the log says so;
+  `\florasetup{tune={gesture={mark_over_bloom=1}}}` (or `\florathispage`,
+  for one page) keeps it there.
 - `\florabackground[top]{color}{height}` paints a band under the flora at
   the top (or `bottom`) of the page; height `0pt` removes it.
 - `\floratextblockx{left}{right}` gives the text block's horizontal limits,

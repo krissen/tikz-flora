@@ -77,15 +77,80 @@ local function mark_reach()
   return MARK_CLEAR
 end
 
+-- The hero bloom {x, y, R} of a plant spec whose margins (layout.lua) are
+-- `m`, under `cfg` (tune.compose). It depends on the page's geometry and
+-- tune alone, neither on the seed nor on what grows, so the running-head
+-- mark can be placed against it without growing the page.
+local function hero_at(spec, m, cfg)
+  local mw = m.x1 - m.x0
+  local top = (spec.header == "body" and spec.body_top) or spec.header_y or spec.text.y1
+  local inset = spec.top_inset or Tune.gesture.top_inset or 0
+  if inset > 0 then top = math.min(top, spec.height - inset) end
+  local R = G.clamp(mw * cfg.hero, cfg.hero_min or 28, cfg.hero_max or 80)
+  -- With a header mode set (a presentation's narrow margin), the hero may
+  -- use the whole margin up to the text block, not just the inset growing
+  -- region: on a 1 cm margin that is a visible bloom, not a clipped sliver.
+  local hw = math.max(1, spec.text.x0 - 2)
+  if spec.header then R = math.min(R, math.max(1, (hw - 4) * 0.45)) end
+  -- As in the reference, the hero's heart sits just below the running-head
+  -- rule, so the bloom fills the top corner of the page up to the paper's
+  -- edge (its projected top kept HERO_TOP pt inside it).
+  local _, rh = F.tilt(0, 0, R, Tune.hero.tilt)
+  local clip_y
+  if (Tune.gesture.header_clip or 0) > 0 and spec.frametitle and spec.header_y then
+    clip_y = spec.header_y - (Tune.gesture.header_gap or 0)
+  end
+  local hy
+  if spec.header == "body" and spec.body_top then
+    -- The whole bloom sits below the measured title, not across it.
+    hy = math.min(spec.body_top - rh - 2 - (cfg.hero_shift or 0), spec.height - HERO_TOP - rh)
+    if inset > 0 then hy = math.min(hy, spec.height - inset - rh - 2) end
+  else
+    hy = math.min(top - R * 0.32 - (cfg.hero_shift or 0), spec.height - HERO_TOP - rh)
+    if clip_y then hy = math.min(hy, clip_y - rh - 2) end
+  end
+  local cx = spec.header and math.max(math.min(m.x0 + mw * 0.5, hw - R - 2), R + 2)
+    or G.clamp(m.x0 + mw * 0.5, m.x0 + R * 0.75, m.x1 - R * 0.95)
+  return { cx, hy, R }
+end
+
+-- An oval round the hero that holds its petals in every bloom style, as
+-- shares of its radius to the sides, down and up of its centre. Measured
+-- over 300 seeds a style by `just mark-measure bloom --seeds 300 --styles
+-- wedge,fan,round,soft,obovate`: the wedge reaches furthest, 1.12, 1.07 and
+-- 0.78, and its petals on the diagonals need the oval a little wider. It is
+-- cut into BLOOM_STRIPS boxes that cover it, as clear_place's obstacles are.
+local BLOOM_SIDE, BLOOM_DOWN, BLOOM_UP, BLOOM_STRIPS = 1.18, 1.14, 0.84, 12
+C.BLOOM = { side = BLOOM_SIDE, down = BLOOM_DOWN, up = BLOOM_UP }
+local function bloom_boxes(spec)
+  local x, y, R = table.unpack(hero_at(spec, Layout.margins(spec), Tune.compose))
+  local out = {}
+  for i = 0, BLOOM_STRIPS - 1 do
+    local v0, v1 = 2 * i / BLOOM_STRIPS - 1, 2 * (i + 1) / BLOOM_STRIPS - 1
+    -- The strip is as wide as the oval at its edge nearer the centre.
+    local near = math.min(math.abs(v0), math.abs(v1))
+    local half = BLOOM_SIDE * R * math.sqrt(1 - near * near)
+    local ry = R * (v1 <= 0 and BLOOM_DOWN or BLOOM_UP)
+    out[#out + 1] = { x - half, y + v0 * ry, x + half, y + v1 * ry }
+  end
+  return out
+end
+
 -- What a plant spec's mark must keep clear of besides its band: the
 -- reserved boxes, which clip the page (C.frames), and the forbidden corner
 -- of a frame's notch clip (clip_x1, clip_y1), as {x0, y0, x1, y1} in the
--- frame's coordinates.
+-- frame's coordinates. On a page with reserves, `unreserved` lists them
+-- without the reserves and `bloom` the hero's boxes, for mark_at to tell
+-- a mark a reserve has pushed onto the bloom; gesture.mark_over_bloom
+-- turns that off.
 local function mark_obstacles(spec)
   local out = {}
   for _, r in ipairs(spec.reserve or {}) do out[#out + 1] = { r[1], r[2], r[3], r[4] } end
+  local reserved = #out > 0 and (Tune.gesture.mark_over_bloom or 0) <= 0
+  if reserved then out.unreserved, out.bloom = {}, bloom_boxes(spec) end
   if spec.clip_x1 then
     out[#out + 1] = { spec.clip_x1, 0, spec.width, spec.clip_y1 or spec.height }
+    if reserved then out.unreserved[1] = out[#out] end
   end
   return out
 end
@@ -162,6 +227,25 @@ local function clear_place(ceil, lo, hx, min, reach, obstacles)
   return nil
 end
 
+-- Whether a reserve has moved a mark of `size` with its box top at `top`,
+-- or made it smaller, and it then comes as near the bloom as clear_place
+-- lets it come to no obstacle. The mark of a page whose reserves leave it
+-- where it was may touch the bloom, as on a page without any.
+local function pushed_onto_bloom(size, top, ceil, lo, hx, min, reach, obstacles)
+  if not obstacles.bloom then return false end
+  local size0, top0 = clear_place(ceil, lo, hx, min, reach, obstacles.unreserved)
+  if size == size0 and top == top0 then return false end
+  local e = reach * size + MARK_HEAD
+  local half = size / 2 + e
+  for _, o in ipairs(obstacles.bloom) do
+    if o[3] > hx - half + EXACT and o[1] < hx + half - EXACT
+      and o[4] > top - size - e + EXACT and o[2] < top + e - EXACT then
+      return true
+    end
+  end
+  return false
+end
+
 -- C.header_mark once its bounds, the smallest mark `min`, the mark's reach
 -- and its obstacles are known.
 local function mark_at(lines, stem_runs, ceil, x0, x1, hx, min, reach, obstacles)
@@ -176,6 +260,9 @@ local function mark_at(lines, stem_runs, ceil, x0, x1, hx, min, reach, obstacles
   if band < min then return nil, band end
   local size, top = clear_place(ceil, floor + MARK_INK, hx, min, reach or 0, obstacles or {})
   if not size then return nil, band end
+  if obstacles and pushed_onto_bloom(size, top, ceil, floor + MARK_INK, hx, min, reach or 0, obstacles) then
+    return nil, band, "bloom"
+  end
   local y = top - size / 2
   -- The rule runs right from the mark until a foot run beside it begins,
   -- or an obstacle across its line; one that covers its start leaves it out.
@@ -216,7 +303,9 @@ end
 -- where the page's plants run their main stems along a foot (C.frames).
 -- The mark is also kept whole clear of the page's reserved boxes and a
 -- frame's notch clip (mark_obstacles): moved down its band, made smaller,
--- or left out; its rule stops short of them.
+-- or left out; its rule stops short of them. A mark that a reserve would so
+-- push onto the corner bloom is left out too, and "bloom" returned third,
+-- unless gesture.mark_over_bloom keeps it there.
 function C.header_mark(spec, inset, clip_y)
   local ceil, x0, x1, hx = mark_bounds(spec, inset, clip_y)
   return mark_at(spec.lines, spec.stem_runs, ceil, x0, x1, hx, Tune.gesture.mark_min,
@@ -339,37 +428,9 @@ local function plant(spec, pt, prog)
   local edge = spec.edge or 16
   local g, m = Layout.region(spec)
   local mw = m.x1 - m.x0
-  local top = (spec.header == "body" and spec.body_top) or spec.header_y or spec.text.y1
-  local inset = spec.top_inset or Tune.gesture.top_inset or 0
-  if inset > 0 then top = math.min(top, spec.height - inset) end
-
   local cfg = Mix.budget(Mix.cfg(Tune.compose, spec.mix), spec.budget)
-  local R = G.clamp(mw * cfg.hero, cfg.hero_min or 28, cfg.hero_max or 80)
-  -- With a header mode set (a presentation's narrow margin), the hero may
-  -- use the whole margin up to the text block, not just the inset growing
-  -- region: on a 1 cm margin that is a visible bloom, not a clipped sliver.
-  local hw = math.max(1, spec.text.x0 - 2)
-  if spec.header then R = math.min(R, math.max(1, (hw - 4) * 0.45)) end
-  -- As in the reference, the hero's heart sits just below the running-head
-  -- rule, so the bloom fills the top corner of the page up to the paper's
-  -- edge (its projected top kept HERO_TOP pt inside it).
-  local _, rh = F.tilt(0, 0, R, Tune.hero.tilt)
-  local clip_y
-  if (Tune.gesture.header_clip or 0) > 0 and spec.frametitle and spec.header_y then
-    clip_y = spec.header_y - (Tune.gesture.header_gap or 0)
-  end
-  local hy
-  if spec.header == "body" and spec.body_top then
-    -- The whole bloom sits below the measured title, not across it.
-    hy = math.min(spec.body_top - rh - 2 - (cfg.hero_shift or 0), spec.height - HERO_TOP - rh)
-    if inset > 0 then hy = math.min(hy, spec.height - inset - rh - 2) end
-  else
-    hy = math.min(top - R * 0.32 - (cfg.hero_shift or 0), spec.height - HERO_TOP - rh)
-    if clip_y then hy = math.min(hy, clip_y - rh - 2) end
-  end
-  local cx = spec.header and math.max(math.min(m.x0 + mw * 0.5, hw - R - 2), R + 2)
-    or G.clamp(m.x0 + mw * 0.5, m.x0 + R * 0.75, m.x1 - R * 0.95)
-  local hero = { cx, hy, R }
+  local hero = hero_at(spec, m, cfg)
+  local R = hero[3]
   -- The clearance field sees the text and the region's edges from here on.
   g:field()
   -- The hero leans back, so its petals cover a flattened oval; it is
@@ -782,13 +843,14 @@ end
 
 -- The page's frames (frames.lua), after its top inset is applied to its
 -- text block, each told the page's foot runs; and that inset. C.frames and
--- C.header_marks lay a page out alike.
-local function page_frames(spec)
+-- C.header_marks lay a page out alike; the latter only places marks, so
+-- it is `quiet`: what the log says of the frames comes with the page.
+local function page_frames(spec, quiet)
   -- A perimeter band, a pattern's (pattern.lua's M.perimeter_band) or
   -- flora's (frames.lua's M.vine), keeps clear of the whole text block,
   -- the frame title in it included, and runs to the paper's top: the block
   -- is not cut down to the inset.
-  if C.perimeter_page(spec) then return Frames.of(spec), 0 end
+  if C.perimeter_page(spec) then return Frames.of(spec, quiet), 0 end
   -- The wreath frames the text below the running head, not the head itself.
   if spec.header == "body" and spec.body_top then
     spec.top_inset = math.max(spec.height - spec.body_top, Tune.gesture.top_inset or 0)
@@ -798,7 +860,7 @@ local function page_frames(spec)
   if inset > 0 and spec.text then
     spec.text.y1 = math.min(spec.text.y1, spec.height - inset)
   end
-  local frames = Frames.of(spec)
+  local frames = Frames.of(spec, quiet)
   C.stem_runs(frames, spec)
   return frames, inset
 end
@@ -826,7 +888,9 @@ end
 --   measured lines are `lines` (page coordinates; spec.lines is not read);
 --   and `lines` cut to those that decide the marks: each line that may
 --   bound a mark from below or crosses its ceiling, whatever its frame.
---   Lines cut to these place the same marks with the same layout.
+--   Lines cut to these place the same marks with the same layout;
+--   and the number of marks left out because a reserve would push them onto
+--   the corner bloom (C.header_mark), for the caller to log C.MARK_LEFT_OUT.
 -- The spec is not changed. In most layouts the frames depend on the text
 -- block, not on the lines, so the layout depends on everything in the spec
 -- but its lines, and pages that differ only in their lines can share one.
@@ -843,6 +907,10 @@ end
 -- several pages can so paint each page's own marks over it, placed by that
 -- page's own geometry.
 local MarkLayout = {}
+-- What the log says, after "flora: page N ", of a page whose mark is left
+-- out for the bloom (init.lua).
+C.MARK_LEFT_OUT = "running-head mark left out: the reserved area pushes it onto the corner bloom"
+  .. " (tune={gesture={mark_over_bloom=1}} keeps it)"
 MarkLayout.__index = MarkLayout
 
 function C.mark_layout(spec)
@@ -853,7 +921,7 @@ function C.mark_layout(spec)
   if s.pattern and require("flora.pattern").applies(s) then return setmetatable({ frames = frames }, MarkLayout) end
   Tune._with(s.tune, function()
     local held = marks_held(s)
-    for k, f in ipairs(page_frames(s)) do
+    for k, f in ipairs(page_frames(s, true)) do
       local fs = f.spec
       if fs.header_y then
         local function bounds()
@@ -873,12 +941,13 @@ end
 
 function MarkLayout:place(lines)
   lines = lines or {}
-  local marks, keep = {}, {}
+  local marks, keep, left_out = {}, {}, 0
   for _, f in ipairs(self.frames) do
     -- The lines as the frame carries them (frames.lua), for the mark.
     local own = f.inv and Frames.carry_lines(lines, f.inv, f.w, f.h) or lines
-    local place = mark_at(own, f.runs, f.ceil, f.x0, f.x1, f.hx, f.min, f.kind_reach, f.obstacles)
+    local place, _, why = mark_at(own, f.runs, f.ceil, f.x0, f.x1, f.hx, f.min, f.kind_reach, f.obstacles)
     if place then marks[#marks + 1] = { frame = f.frame, y = place.y, size = place.size, rule = place.rule } end
+    if why == "bloom" then left_out = left_out + 1 end
     -- Each page line in this frame's coordinates, not cut to the frame: a
     -- line the frame keeps lies inside it, so none the mark needs is lost.
     -- With an obstacle the mark may move down its band, so the line that
@@ -902,7 +971,7 @@ function MarkLayout:place(lines)
   for i, l in ipairs(lines) do
     if keep[i] then cut[#cut + 1] = deep_copy(l) end
   end
-  return marks, cut
+  return marks, cut, left_out
 end
 
 -- C.mark_layout(spec):place(spec.lines), in one call.

@@ -6,6 +6,7 @@ local H = dofile("tests/helper.lua")
 local Compose = require("flora.compose")
 local Frames = require("flora.frames")
 local Orn = require("flora.ornaments")
+local Tune = require("flora.tune")
 
 local K = Compose.MARK
 local W, PH = 453.54, 256.07
@@ -60,7 +61,6 @@ end
 -- the earlier 16 pt sets it. A band between the two holds the mark only
 -- under the default. Around the default: 9.99 is left out, 10 and 10.01 hold.
 do
-  local Tune = require("flora.tune")
   H.check(K.min == 10 and Tune.gesture.mark_min == 10, "the default minimum is 10 pt")
   for _, c in ipairs({ { 9.99, false }, { 10, true }, { 10.01, true } }) do
     local top = PH - 24 - K.head
@@ -452,6 +452,8 @@ end
 -- is shown, and no rule crosses a reserved box or the notch.
 -- Placement holds the mark's box to the ceilings, so this needs every
 -- header kind to paint inside its box vertically; that is checked first.
+-- The rows with a reserve run under gesture.mark_over_bloom too: by default
+-- many of their marks are left out for the corner bloom.
 do
   for _, k in ipairs(Orn.of("header")) do
     for _, size in ipairs({ 10, 13, 20, 26 }) do
@@ -479,12 +481,12 @@ do
     local x0, y0, x1, y1 = extent(k, 3, { 90, 90, 110, 110 })
     over[k.name] = { math.max(0, 90 - x0) / 20, math.max(0, 90 - y0) / 20, math.max(0, x1 - 110) / 20, math.max(0, y1 - 110) / 20 }
   end
-  local function base(mode, seed)
+  local function base(mode, seed, over_bloom)
     local s = slide({ running_head = true, header = mode, lines = { ink(150) } })
     s.layout, s.seed, s.page, s.frametitle = "left", seed, 1, nil
     if mode == "body" then s.body_top = s.text.y1 end
     s.mix = { density = 0.1 }
-    s.tune = { gesture = { top_inset = 20, header_clip = 1, header_gap = 12 } }
+    s.tune = { gesture = { top_inset = 20, header_clip = 1, header_gap = 12, mark_over_bloom = over_bloom } }
     return s
   end
   -- Each row: a name, a change to the spec, and the regions to test in page
@@ -519,13 +521,13 @@ do
     return top
   end
   local cells, failures = 0, 0
-  local function cell(row, mode, path, seed)
-    local s = base(mode, seed)
+  local function cell(row, mode, path, seed, over_bloom)
+    local s = base(mode, seed, over_bloom)
     row.set(s)
     local spec = s
     if path == "marks_only" then
       local marks = Compose.header_marks(s)
-      spec = base(mode, seed); row.set(spec)
+      spec = base(mode, seed, over_bloom); row.set(spec)
       spec.marks_only = marks
     end
     local drawn, rules = {}, {}
@@ -564,7 +566,7 @@ do
       for _, d in ipairs(drawn) do io.write(string.format("  %s %s %s %d: %s %.2f %.2f %.2f %.2f\n", row.name, mode, path, seed, d[1], d[2], d[3], d[4], d[5])) end
       for _, r in ipairs(rules) do io.write(string.format("  %s %s %s %d: rule %.2f..%.2f at %.2f\n", row.name, mode, path, seed, r[1], r[3], r[2])) end
     end
-    local tag = string.format("%s, %s, %s, seed %d", row.name, mode, path, seed)
+    local tag = string.format("%s, %s, %s, seed %d, mark_over_bloom %d", row.name, mode, path, seed, over_bloom)
     local function bad(msg) failures = failures + 1; H.check(false, tag .. ": " .. msg) end
     -- The regions in page coordinates.
     local outs = {}
@@ -594,18 +596,24 @@ do
     end
     return #drawn
   end
-  local placed = 0
+  local placed, kept, kept_cells = 0, 0, 0
   for _, row in ipairs(rows) do
     for _, mode in ipairs({ "margin", "body" }) do
       for _, path in ipairs({ "full", "marks_only" }) do
         for _, seed in ipairs(path == "full" and { 1 } or { 1, 2, 4, 7 }) do
-          placed = placed + cell(row, mode, path, seed)
+          placed = placed + cell(row, mode, path, seed, 0)
+          if row.name:find("reserve") then
+            kept, kept_cells = kept + cell(row, mode, path, seed, 1), kept_cells + 1
+          end
         end
       end
     end
   end
-  H.check(placed > cells / 2, string.format("the matrix must place marks, not only leave them out (%d in %d cells)", placed, cells))
-  print(string.format("whole-or-absent matrix: %d cells, %d marks, %d failures", cells, placed, failures))
+  local default_cells = cells - kept_cells
+  H.check(placed > default_cells / 3, string.format("the matrix must place marks, not only leave them out (%d in %d cells)", placed, default_cells))
+  H.check(kept > kept_cells / 2, string.format("with mark_over_bloom the reserves must leave marks too (%d in %d cells)", kept, kept_cells))
+  print(string.format("whole-or-absent matrix: %d cells, %d marks; with mark_over_bloom %d cells, %d marks; %d failures",
+    default_cells, placed, kept_cells, kept, failures))
   -- Beside an obstacle the place does not depend on the kind: seeds whose
   -- marks are a compass, a rosette, a sunburst and a quatrefoil place them
   -- alike, so a shared drawing's kind lands where the page's own would.
@@ -613,7 +621,7 @@ do
     if not row.ceiling then
       local first
       for _, seed in ipairs({ 1, 2, 4, 7 }) do
-        local s = base("margin", seed)
+        local s = base("margin", seed, 1)
         row.set(s)
         local key = require("flora.serial").encode((Compose.header_marks(s)))
         first = first or key
@@ -649,13 +657,27 @@ local function whole(s, t, hx, ceil, lo, obstacles, tol)
   return true
 end
 
+-- C.header_mark's placement among obstacles. By default a mark a reserve has
+-- pushed onto the corner bloom is left out (tests/test_mark_bloom.lua);
+-- then, and only then, the mark gesture.mark_over_bloom keeps is another:
+-- it is returned, so that the place found is held to the same whether it
+-- is used or not. Second, whether the mark is left out for the bloom.
+local function placed_mark(s)
+  local r, _, why = Compose.header_mark(s)
+  local keep = Tune._with({ gesture = { mark_over_bloom = 1 } }, function() return Compose.header_mark(s) end)
+  local out = why == "bloom"
+  H.check(out and r == nil and keep ~= nil or not out and (r == nil) == (keep == nil)
+    and (r == nil or r.y == keep.y and r.size == keep.size), "mark_over_bloom moves a mark that is not left out for the bloom")
+  return keep, out
+end
+
 -- The two cases from review, with text.x0 = 71 (the mark's centre at 65)
 -- and a free band from 152 to 238.
 do
   local function place(reserve)
     local s = slide({ running_head = true, header_y = 240, lines = { { x0 = 71, x1 = 200, y0 = 140, y1 = 150 } } })
     s.text.x0, s.text.y1, s.reserve = 71, 240, reserve
-    return Compose.header_mark(s)
+    return (placed_mark(s))
   end
   -- A reserve beside the mark, across the whole band: the full size meets
   -- it, but a mark up to (80 - 2 - 65) / 0.76 = 17.11 pt clears it.
@@ -693,7 +715,7 @@ do
     return a + (b - a) * seed / 2147483648
   end
   local SETS, STEP = 500, 0.25
-  local found, returned, witnessed, failures = 0, 0, 0, 0
+  local found, returned, witnessed, failures, bloomed = 0, 0, 0, 0, 0
   for n = 1, SETS do
     local x0 = rnd(24, 90)
     local ink_top = rnd(150, 226)
@@ -704,7 +726,8 @@ do
     end
     local s = slide({ running_head = true, lines = { { x0 = x0, x1 = 200, y0 = ink_top - 10, y1 = ink_top } } })
     s.text.x0, s.reserve = x0, obstacles
-    local r = Compose.header_mark(s)
+    local r, out = placed_mark(s)
+    if out then bloomed = bloomed + 1 end
     local hx, ceil, lo = x0 - 6, 240.09 - K.head, ink_top + K.ink
     local best
     if ceil - lo >= K.min then
@@ -740,8 +763,9 @@ do
     end
   end
   H.check(found > SETS / 4 and found < SETS, string.format("the random sets must hold marks and leave some out (%d of %d)", found, SETS))
-  print(string.format("brute-force cross-check: %d sets, grid finds %d, header_mark returns %d (%d finer than the grid), %d failures",
-    SETS, found, returned, witnessed, failures))
+  print(string.format("brute-force cross-check: %d sets, grid finds %d, header_mark places %d (%d finer than the grid, %d left out for the bloom), %d failures",
+    SETS, found, returned, witnessed, bloomed, failures))
+  H.check(bloomed > 0 and bloomed < returned, "the random sets must hold marks both on the bloom and clear of it")
 end
 
 -- Frames that follow the measured lines (frames.lua: flank's column, the

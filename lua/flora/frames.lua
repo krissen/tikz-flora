@@ -375,9 +375,10 @@ local function layout_frames(spec)
   end
 end
 
-function M.of(spec)
+-- `quiet` leaves the log line out, for a caller that does not paint.
+function M.of(spec, quiet)
   local fs = layout_frames(spec)
-  if (fs.dropped or 0) > 0 and texio then
+  if (fs.dropped or 0) > 0 and texio and not quiet then
     texio.write_nl("log", string.format("flora: page %s layout %s: %d of its frames left bare, the text block lies outside them",
       tostring(spec.page or "?"), tostring(spec.layout), fs.dropped))
   end

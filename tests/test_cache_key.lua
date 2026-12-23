@@ -14,6 +14,12 @@ H.check(type(key)=='string' and #key==32,'cache cannot hash tuning with private 
 H.check(Cache.key(spec,{})==key,'cache key is unstable')
 local other=Tune._with({compose={leaves=Tune.compose.leaves+1}},function() return Cache.key(spec,{}) end)
 H.check(other~=key and Cache.key(spec,{})==key,'cache ignored or retained temporary tuning')
+-- A page that leaves its mark out for the bloom and one that keeps it.
+local kept=Tune._with({gesture={mark_over_bloom=1}},function() return Cache.key(spec,{}) end)
+H.check(kept~=key,'mark_over_bloom in the tuning does not change the key')
+local own={} for k,v in pairs(spec) do own[k]=v end
+own.tune={gesture={mark_over_bloom=1}}
+H.check(Cache.key(own,{})~=key,"a page's own mark_over_bloom does not change the key")
 -- Flora in a perimeter band: its width, form, density and edge each change
 -- the key, so a page cached under one is not used for another.
 local band={width=400,height=300,seed=7,text={x0=60,y0=50,x1=340,y1=250},layout='perimeter'}

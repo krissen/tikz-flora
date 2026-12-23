@@ -4,7 +4,7 @@ tex = { sprint = function(s) emitted[#emitted + 1] = s end }
 texio = { write_nl = function() end }
 package.loaded["flora.compose"] = { page = function()
   return { defs = {}, out = { "FLORA" } }
-end }
+end, header_marks = function() return {}, {}, 0 end }
 local Flora = require("flora.init")
 Flora.add_reserve("0pt", "220pt", "60pt", "250pt")
 Flora.add_reserve("20pt", "230pt", "80pt", "260pt")
