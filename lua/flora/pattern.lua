@@ -2144,13 +2144,27 @@ function M.paint(spec, pt)
       end
       if #failed == 0 then break end
       local r2 = (0.75 * size) ^ 2
-      local walled = 0
-      for _, e in ipairs(keep.entries) do
-        if not e.dead then
-          for _, c in ipairs(failed) do
-            if (e.v.x - c.x) ^ 2 + (e.v.y - c.y) ^ 2 < r2 then e.dead = true; walled = walled + 1; break end
+      -- The failed cells in squares of the reach, so each kept cell looks
+      -- at its neighbours and not at every one of them.
+      local reach, near = 0.75 * size, {}
+      local function square(x, y) return math.floor(x / reach) * 65536 + math.floor(y / reach) end
+      for _, c in ipairs(failed) do
+        local k = square(c.x, c.y)
+        near[k] = near[k] or {}
+        near[k][#near[k] + 1] = c
+      end
+      local function reached(v)
+        for dx = -1, 1 do
+          for dy = -1, 1 do
+            for _, c in ipairs(near[square(v.x + dx * reach, v.y + dy * reach)] or {}) do
+              if (v.x - c.x) ^ 2 + (v.y - c.y) ^ 2 < r2 then return true end
+            end
           end
         end
+      end
+      local walled = 0
+      for _, e in ipairs(keep.entries) do
+        if not e.dead and reached(e.v) then e.dead = true; walled = walled + 1 end
       end
       if walled == 0 then break end
     end
