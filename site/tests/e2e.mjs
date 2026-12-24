@@ -970,11 +970,11 @@ try {
     await ready();
     check(m.url().includes("way=winter"), `a change before a reload is lost: ${m.url()}`);
     await m.waitForTimeout(400);
-    await Promise.all([m.waitForURL(/guide/), picks(["Autumn", "Summer"], "../guide/")]);
+    await Promise.all([m.waitForURL(/guide/), picks(["Autumn", "Spring"], "../guide/")]);
     check(!m.url().includes("way="), `the change was written to another page: ${m.url()}`);
     await m.goBack();
     await ready();
-    check(m.url().includes("way=summer"), `a change before leaving is lost: ${m.url()}`);
+    check(m.url().includes("way=spring"), `a change before leaving is lost: ${m.url()}`);
     await m.close();
   }
 
