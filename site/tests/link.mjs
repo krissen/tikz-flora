@@ -5,11 +5,14 @@
 //   node site/tests/link.mjs
 //
 // It runs in `just test-site`.
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { linkDefaults, linkTable, readLink, writeLink } from "../src/lib/link.js";
+import { setupLine } from "../src/lib/setup.js";
+import { effectiveState } from "../src/lib/state.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const json = (f) => JSON.parse(readFileSync(join(SITE, "public/bake", f), "utf8"));
@@ -110,12 +113,46 @@ for (const q of ["project=memo", "way=nonesuch", "way=__proto__", "way=toString"
   "mix=density=9", "ornaments=moon=6", "ornaments=moon=-1", "palette=hero=nonesuch", "palette=nope=momiji",
   "spin=-1", "perimeterwidth=3", "perimeterflora=x", "stage=up", "stagewidth=101", "stagemargin=0", "growth=on",
   "growthfps=1.5", "letterstyle=x", "letterarch=33", "letterink=x", "backdrop=x", "gilt=x", "giltenv=x",
-  "giltlook=bogus=1,grain=99", "giltlook=grain=", "edge=nonesuch", "scale=99", "patternpalette=band=nonsense,foo=gold",
+  "giltlook=bogus=1,grain=99", "giltlook=grain=",
+  "pattern=&patternpalette=band=gold:9", "patternpalette=band=momiji:", "patternpalette=band=momiji:..:..",
+  "patternpalette=band=gold:9.9.9", "patternpalette=band=paper:0.5", "patternpalette=band=look:0.5",
+  "patternpalette=band=momiji:2", "patternpalette=band=momiji:0.5:", "patternpalette=band=none", "edge=nonesuch", "scale=99", "patternpalette=band=nonsense,foo=gold",
   "nonesuch=1", "%=%&&=", "seed="]) {
   let got;
   try { got = read(q); } catch (e) { check(false, `?${q} throws: ${e.message}`); continue; }
   check(isDeepStrictEqual(got, linkDefaults(meta, manifest)), `?${q} changes the state`);
 }
+
+// Every value a link can carry, at its bounds, is one the engine takes in
+// the line it gives.
+const queries = [""];
+for (const c of catalog.colourways) queries.push(`way=${c.name}`);
+for (const p of catalog.patterns) queries.push(`pattern=${p.name}`);
+for (const k of catalog.pattern_keys.map((x) => x.key)) {
+  const row = catalog.settings.find((x) => x.key === k).values;
+  const values = /^[\d.]+ to [\d.]+$/.test(row) ? row.match(/[\d.]+/g) : row.split(",").map((v) => v.trim()).filter(Boolean);
+  for (const p of catalog.patterns) for (const v of values) queries.push(`pattern=${p.name}&hero=rosette&${k}=${v}`);
+}
+const inkNames = [...catalog.inks, ...catalog.ink_groups.map((g) => g.name)];
+for (const role of catalog.pattern_roles) {
+  for (const v of [...inkNames, "paper", "gold", "none", "momiji:0", "momiji:1", "momiji:.5:1", "momiji::0", "blue:1e-1"])
+    queries.push(`pattern=kikko&patternpalette=${role.key}=${v}`);
+}
+for (const part of catalog.parts) for (const v of [...inkNames, "look", "random"]) queries.push(`palette=${part.key}=${v}&spin=999999`);
+for (const k of meta.kinds.map((x) => x[0])) for (const v of k === "density" ? [0.2, 2] : [0, 3]) queries.push(`mix=${k}=${v}`);
+for (const s of catalog.ornaments) for (const k of s.kinds) queries.push(`ornaments=${k.key}=0`, `ornaments=${k.key}=5`);
+for (const env of catalog.gilt.looks.map((l) => l.name)) {
+  for (const k of catalog.gilt.keys) queries.push(`giltenv=${env}&giltlook=${k.key}=${k.min}`, `giltenv=${env}&giltlook=${k.key}=${k.max}`);
+}
+queries.push("giltlook=window_foot=0.5,window_top=0.2", "giltlook=window_foot=0.3,window_top=0.3", "seed=1", "seed=99999",
+  "layout=perimeter&perimeterwidth=4&perimeterflora=corners&perimeterdensity=sparse", "layout=perimeter&perimeterwidth=40");
+// The theme's own keys (beamer-floral) are not the engine's.
+const engineLine = (q) => setupLine(effectiveState(read(q), meta), meta)
+  .replace(/^\\florasetup\{(.*)\}$/, "$1").replace(/, (growth|stage)[a-z ]*=[^,}]*/g, "");
+const refused = execFileSync("texlua", [join("site", "tests", "link_parse.lua")], {
+  cwd: join(SITE, ".."), input: queries.map(engineLine).join("\n") + "\n", encoding: "utf8", timeout: 60000,
+}).trim().split("\n").filter(Boolean);
+check(refused.length === 0, `the engine refuses ${refused.length} of ${queries.length} lines:\n${refused.slice(0, 15).join("\n")}`);
 
 // The links in use.
 check(read("way=summer").seed === 83 && read("way=summer").way === "summer", "?way=summer does not open summer");

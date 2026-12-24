@@ -33,7 +33,7 @@
   const isInk = (v) => Boolean(ramps[v]);
   const isGroup = (v) => Boolean(meta.groupInks[v]);
   const shownInk = (v) => v === "look" ? lookInk : v;
-  const title = (v) => v === "look" ? (lookInk === "paper" ? "Paper" : lookInk === "gold" ? "Gold" : lookInk === "random" ? "Random ink" : isInk(lookInk) ? describe(ramps[lookInk]) : isGroup(lookInk) ? `${lookInk} inks` : lookLabel) : v === "random" ? "Random ink" : isInk(v) ? describe(ramps[v]) : `${v} inks`;
+  const title = (v) => v === "look" ? (lookInk === "paper" ? "Paper" : lookInk === "gold" ? "Gold" : lookInk === "random" ? "Random ink" : isInk(lookInk) ? describe(ramps[lookInk]) : isGroup(lookInk) ? `${lookInk} inks` : lookLabel) : v === "random" ? "Random ink" : v === "none" ? "None" : isInk(v) ? describe(ramps[v]) : `${v} inks`;
 
   async function toggle() {
     open = !open;

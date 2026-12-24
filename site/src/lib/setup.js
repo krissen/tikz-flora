@@ -143,14 +143,19 @@ export function patternFromQuery(query, meta) {
   const roleValues = new Set([
     ...(meta.catalog?.inks ?? []),
     ...(meta.catalog?.ink_groups ?? []).map((g) => g.name),
-    "look", "paper", "gold",
   ]);
+  // The forms are settings.lua's: an ink or group bare, :L, :L:share or
+  // ::share (L and share 0 to 1); look, paper, gold and, for the ground,
+  // none only bare.
+  const bare = new Set(["look", "paper", "gold"]);
+  const unit = (t) => /^\+?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t) && Number(t) <= 1;
   for (const kv of (query.get("patternpalette") ?? "").split(",")) {
     const [k, v] = kv.split("=").map((x) => x.trim());
     if (!k || !v || !roleKeys.has(k)) continue;
-    const base = v.split(":")[0];
-    const rest = v.slice(base.length);
-    if (roleValues.has(base) && (rest === "" || /^(:[\d.]*)(:[\d.]*)?$/.test(rest))) state.roles[k] = v;
+    const [base, ...rest] = v.split(":");
+    const formed = rest.length === 0 || (rest.length === 1 && unit(rest[0]))
+      || (rest.length === 2 && (rest[0] === "" || unit(rest[0])) && unit(rest[1]));
+    if (roleValues.has(base) ? formed : !rest.length && (bare.has(base) || (base === "none" && k === "ground"))) state.roles[k] = v;
   }
   for (const k of s.keys) {
     const v = query.get(k);
