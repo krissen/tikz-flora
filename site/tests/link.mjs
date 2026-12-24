@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { linkDefaults, linkTable, readLink, writeLink } from "../src/lib/link.js";
 import { setupLine } from "../src/lib/setup.js";
-import { effectiveState } from "../src/lib/state.js";
+import { BAND_DENSITIES, BAND_FLORAS, effectiveState } from "../src/lib/state.js";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const json = (f) => JSON.parse(readFileSync(join(SITE, "public/bake", f), "utf8"));
@@ -96,12 +96,39 @@ for (const project of ["article", "book", "beamer"]) {
 check(linkTable(meta, manifest).every((r) => write(all).includes(`${r.key}=`)), "a table row writes nothing for the whole state");
 
 // A choice the panel holds but linkDefaults does not is missed above, so the
-// panel's own $state is read too: these are not choices.
+// panel's own $state is read too: these are not choices. Each choice must
+// also be taken from the link and written from the panel, under its own
+// name (the layout, an index there, apart).
 const NOT_LINKED = new Set(["linked", "meta", "allPages", "status", "busy", "loading", "progress", "copied"]);
-const held = [...readFileSync(join(SITE, "src/lib/Mixer.svelte"), "utf8").matchAll(/let (\w+) = \$state\(/g)].map((m) => m[1]);
+const mixer = readFileSync(join(SITE, "src/lib/Mixer.svelte"), "utf8");
+const held = [...mixer.matchAll(/let (\w+) = \$state(?:\.raw)?\(/g)].map((m) => m[1]);
+const choices = Object.keys(linkDefaults(meta, manifest));
 for (const name of held)
-  check(NOT_LINKED.has(name) || name in linkDefaults(meta, manifest), `the panel's ${name} is not in linkDefaults`);
+  check(NOT_LINKED.has(name) || choices.includes(name), `the panel's ${name} is not in linkDefaults`);
 check(held.length > NOT_LINKED.size, "the panel's $state was not found");
+const names = (re) => (mixer.match(re)?.[1] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const taken = names(/\(\{([^}]*)\} = link\);/);
+const written = names(/\$state\.snapshot\(\{([^}]*)\}\), meta, allPages\)/);
+check(/layout = pages\.findIndex\(\(p\) => p\.layout === link\.layout\)/.test(mixer), "the panel does not take the link's layout");
+for (const name of choices) {
+  if (name === "layout") check(written.includes("layout: pages[layout].layout"), "the panel does not write its layout");
+  else {
+    check(taken.includes(name), `the panel does not take the link's ${name}`);
+    check(written.includes(name), `the panel does not write its ${name}`);
+  }
+}
+
+// Every value of the listed choices, and the engine's band lists among them.
+for (const row of linkTable(meta, manifest).filter((r) => r.values)) {
+  for (const v of row.values) {
+    const got = read(`${row.key}=${v}`);
+    check(row.path.split(".").reduce((x, k) => x[k], got) === v && isDeepStrictEqual(read(write(got)), got), `${row.key}=${v} does not survive the round trip`);
+  }
+}
+for (const [key, list] of [["perimeterflora", BAND_FLORAS], ["perimeterdensity", BAND_DENSITIES]]) {
+  const engine = catalog.settings.find((x) => x.key === key).values.split(",").map((v) => v.trim());
+  check(isDeepStrictEqual(list, engine), `${key}: the panel offers ${list}, the engine takes ${engine}`);
+}
 
 // Every listed value of the colourways, patterns and groups.
 for (const c of catalog.colourways) check(read(`way=${c.name}`).way === c.name, `way=${c.name} is not read`);

@@ -37,6 +37,13 @@ export const NUMERIC_FIELDS = {
   perimeterWidth: { min: 4, max: 40, integer: true },
 };
 
+// The choices the panel's buttons and the link share. The band's two are
+// band.lua's FLORAS and DENSITIES; stage and growth are the theme's.
+export const BAND_FLORAS = ["vine", "pinwheel", "corners"];
+export const BAND_DENSITIES = ["dense", "open", "sparse"];
+export const STAGE_MODES = [["off", "Off"], ["right", "Right"], ["left", "Left"]];
+export const GROWTH_MODES = [["off", "Off"], ["overlays", "Overlays"], ["timed", "Timed"]];
+
 // The bounds of the weight sliders, for the panel and the link.
 export const SLIDERS = {
   density: { min: 0.2, max: 2 },

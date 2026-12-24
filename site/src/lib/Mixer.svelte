@@ -4,7 +4,7 @@
   import { url } from "./urls.js";
   import { meta as loadMeta, render, show, px, drawnBy } from "./render.js";
   import { setupLine, jobFromState, documentFor, patternDefaults, finishesFor, glintFor, TITLE_PAGES, ARCHES } from "./setup.js";
-  import { effectiveState, patternGroups as groupsOf, NUMERIC_FIELDS, SLIDERS, numericOk } from "./state.js";
+  import { effectiveState, patternGroups as groupsOf, NUMERIC_FIELDS, SLIDERS, BAND_FLORAS, BAND_DENSITIES, STAGE_MODES, GROWTH_MODES, numericOk } from "./state.js";
   import { shows } from "./visibility.js";
   import InkPicker from "./InkPicker.svelte";
   import COLOURWAYS from "./colourways.json";
@@ -355,7 +355,7 @@
       {#if project === "beamer" && !eff.titleLayout}
       <fieldset class="choices">
         <legend class="sc">Stage</legend>
-        {#each [["off", "Off"], ["right", "Right"], ["left", "Left"]] as [k, name]}
+        {#each STAGE_MODES as [k, name]}
           <button type="button" aria-pressed={stage.mode === k} onclick={() => { stage.mode = k; changed(); }}>{name}</button>
         {/each}
       </fieldset>
@@ -384,7 +384,7 @@
         {#if on("perimeterflora")}
         <span class="grouplabel" id="band-flora-h" title="perimeterflora">Band flora</span>
         <div class="choices" role="group" aria-labelledby="band-flora-h">
-          {#each ["vine", "pinwheel", "corners"] as v}
+          {#each BAND_FLORAS as v}
             <button type="button" aria-pressed={band.flora === v} onclick={() => { band.flora = v; changed(); }}>{v}</button>
           {/each}
         </div>
@@ -392,7 +392,7 @@
         {#if on("perimeterdensity")}
         <span class="grouplabel" id="band-density-h" title="perimeterdensity">Vine density</span>
         <div class="choices" role="group" aria-labelledby="band-density-h">
-          {#each ["dense", "open", "sparse"] as v}
+          {#each BAND_DENSITIES as v}
             <button type="button" aria-pressed={band.density === v} onclick={() => { band.density = v; changed(); }}>{v}</button>
           {/each}
         </div>
@@ -579,7 +579,7 @@
       <details class="growth">
         <summary id="growth-h">Growth</summary>
         <div class="choices" role="group" aria-labelledby="growth-h">
-          {#each [["off", "Off"], ["overlays", "Overlays"], ["timed", "Timed"]] as [k, name]}
+          {#each GROWTH_MODES as [k, name]}
             <button type="button" aria-pressed={growth.mode === k} onclick={() => { growth.mode = k; changed(); }}>{name}</button>
           {/each}
         </div>

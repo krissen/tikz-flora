@@ -7,7 +7,7 @@
 // choice in the panel goes into linkDefaults and the table;
 // tests/link.mjs fails until it does.
 import COLOURWAYS from "./colourways.json" with { type: "json" };
-import { numericOk, patternGroups, SLIDERS } from "./state.js";
+import { numericOk, patternGroups, BAND_DENSITIES, BAND_FLORAS, GROWTH_MODES, SLIDERS, STAGE_MODES } from "./state.js";
 import { ARCHES, patternDefaults, patternFromQuery } from "./setup.js";
 
 const inProject = (manifest, project) =>
@@ -62,7 +62,7 @@ const one = (key, path, parse) => ({
   write: (s, base) => (at(s, path) === at(base, path) ? null : String(at(s, path))),
   read: (s, text) => { const v = parse(text, s); if (v !== undefined) put(s, path, v); },
 });
-const oneOf = (key, path, values) => one(key, path, (t) => values.find((v) => String(v) === t));
+const oneOf = (key, path, values) => ({ ...one(key, path, (t) => values.find((v) => String(v) === t)), path, values });
 const field = (key, path, name) => one(key, path, (t) => (numericOk(name, t) ? Number(t) : undefined));
 // A table of values, written as k=v,k=v: only the entries that differ.
 const table = (key, path, parse) => ({
@@ -125,12 +125,12 @@ export function linkTable(meta, manifest) {
     table("palette", "palette", (k, v) => (meta.parts.some((p) => p[0] === k) && inks.includes(v) ? v : undefined)),
     one("spin", "spin", (t) => (/^\d{1,6}$/.test(t) ? Number(t) : undefined)),
     field("perimeterwidth", "band.width", "perimeterWidth"),
-    oneOf("perimeterflora", "band.flora", ["vine", "pinwheel", "corners"]),
-    oneOf("perimeterdensity", "band.density", ["dense", "open", "sparse"]),
-    oneOf("stage", "stage.mode", ["off", "right", "left"]),
+    oneOf("perimeterflora", "band.flora", BAND_FLORAS),
+    oneOf("perimeterdensity", "band.density", BAND_DENSITIES),
+    oneOf("stage", "stage.mode", STAGE_MODES.map(([k]) => k)),
     field("stagewidth", "stage.width", "stageWidth"),
     field("stagemargin", "stage.margin", "stageMargin"),
-    oneOf("growth", "growth.mode", ["off", "overlays", "timed"]),
+    oneOf("growth", "growth.mode", GROWTH_MODES.map(([k]) => k)),
     field("growthduration", "growth.duration", "growthDuration"),
     field("growthfps", "growth.fps", "growthFps"),
     oneOf("letterstyle", "letters.style", meta.catalog.letters.styles.map((x) => x.name)),
