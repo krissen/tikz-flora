@@ -932,6 +932,52 @@ try {
     await m.close();
   }
 
+  // What is set is written to the URL, and a reload opens on it again,
+  // without adding to the history.
+  {
+    const m = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const line = () => m.locator(".controls pre code").textContent();
+    const ready = () => m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    await m.goto(MIXER + "?renderer=canvas2d");
+    await ready();
+    const history = await m.evaluate(() => window.history.length);
+    await m.getByRole("button", { name: "Beamer", exact: true }).click();
+    await m.getByRole("button", { name: "Summer" }).click();
+    await m.getByRole("radio", { name: "Perimeter" }).check({ force: true });
+    await m.locator(".row", { hasText: "Perimeter width" }).locator("input").fill("20");
+    await m.locator(".row", { hasText: /^Seed/ }).locator("input").fill("4711");
+    await m.getByRole("button", { name: "Geometry", exact: true }).click();
+    await m.locator("details.backdrop button", { hasText: "Dark page" }).evaluate((b) => b.click());
+    await m.waitForURL(/backdrop=dark/);
+    const [set, address] = [await line(), m.url()];
+    for (const q of ["renderer=canvas2d", "project=beamer", "way=summer", "layout=perimeter", "perimeterwidth=20", "seed=4711", "pattern=kikko"])
+      check(address.includes(q), `${q} is not in the URL: ${address}`);
+    await m.reload();
+    await ready();
+    check(await line() === set && m.url() === address, `a reload lost the state: ${await line()} (${m.url()}), was ${set} (${address})`);
+    check(await m.evaluate(() => window.history.length) === history, "writing the URL added to the history");
+    // A change followed at once by a reload, and two close together followed
+    // by leaving the page, are both kept, and only on the mixer's address.
+    const picks = (names, then) => m.evaluate(async ([ns, to]) => {
+      for (const n of ns) {
+        [...document.querySelectorAll(".ways button")].find((b) => b.textContent.includes(n)).click();
+        await Promise.resolve();
+      }
+      if (to) location.href = to; else location.reload();
+    }, [names, then]);
+    await m.waitForTimeout(600);
+    await Promise.all([m.waitForEvent("load"), picks(["Winter"])]);
+    await ready();
+    check(m.url().includes("way=winter"), `a change before a reload is lost: ${m.url()}`);
+    await m.waitForTimeout(600);
+    await Promise.all([m.waitForURL(/guide/), picks(["Autumn", "Spring"], "../guide/")]);
+    check(!m.url().includes("way="), `the change was written to another page: ${m.url()}`);
+    await m.goBack();
+    await ready();
+    check(m.url().includes("way=spring"), `a change before leaving is lost: ${m.url()}`);
+    await m.close();
+  }
+
   // The home page shows the four seasons; one opens in the mixer, which
   // names it in the setup line, and one changed ink follows it there.
   await page.goto(URL);

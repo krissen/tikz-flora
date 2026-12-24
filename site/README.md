@@ -5,7 +5,7 @@ The tikz-flora site, a Vite and Svelte app published on GitHub Pages under `/tik
 | Page | Entry | Contents |
 |---|---|---|
 | `/` | `index.html`, `src/pages/Home.svelte` | The title page, the colourways, the grow animation, the example document and the contents |
-| `/mixer/` | `mixer/index.html`, `src/lib/Mixer.svelte` | The live mixer, full screen; `?way=N` opens on colourway N |
+| `/mixer/` | `mixer/index.html`, `src/lib/Mixer.svelte` | The live mixer, full screen; `?way=NAME` opens on a colourway |
 | `/ornaments/` | `ornaments/index.html`, `src/lib/Gallery.svelte` | Every ornament kind, by slot |
 | `/guide/` | `guide/index.html`, `src/lib/Guide.svelte` | Setup, settings and credits |
 
@@ -104,17 +104,22 @@ perimeter band's controls stand with the layout choice, as does the
 stage. Four engine keys have no control on purpose: `tune` (free text for
 the package's own tuning), `cache` (a compile's render cache), `giltdpi`
 (a print resolution) and `header` (the baked page's furniture) — they are
-in the line's guide, not the panel. A link to the mixer opens the choices
-its query names: `project`, `expression`, `layout`, `way` (any colourway the
-catalog lists — the panel's seven with their seeds, `way=original` the
-package's own), `backdrop`, `gilt`, `giltenv`
-and `giltlook`, and `pattern` with its keys and `patternpalette` roles
-(unknown values are skipped; `expression=geometry` with no `pattern` opens
-on kikko, and an unknown `pattern` opens on Flora). It does not carry the seed (beyond a
-colourway's own), the mix and ornament weights, the palette inks, the band
-keys, the stage, Growth or the title lettering: those start at their
-defaults, or at the opened colourway's inks. The mixer reads the query when
-it loads; changing a control does not write the query back.
+in the line's guide, not the panel.
+
+The panel's choices are kept in the URL, so a reload or a shared link opens with them set. `src/lib/link.js` has one table of keys, used to read the URL on load and to write it as the panel changes. Only that which differs from the opening state is written. Unknown or invalid values are ignored; other keys, such as `renderer`, are left alone.
+
+| Part of the panel | Keys |
+|---|---|
+| Page | `project`, `layout`, `expression`, `seed`, `backdrop` |
+| Colours | `way` (any colourway in the catalog; the panel's seven bring their own seeds, and `original` is the package's own), `palette`, `spin` |
+| Plants | `mix`, `ornaments` |
+| Pattern | `pattern`, the catalog's pattern keys (`edge`, `hero`, `scale` and others), `patternpalette` |
+| Perimeter band | `perimeterwidth`, `perimeterflora`, `perimeterdensity` |
+| Slides | `stage`, `stagewidth`, `stagemargin`, `growth`, `growthduration`, `growthfps` |
+| Title lettering | `letterstyle`, `letterarch`, `letterink` |
+| Gilt | `gilt`, `giltenv`, `giltlook` |
+
+`mix`, `ornaments`, `palette`, `patternpalette` and `giltlook` take a list, `name=value,name=value`. A `pattern` without `expression` opens Geometry, `expression=geometry` without `pattern` opens on kikko, and an unknown `pattern` opens on Flora.
 
 LuaLaTeX runs Lua 5.3 and wasmoon runs Lua 5.4. `just test-lua54` checks
 that both paint identical pages.

@@ -3,14 +3,18 @@
   import { contentPending } from "./content.js";
   import { url } from "./urls.js";
   import { meta as loadMeta, render, show, px, drawnBy } from "./render.js";
-  import { setupLine, jobFromState, documentFor, patternDefaults, patternFromQuery, finishesFor, glintFor, TITLE_PAGES, ARCHES } from "./setup.js";
-  import { effectiveState, NUMERIC_FIELDS, numericOk } from "./state.js";
+  import { setupLine, jobFromState, documentFor, patternDefaults, finishesFor, glintFor, TITLE_PAGES, ARCHES } from "./setup.js";
+  import { effectiveState, patternGroups as groupsOf, NUMERIC_FIELDS, SLIDERS, BAND_FLORAS, BAND_DENSITIES, STAGE_MODES, GROWTH_MODES, numericOk } from "./state.js";
   import { shows } from "./visibility.js";
   import InkPicker from "./InkPicker.svelte";
   import COLOURWAYS from "./colourways.json";
   import { face } from "./ink.js";
+  import { readLink, writeLink } from "./link.js";
 
+  // The link's choices (link.js) are read once the catalog has loaded.
   const query = new URLSearchParams(globalThis.location?.search ?? "");
+  // Set once they are in place: only then is the URL written.
+  let linked = $state(false);
   // What each palette part is called here; the setup line keeps the key.
   const PART_LABEL = {
     hero: "Main flower", blooms: "Blooms", leaves: "Leaves", leaflets: "Leaflets", stems: "Stems",
@@ -25,31 +29,25 @@
   let ornaments = $state({});
   let palette = $state({});
   let spin = $state(0);
-  // Gilt, as \florasetup's gilt, giltenv and giltlook; ?gilt=vector,
-  // ?giltenv=mirror and ?giltlook=horizon=0.1,grain=0 open on them.
-  let gilt = $state(query.get("gilt") === "vector" ? "vector" : "raster");
-  let giltenv = $state(query.get("giltenv") === "mirror" ? "mirror" : "studio");
-  let giltlook = $state(Object.fromEntries((query.get("giltlook") ?? "").split(",").map((kv) => kv.split("="))
-    .filter(([k, v]) => k && v !== undefined && Number.isFinite(Number(v))).map(([k, v]) => [k.trim(), Number(v)])));
-  // What the page is painted over, as \florasetup's backdrop; ?backdrop=dark
-  // opens on a dark page.
-  let backdrop = $state(query.get("backdrop") === "dark" ? "dark" : "light");
+  // Gilt, as \florasetup's gilt, giltenv and giltlook.
+  let gilt = $state("raster");
+  let giltenv = $state("studio");
+  let giltlook = $state({});
+  // What the page is painted over, as \florasetup's backdrop.
+  let backdrop = $state("light");
   // Growth, the beamer-floral theme's animation (not the engine's; its
   // growth.md). The preview always shows the finished page.
   let growth = $state({ mode: "off", duration: 8, fps: 20 });
   // The project and the expression: the shape of the panel, not of the page
   // alone. An old link without them is Article, and Geometry when a pattern
   // is named, else Flora.
-  let project = $state(["article", "book", "beamer"].includes(query.get("project")) ? query.get("project") : "article");
-  let expression = $state(query.get("expression") === "flora" || query.get("expression") === "geometry"
-    ? query.get("expression") : (query.get("pattern") ? "geometry" : "flora"));
+  let project = $state("article");
+  let expression = $state("flora");
   // What fills the page in Geometry, as \florasetup's pattern, edge, hero,
   // outer and scale: a pattern or group name, remembered across the
-  // expression switch (?pattern=asanoha opens on one; ?edge=, ?hero=,
-  // ?outer= and ?scale= on their values). Entering Geometry with none
-  // named picks kikko. The keys besides the name are the catalog's
-  // pattern_keys, set once it loads.
-  let pattern = $state({ name: query.get("pattern") ?? "", roles: {} });
+  // expression switch. Entering Geometry with none named picks kikko. The
+  // keys besides the name are the catalog's pattern_keys, set once it loads.
+  let pattern = $state({ name: "", roles: {} });
   // The colourway chosen, as state: the inks are not guessed back into one.
   // It starts at the first colourway, whose inks and seed the panel opens
   // on, so the marked button is the page being painted.
@@ -96,14 +94,7 @@
   const keyTitle = (k) => (aboutOf(k) ? `${k} — ${aboutOf(k)}` : k);
   const aboutOf = (k) => meta.catalog.settings.find((x) => x.key === k)?.about;
   let patterns = $derived(meta?.catalog.patterns ?? []);
-  // The groups (tags shared by two or more patterns), with their members.
-  let patternGroups = $derived.by(() => {
-    const by = {};
-    // An opt-in pattern is picked by its own name or the symbol group only
-    // (patterns.lua), so other groups neither list nor count it.
-    for (const p of patterns) for (const t of p.tags) if (!p.opt_in || t === "symbol") (by[t] ??= []).push(p.name);
-    return Object.entries(by).filter(([t, m]) => m.length > 1 && !patterns.some((p) => p.name === t)).sort(([a], [b]) => a.localeCompare(b));
-  });
+  let patternGroups = $derived(groupsOf(patterns));
   // The values a pattern key offers for the pattern or group chosen: a
   // finish only where every pattern the name can pick takes it (lacquer
   // needs a ground, catalog.patterns[].finishes).
@@ -162,52 +153,40 @@
       const [m, man] = await Promise.all([loadMeta(), fetch(url("bake/manifest.json")).then((r) => r.json())]);
       meta = m;
       allPages = man;
-      pattern = patternFromQuery(query, m);
-      // A role nobody has picked stands at the colourway's own ("look").
-      for (const role of m.catalog.pattern_roles) pattern.roles[role.key] ??= "look";
-      // ?pattern= stays only when it names a pattern or a listed group;
-      // an unknown one opens on Flora, as it did before Geometry always
-      // carried a pattern. Geometry with none named opens on kikko.
-      if (pattern.name && !patterns.some((p) => p.name === pattern.name) && !patternGroups.some(([t]) => t === pattern.name)) {
-        pattern.name = "";
-        expression = "flora";
-      } else if (expression === "geometry" && !pattern.name) pattern.name = "kikko";
-      mix = Object.fromEntries(m.kinds.map(([k, , , d]) => [k, d]));
-      ornaments = Object.fromEntries(m.ornaments.flatMap((s) => s.kinds.map(([k, , d]) => [k, d])));
-      // Visitors start on here, so the mixer shows them.
-      for (const k of ["bee", "butterfly", "bird", "snail"]) mix[k] = 1;
-      palette = { ...Object.fromEntries(m.parts), ...m.colourways[COLOURWAYS[0].key] };
-      // ?way=spring opens on that colourway, as its "Use these inks" link
-      // asks, and ?layout=wreath on that layout's page.
-      const params = new URLSearchParams(location.search);
-      const w = COLOURWAYS.findIndex((c) => c.key === params.get("way"));
-      const lay = pages.findIndex((p) => p.layout === params.get("layout"));
-      // A colourway regrows after its pause, on whatever layout is set by then.
-      // ?way= names one (the first included); ?way=original the package's
-      // own; without it the panel opens on the first colourway it shows.
-      let chose = false;
-      // A colourway click resets the roles, but ?way= together with
-      // ?patternpalette= asks for both: the link's roles stand.
-      const rolesFromLink = { ...pattern.roles };
-      if (w >= 0) { useColourway(w); chose = true; }
-      else if (params.get("way") === "original") { useColourway(-1); chose = true; }
-      // Any other colourway the catalog lists opens too, with its inks;
-      // the seed stays the panel's (the seven above carry their own).
-      else if (params.get("way") && m.colourways[params.get("way")]) {
-        way = params.get("way");
-        palette = { ...Object.fromEntries(m.parts), ...m.colourways[way] };
-        spin = 0;
-        chose = true;
-        changed();
-      }
-      if (chose) pattern.roles = rolesFromLink;
-      if (lay >= 0) layout = lay;
-      if (!chose) grow();
+      const link = readLink(query, m, man);
+      ({ project, expression, way, seed, mix, ornaments, palette, spin, pattern, band, stage, growth, letters, backdrop, gilt, giltenv, giltlook } = link);
+      layout = pages.findIndex((p) => p.layout === link.layout);
+      linked = true;
+      grow();
     } catch (e) {
       status = `The mixer could not start: ${e.message}`;
     }
     loading = false;
   }
+
+  // The URL follows the panel. replaceState keeps the back button free. A
+  // change is written at once, so that a reload keeps it; changes closer
+  // together than 400ms (a dragged slider) wait their turn, and leaving the
+  // page writes the one waiting. A reload has chosen its address before
+  // that, and can lose that one. Safari allows 100 replaceState calls in
+  // 30s: 400ms makes 75 of a drag, where 300ms would reach the limit.
+  let written = -Infinity;
+  $effect(() => {
+    if (!linked) return;
+    const search = writeLink(location.search, $state.snapshot({
+      project, expression, layout: pages[layout].layout, way, seed, mix, ornaments, palette, spin,
+      pattern, band, stage, growth, letters, backdrop, gilt, giltenv, giltlook,
+    }), meta, allPages);
+    const write = () => {
+      written = performance.now();
+      history.replaceState(history.state, "", location.pathname + search + location.hash);
+    };
+    const wait = written + 400 - performance.now();
+    if (wait <= 0) return write();
+    const t = setTimeout(write, wait);
+    addEventListener("pagehide", write);
+    return () => { clearTimeout(t); removeEventListener("pagehide", write); };
+  });
 
   async function spec(p) {
     if (!specs.has(p)) {
@@ -377,7 +356,7 @@
       {#if project === "beamer" && !eff.titleLayout}
       <fieldset class="choices">
         <legend class="sc">Stage</legend>
-        {#each [["off", "Off"], ["right", "Right"], ["left", "Left"]] as [k, name]}
+        {#each STAGE_MODES as [k, name]}
           <button type="button" aria-pressed={stage.mode === k} onclick={() => { stage.mode = k; changed(); }}>{name}</button>
         {/each}
       </fieldset>
@@ -406,7 +385,7 @@
         {#if on("perimeterflora")}
         <span class="grouplabel" id="band-flora-h" title="perimeterflora">Band flora</span>
         <div class="choices" role="group" aria-labelledby="band-flora-h">
-          {#each ["vine", "pinwheel", "corners"] as v}
+          {#each BAND_FLORAS as v}
             <button type="button" aria-pressed={band.flora === v} onclick={() => { band.flora = v; changed(); }}>{v}</button>
           {/each}
         </div>
@@ -414,7 +393,7 @@
         {#if on("perimeterdensity")}
         <span class="grouplabel" id="band-density-h" title="perimeterdensity">Vine density</span>
         <div class="choices" role="group" aria-labelledby="band-density-h">
-          {#each ["dense", "open", "sparse"] as v}
+          {#each BAND_DENSITIES as v}
             <button type="button" aria-pressed={band.density === v} onclick={() => { band.density = v; changed(); }}>{v}</button>
           {/each}
         </div>
@@ -501,7 +480,7 @@
         {#if on("density")}
         <label class="row" title={hint("density")}>
           <span>Distance to text</span>
-          <input type="range" min="0.2" max="2" step="0.1" bind:value={mix.density} oninput={changed}>
+          <input type="range" min={SLIDERS.density.min} max={SLIDERS.density.max} step="0.1" bind:value={mix.density} oninput={changed}>
           <output>{mix.density}</output>
         </label>
         {/if}
@@ -558,7 +537,7 @@
       {#if on("density")}
       <label class="row" title={hint("density")}>
         <span>{label("density")}</span>
-        <input type="range" min="0.2" max="2" step="0.1" bind:value={mix.density} oninput={changed}>
+        <input type="range" min={SLIDERS.density.min} max={SLIDERS.density.max} step="0.1" bind:value={mix.density} oninput={changed}>
         <output>{mix.density}</output>
       </label>
       {/if}
@@ -570,7 +549,7 @@
           {#each g.keys as k}
             <label class="row" title={hint(k)}>
               <span>{label(k)}</span>
-              <input type="range" min="0" max="3" step="0.25" bind:value={mix[k]} oninput={changed}>
+              <input type="range" min={SLIDERS.mix.min} max={SLIDERS.mix.max} step="0.25" bind:value={mix[k]} oninput={changed}>
               <output>{mix[k]}</output>
             </label>
           {/each}
@@ -588,7 +567,7 @@
           {#each s.kinds as [k, name]}
             <label class="row">
               <span>{name}</span>
-              <input type="range" min="0" max="5" step="0.5" bind:value={ornaments[k]} oninput={changed}>
+              <input type="range" min={SLIDERS.ornament.min} max={SLIDERS.ornament.max} step="0.5" bind:value={ornaments[k]} oninput={changed}>
               <output>{ornaments[k]}</output>
             </label>
           {/each}
@@ -601,7 +580,7 @@
       <details class="growth">
         <summary id="growth-h">Growth</summary>
         <div class="choices" role="group" aria-labelledby="growth-h">
-          {#each [["off", "Off"], ["overlays", "Overlays"], ["timed", "Timed"]] as [k, name]}
+          {#each GROWTH_MODES as [k, name]}
             <button type="button" aria-pressed={growth.mode === k} onclick={() => { growth.mode = k; changed(); }}>{name}</button>
           {/each}
         </div>

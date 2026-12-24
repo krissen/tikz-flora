@@ -37,6 +37,20 @@ export const NUMERIC_FIELDS = {
   perimeterWidth: { min: 4, max: 40, integer: true },
 };
 
+// The choices the panel's buttons and the link share. The band's two are
+// band.lua's FLORAS and DENSITIES; stage and growth are the theme's.
+export const BAND_FLORAS = ["vine", "pinwheel", "corners"];
+export const BAND_DENSITIES = ["dense", "open", "sparse"];
+export const STAGE_MODES = [["off", "Off"], ["right", "Right"], ["left", "Left"]];
+export const GROWTH_MODES = [["off", "Off"], ["overlays", "Overlays"], ["timed", "Timed"]];
+
+// The bounds of the weight sliders, for the panel and the link.
+export const SLIDERS = {
+  density: { min: 0.2, max: 2 },
+  mix: { min: 0, max: 3 },
+  ornament: { min: 0, max: 5 },
+};
+
 // `v` as a number-field entry stands if it is finite, inside the
 // field's bounds, and whole where the field takes no fraction.
 export function numericOk(field, v) {
@@ -67,6 +81,15 @@ const wayInks = (meta, way) => ({
 });
 
 const catalogPatterns = (meta) => meta?.catalog?.patterns ?? meta?.patterns ?? [];
+
+// The groups (tags shared by two or more patterns), with their members.
+// An opt-in pattern is picked by its own name or the symbol group only
+// (patterns.lua), so other groups neither list nor count it.
+export function patternGroups(patterns) {
+  const by = {};
+  for (const p of patterns) for (const t of p.tags) if (!p.opt_in || t === "symbol") (by[t] ??= []).push(p.name);
+  return Object.entries(by).filter(([t, m]) => m.length > 1 && !patterns.some((p) => p.name === t)).sort(([a], [b]) => a.localeCompare(b));
+}
 
 // The pattern and group members a name can pick (the Mixer's own listing:
 // an opt-in pattern belongs to its own name and to symbol only).
@@ -184,16 +207,22 @@ export function effectiveState(raw = {}, meta = null) {
   const envDefault = meta?.catalog?.gilt?.env ?? "studio";
   const gilt = pageFlora ? (raw.gilt ?? giltDefault) : giltDefault;
   const giltenv = pageFlora ? (raw.giltenv ?? envDefault) : envDefault;
-  // Gilt look keys the catalog does not list, or values outside their
-  // ranges, are dropped here (a link can carry them): written to the
+  // Gilt look keys the catalog does not list for the look in use, values
+  // outside their ranges, and a window foot not below its top
+  // (gilt_look.lua) are dropped here (a link can carry them): written to the
   // line or the job they would fail in the engine's own parser.
   const giltKeys = meta?.catalog?.gilt?.keys;
   const giltlook = {};
   if (pageFlora) {
     for (const [k, v] of Object.entries(raw.giltlook ?? {})) {
       const spec = giltKeys?.find((x) => x.key === k);
-      if (giltKeys && (!spec || !Number.isFinite(Number(v)) || Number(v) < spec.min || Number(v) > spec.max)) continue;
+      if (giltKeys && (!spec || (spec.look && spec.look !== giltenv) || !Number.isFinite(Number(v)) || Number(v) < spec.min || Number(v) > spec.max)) continue;
       giltlook[k] = v;
+    }
+    const window = (k) => Number(giltlook[k] ?? giltKeys?.find((x) => x.key === k)?.defaults[giltenv]);
+    if (giltenv === "studio" && window("window_foot") >= window("window_top")) {
+      delete giltlook.window_foot;
+      delete giltlook.window_top;
     }
   }
   // An emptied or nonsense seed never reaches the line as null: the
