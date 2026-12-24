@@ -106,7 +106,7 @@ the package's own tuning), `cache` (a compile's render cache), `giltdpi`
 (a print resolution) and `header` (the baked page's furniture) — they are
 in the line's guide, not the panel.
 
-The panel's choices are kept in the URL, so a reload or a shared link opens on them. `src/lib/link.js` has one table of keys, used to read the URL on load and to write it as the panel changes. Only what differs from the opening state is written. Unknown or invalid values are ignored, and other keys, such as `renderer`, are left alone.
+The panel's choices are kept in the URL, so a reload or a shared link opens with them set. `src/lib/link.js` has one table of keys, used to read the URL on load and to write it as the panel changes. Only that which differs from the opening state is written. Unknown or invalid values are ignored; other keys, such as `renderer`, are left alone.
 
 | Part of the panel | Keys |
 |---|---|
