@@ -1031,6 +1031,36 @@ do
     H.check(pgfpt:body():find("\\pgfsetbuttcap", 1, true) ~= nil,
       "truchet pgf: no butt-capped band stroke (the core streak is back in pgf)")
   end
+  -- The walling-in looks only near each kept cell and still finds what a
+  -- look at every failed cell finds: random places, many a rounding off a
+  -- whole number of reaches, negative ones too.
+  do
+    local rng, differ, hits = Rng.new(5), 0, 0
+    for round = 1, 200 do
+      local reach = 0.75 * (1 + rng:next() * 40)
+      local function coord()
+        local v = (math.floor(rng:next() * 8) - 4) * reach
+        local r = rng:next()
+        if r < 0.25 then return v * (1 + 2 ^ -52) end
+        if r < 0.5 then return v * (1 - 2 ^ -52) end
+        if r < 0.75 then return v end
+        return v + (rng:next() - 0.5) * reach
+      end
+      local entries, failed = {}, {}
+      for i = 1, 30 do entries[i] = { v = { x = coord(), y = coord() } } end
+      for i = 1, 1 + round % 20 do failed[i] = { x = coord(), y = coord() } end
+      Pattern.wall_in(entries, failed, reach)
+      for _, e in ipairs(entries) do
+        local near = false
+        for _, c in ipairs(failed) do
+          if (e.v.x - c.x) ^ 2 + (e.v.y - c.y) ^ 2 < reach * reach then near = true; break end
+        end
+        if near then hits = hits + 1 end
+        if near ~= (e.dead == true) then differ = differ + 1 end
+      end
+    end
+    H.check(differ == 0 and hits > 1000, "walling-in: " .. differ .. " cells judged otherwise than by every failed cell (" .. hits .. " walled)")
+  end
   -- The closed field's cost stays in the meeting search's segment
   -- tests: one whole-field search, then each trial drop
   -- rescores only the tile pairs its changed tiles touch, instead of
@@ -1052,6 +1082,19 @@ do
       "truchet perf: " .. c.layouts .. " wall layouts on one closed drawing (more than one per trial drop plus the first)")
     H.check(c.segment_tests <= 500000,
       "truchet perf: " .. c.segment_tests .. " segment-pair tests on the slowest page shape, not at most 500000 (was 2985936)")
+    -- A margin page at a small scale walls its field in more than once;
+    -- the meetings are sought on the last drawing alone (before that:
+    -- 3 whole searches, 109 layouts, 1393160 segment pairs).
+    for _, k in ipairs({ "segment_tests", "full_searches", "layouts" }) do c[k] = 0 end
+    local pt2 = page({ width = 455, height = 256, layout = "surround", pattern = { truchet = 1 },
+      pattern_scale = 0.35, pattern_outer = "margin", seed = 7,
+      text = { x0 = 455 * .3, y0 = 256 * .25, x1 = 455 * .75, y1 = 256 * .75 } })
+    H.check(pt2.pattern.weaves > 2, "truchet perf margin: " .. pt2.pattern.weaves .. " drawings, the page no longer walls its field in")
+    H.check(c.full_searches == 1,
+      "truchet perf margin: " .. c.full_searches .. " whole-field meeting searches, not 1")
+    H.check(c.layouts <= 45, "truchet perf margin: " .. c.layouts .. " wall layouts, not at most 45")
+    H.check(c.segment_tests <= 550000,
+      "truchet perf margin: " .. c.segment_tests .. " segment-pair tests, not at most 550000")
   end
   -- The tiles list reused between a field's first and closed drawings
   -- keyed by box, size and stream state (band strips never reuse,

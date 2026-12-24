@@ -71,6 +71,12 @@ profile *args:
 touches-measure *args:
     texlua tools/touches_measure.lua "$@"
 
+# `just truchet-cost [WIDTH HEIGHT SCALE OUTER [SEED]]`
+# (tools/truchet_cost.lua, docs/testing.md): the CPU seconds and meeting
+# search counts of truchet pages.
+truchet-cost *args:
+    texlua tools/truchet_cost.lua "$@"
+
 # The running-head mark against the corner bloom: `just mark-measure bloom
 # --seeds 300`, `just mark-measure under SPEC...` (tools/mark_measure.lua).
 mark-measure *args:

@@ -1656,6 +1656,36 @@ function M.paint_rows(spec, pt, p, band)
   return true
 end
 
+-- Marks dead the entries of a nearset (kept cells, at e.v) nearer than
+-- reach to any of the failed cells, and counts them. The failed cells are
+-- filed in squares wider than the reach, so an entry looks in its own
+-- square and the eight round it, not at every failed cell.
+function M.wall_in(entries, failed, reach)
+  local side, r2, near = 2 * reach, reach * reach, {}
+  local function square(v) return math.floor(v.x / side), math.floor(v.y / side) end
+  for _, c in ipairs(failed) do
+    local i, j = square(c)
+    local k = i * 65536 + j
+    near[k] = near[k] or {}
+    near[k][#near[k] + 1] = c
+  end
+  local function reached(v)
+    local i, j = square(v)
+    for di = -1, 1 do
+      for dj = -1, 1 do
+        for _, c in ipairs(near[(i + di) * 65536 + j + dj] or {}) do
+          if (v.x - c.x) ^ 2 + (v.y - c.y) ^ 2 < r2 then return true end
+        end
+      end
+    end
+  end
+  local walled = 0
+  for _, e in ipairs(entries) do
+    if not e.dead and reached(e.v) then e.dead = true; walled = walled + 1 end
+  end
+  return walled
+end
+
 function M.paint(spec, pt)
   local rng = Rng.new(spec.seed or 1)
   local p = Patterns.pick(rng:fork("choose pattern"), weights(spec.pattern))
@@ -2114,19 +2144,29 @@ function M.paint(spec, pt)
     -- A line turning back at the edge draws its turn in the cell beyond
     -- it. Where that cell may not be painted (too near the text) the kept
     -- cells within three quarters of a cell of it are walled in as well and
-    -- the field is drawn again, at most six times, and no more once every
-    -- cell of the drawing on the page may be painted or the walling in
-    -- takes no cell away (the next drawing would be the same: a cell on the
-    -- text's side, which is never painted, or one more than three quarters
-    -- of a cell from every kept cell, stops it there). A cell that still
-    -- may not be painted is left out; for a pattern whose lines close cell
-    -- by cell (kolam's) nothing is left loose by that, but a knot's strand
-    -- can end there (celtic_knot, which is drawn again only under
+    -- the field is drawn again. It is walled in at most six times, and
+    -- drawn no more once every cell of the drawing on the page may be
+    -- painted or the walling in takes no cell away (the next drawing would
+    -- be the same: a cell on the text's side, which is never painted, or one
+    -- more than three quarters of a cell from every kept cell, stops it
+    -- there). A cell that still may not be painted is left out; for a
+    -- pattern whose lines close cell by cell (kolam's) nothing is left loose
+    -- by that, but a knot's strand can end there (celtic_knot, which is drawn again only under
     -- pattern_opts.reweave: its closed ends are its field panel).
+    -- A pattern with a costly last step on its drawing (p.walls_first:
+    -- truchet's meeting search) has the walls built on drawings without it,
+    -- env.walling; the field is then drawn once more in full, and walled on
+    -- from there should that drawing have a cell that may not be painted.
+    -- The limit of six is on the wallings. A drawing follows each of the
+    -- first five, so there are at most six drawings, and seven for such a
+    -- pattern, when the walling ends early and the drawing in full walls in
+    -- again.
     local list
+    local walling, walls, again = p.walls_first, 0, true
     weaves = 0
-    for _ = 1, 6 do
+    while again do
       weaves = weaves + 1
+      env.walling = walling
       -- The same draws as the first drawing, so only the edge changes.
       env.rng = rng:fork(cells_stream)
       cells = draw_cells()
@@ -2142,17 +2182,12 @@ function M.paint(spec, pt)
           failed[#failed + 1] = c
         end
       end
-      if #failed == 0 then break end
-      local r2 = (0.75 * size) ^ 2
-      local walled = 0
-      for _, e in ipairs(keep.entries) do
-        if not e.dead then
-          for _, c in ipairs(failed) do
-            if (e.v.x - c.x) ^ 2 + (e.v.y - c.y) ^ 2 < r2 then e.dead = true; walled = walled + 1; break end
-          end
-        end
-      end
-      if walled == 0 then break end
+      local walled = M.wall_in(keep.entries, failed, 0.75 * size)
+      if walled > 0 then walls = walls + 1 end
+      again = walled > 0 and walls < 6
+      -- A walling stays for the drawing in full, so the drawings without
+      -- the costly step stop after the fifth.
+      if walling and (not again or walls == 5) then walling, again = false, true end
     end
     kept, offered, bare = {}, #list, {}
     for _, v in ipairs(list) do kept[#kept + 1] = { cell = v.c, a = v.a, turn = v.turn, jitter = stagger:next() } end
