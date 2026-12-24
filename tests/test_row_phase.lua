@@ -101,9 +101,10 @@ end
 -- tolerance count as equal and the smallest t among them is chosen.
 -- The configs below are ones where the strict choice moved.
 do
-  local function t_of(name, w)
+  local function t_of(name, w, sc)
     local p = Patterns.by_name[name]
     local sp = B.spec(name, w, B.PAPERS[1], "rows", "light")
+    sp.pattern_scale = sc
     local band = Pattern.perimeter_band(sp, p, {})
     H.check(band ~= nil, name .. " " .. w .. " mm: no band")
     if not band then return end
@@ -111,25 +112,33 @@ do
     H.check(plan ~= nil, name .. " " .. w .. " mm: no row plan")
     if not plan then return end
     local bw, along, period0 = band.w, plan.along, plan.period
-    local size = p.scale * plan.f
-    local function chosen(period)
-      local oy = Pattern.measure_row_phase(p, size, bw, period, along)
+    local size = p.scale * (sc or 1) * plan.f
+    local function chosen(period, ds, da)
+      local oy = Pattern.measure_row_phase(p, size * (1 + (ds or 0)), bw, period, along * (1 + (da or 0)))
       return math.floor((bw - oy) / period * 48 + 0.5)
     end
     local t = chosen(period0)
     for _, eps in ipairs({ 1e-14, -1e-14 }) do
-      H.check(chosen(period0 * (1 + eps)) == t, name .. " " .. w .. " mm: the row offset moved under a "
-        .. eps .. " period change")
+      local where = name .. " " .. w .. " mm, scale " .. (sc or 1) .. ": the row offset moved under a " .. eps
+      H.check(chosen(period0 * (1 + eps)) == t, where .. " period change")
+      H.check(chosen(period0, eps) == t, where .. " size change")
+      H.check(chosen(period0, 0, eps) == t, where .. " along change")
+      H.check(chosen(period0 * (1 + eps), eps, eps) == t, where .. " change of all three")
     end
   end
   t_of("hexagram_lattice", 12)
   t_of("hexagram_lattice", 20)
   t_of("khatam", 8)
+  -- Where the next free offset straddled the threshold of equal shares.
+  t_of("hexagram_lattice", 12, 0.5)
+  t_of("hexagram_lattice", 15, 0.5)
+  t_of("hexagram_lattice", 17, 0.7)
 end
 
 -- A hexagram_lattice band of whole rows lays no star's flat side on the
--- paper's edge, where half its contour shows as dashes.
-for _, paper in ipairs(B.PAPERS) do
+-- paper's edge, where half its contour shows as dashes. One paper: the
+-- three give the same geometry.
+for _, paper in ipairs({ B.PAPERS[1] }) do
   for _, w in ipairs({ 6, 12, 20 }) do
     local p = Patterns.by_name.hexagram_lattice
     local sp = B.spec(p.name, w, paper, "rows", "light")

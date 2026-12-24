@@ -1595,15 +1595,19 @@ function M.measure_row_phase(p, size, w, period, along)
   -- Measured over every whole-row pattern at band widths 6-20 mm on two
   -- formats (208 cases): the strict choice moved in 28 under a relative
   -- 1e-14 period change; at 12 hits none moved.
-  -- A pattern with clear_edge set takes, of those, one that lays no
-  -- cell's edge along the paper's edge, when there is one.
+  -- A pattern with clear_edge set then steps on from that offset to the
+  -- first that lays no cell's edge along the paper's edge, whatever it
+  -- covers: a second threshold would move with the last bits too.
   local best = 0
   for t = 0, 47 do if hits[t] > best then best = hits[t] end end
   local pick
   for t = 0, 47 do
-    if hits[t] >= best - 12 then
-      pick = pick or t
-      if not (p.clear_edge and edged[t]) then pick = t; break end
+    if hits[t] >= best - 12 then pick = t; break end
+  end
+  if p.clear_edge then
+    for s = 0, 47 do
+      local t = (pick + s) % 48
+      if not edged[t] then pick = t; break end
     end
   end
   return w - period * pick / 48, hits[pick] / 288, edged[pick]
