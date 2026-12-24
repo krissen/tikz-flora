@@ -2181,7 +2181,9 @@ function M.paint(spec, pt)
       local walled = M.wall_in(keep.entries, failed, 0.75 * size)
       if walled > 0 then walls = walls + 1 end
       again = walled > 0 and walls < 6
-      if walling and not again then walling, again = false, true end
+      -- The drawing in full is one of the six, so the walling ones stop a
+      -- wall short of the last.
+      if walling and (not again or walls == 5) then walling, again = false, true end
     end
     kept, offered, bare = {}, #list, {}
     for _, v in ipairs(list) do kept[#kept + 1] = { cell = v.c, a = v.a, turn = v.turn, jitter = stagger:next() } end
