@@ -166,9 +166,10 @@
 
   // The URL follows the panel. replaceState keeps the back button free. A
   // change is written at once, so that a reload keeps it; changes closer
-  // together than 300ms (a dragged slider) wait their turn, since browsers
-  // throttle replaceState, and leaving the page writes the one waiting. A
-  // reload has chosen its address before that, and can lose that one.
+  // together than 400ms (a dragged slider) wait their turn, and leaving the
+  // page writes the one waiting. A reload has chosen its address before
+  // that, and can lose that one. Safari allows 100 replaceState calls in
+  // 30s: 400ms makes 75 of a drag, where 300ms would reach the limit.
   let written = -Infinity;
   $effect(() => {
     if (!linked) return;
@@ -180,7 +181,7 @@
       written = performance.now();
       history.replaceState(history.state, "", location.pathname + search + location.hash);
     };
-    const wait = written + 300 - performance.now();
+    const wait = written + 400 - performance.now();
     if (wait <= 0) return write();
     const t = setTimeout(write, wait);
     addEventListener("pagehide", write);

@@ -965,11 +965,11 @@ try {
       }
       if (to) location.href = to; else location.reload();
     }, [names, then]);
-    await m.waitForTimeout(400);
+    await m.waitForTimeout(600);
     await Promise.all([m.waitForEvent("load"), picks(["Winter"])]);
     await ready();
     check(m.url().includes("way=winter"), `a change before a reload is lost: ${m.url()}`);
-    await m.waitForTimeout(400);
+    await m.waitForTimeout(600);
     await Promise.all([m.waitForURL(/guide/), picks(["Autumn", "Spring"], "../guide/")]);
     check(!m.url().includes("way="), `the change was written to another page: ${m.url()}`);
     await m.goBack();
