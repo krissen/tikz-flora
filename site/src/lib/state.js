@@ -37,6 +37,13 @@ export const NUMERIC_FIELDS = {
   perimeterWidth: { min: 4, max: 40, integer: true },
 };
 
+// The bounds of the weight sliders, for the panel and the link.
+export const SLIDERS = {
+  density: { min: 0.2, max: 2 },
+  mix: { min: 0, max: 3 },
+  ornament: { min: 0, max: 5 },
+};
+
 // `v` as a number-field entry stands if it is finite, inside the
 // field's bounds, and whole where the field takes no fraction.
 export function numericOk(field, v) {
@@ -67,6 +74,15 @@ const wayInks = (meta, way) => ({
 });
 
 const catalogPatterns = (meta) => meta?.catalog?.patterns ?? meta?.patterns ?? [];
+
+// The groups (tags shared by two or more patterns), with their members.
+// An opt-in pattern is picked by its own name or the symbol group only
+// (patterns.lua), so other groups neither list nor count it.
+export function patternGroups(patterns) {
+  const by = {};
+  for (const p of patterns) for (const t of p.tags) if (!p.opt_in || t === "symbol") (by[t] ??= []).push(p.name);
+  return Object.entries(by).filter(([t, m]) => m.length > 1 && !patterns.some((p) => p.name === t)).sort(([a], [b]) => a.localeCompare(b));
+}
 
 // The pattern and group members a name can pick (the Mixer's own listing:
 // an opt-in pattern belongs to its own name and to symbol only).

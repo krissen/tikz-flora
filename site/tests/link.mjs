@@ -1,0 +1,132 @@
+// The mixer's URL (src/lib/link.js): every choice of the panel survives
+// state -> URL -> state, a link's invalid values are ignored, and the
+// links in use open as before.
+//
+//   node site/tests/link.mjs
+//
+// It runs in `just test-site`.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
+import { linkDefaults, linkTable, readLink, writeLink } from "../src/lib/link.js";
+
+const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
+const json = (f) => JSON.parse(readFileSync(join(SITE, "public/bake", f), "utf8"));
+const catalog = json("catalog.json");
+const manifest = json("manifest.json");
+const meta = {
+  kinds: catalog.mix.flatMap((g) => g.kinds.map((k) => [k.key, k.label, k.about, k.default])),
+  ornaments: catalog.ornaments.map((s) => ({ kinds: s.kinds.map((k) => [k.key, k.label, k.default]) })),
+  parts: catalog.parts.map((p) => [p.key, p.default]),
+  colourways: Object.fromEntries(catalog.colourways.map((c) => [c.name, c.inks])),
+  catalog,
+};
+
+let failures = 0;
+const check = (c, m) => { if (!c) { failures++; console.error("FAIL: " + m); } };
+const read = (q) => readLink(new URLSearchParams(q), meta, manifest);
+const write = (s, search = "") => writeLink(search, s, meta, manifest);
+
+check(write(linkDefaults(meta, manifest)) === "", `the opening state writes ${write(linkDefaults(meta, manifest))}`);
+check(isDeepStrictEqual(read(""), linkDefaults(meta, manifest)), "an empty query is not the opening state");
+
+// A value other than the default for every leaf of the state. A new choice
+// in linkDefaults has none here and fails until it gets one.
+const patternSample = (k) => {
+  const row = catalog.settings.find((x) => x.key === k).values;
+  const def = linkDefaults(meta, manifest).pattern[k];
+  if (/^[\d.]+ to [\d.]+$/.test(row)) return Number(row.match(/[\d.]+/g)[1]);
+  return row.split(",").map((v) => v.trim()).find((v) => v && v !== String(def));
+};
+const samples = {
+  project: "book", expression: "geometry", layout: "wreath", way: "summer", seed: 4711, spin: 3, backdrop: "dark",
+  gilt: "vector", giltenv: "mirror",
+  "pattern.name": "asanoha", "band.width": 20, "band.flora": "corners", "band.density": "sparse",
+  "stage.mode": "left", "stage.width": 50.5, "stage.margin": 20,
+  "growth.mode": "timed", "growth.duration": 12.5, "growth.fps": 30,
+  "letters.style": "outline", "letters.arch": 40, "letters.ink": "kon-peki",
+};
+const sample = (path) => {
+  const [head, k] = path.split(".");
+  if (path in samples) return samples[path];
+  if (head === "mix") return k === "density" ? 1.7 : 2.75;
+  if (head === "ornaments") return 4.5;
+  if (head === "palette") return linkDefaults(meta, manifest).palette[k] === "momiji" ? "teal" : "momiji";
+  if (path.startsWith("pattern.roles.")) return "momiji";
+  if (head === "pattern") return patternSample(k);
+  return undefined;
+};
+const paths = (o, at = []) => Object.entries(o).flatMap(([k, v]) =>
+  (v && typeof v === "object" ? paths(v, [...at, k]) : [[...at, k]]));
+const with_ = (s, path, v) => {
+  const out = structuredClone(s);
+  path.slice(0, -1).reduce((x, k) => x[k], out)[path.at(-1)] = v;
+  return out;
+};
+
+// The gilt look's keys have no default entry in the state; each is a leaf.
+const leaves = [...paths(linkDefaults(meta, manifest)), ...catalog.gilt.keys.map((k) => ["giltlook", k.key])];
+let all = structuredClone(linkDefaults(meta, manifest));
+for (const path of leaves) {
+  const name = path.join(".");
+  const v = path[0] === "giltlook" ? catalog.gilt.keys.find((k) => k.key === path[1]).max : sample(name);
+  if (v === undefined) { check(false, `no sample value for ${name}: add one, and a row to linkTable`); continue; }
+  const s = with_(linkDefaults(meta, manifest), path, v);
+  // A choice that moves its companions, as the panel would.
+  if (name === "way") { const w = read(`way=${v}`); Object.assign(s, { palette: w.palette, seed: w.seed }); }
+  if (name === "pattern.name") s.expression = "geometry";
+  if (name === "expression") s.pattern.name = "kikko";
+  if (name === "project") s.layout = linkDefaults(meta, manifest, v).layout;
+  const q = write(s);
+  check(q !== "" && isDeepStrictEqual(read(q), s), `${name}=${v} does not survive the round trip (${q})`);
+  all = with_(all, path, v);
+}
+// And all at once, on each project. Flora with a pattern kept aside is the
+// one case where `expression` is written.
+all.expression = "flora";
+for (const project of ["article", "book", "beamer"]) {
+  all.project = project;
+  const q = write(all);
+  check(isDeepStrictEqual(read(q), all), `the whole state does not survive on ${project} (${q})`);
+}
+check(linkTable(meta, manifest).every((r) => write(all).includes(`${r.key}=`)), "a table row writes nothing for the whole state");
+
+// A choice the panel holds but linkDefaults does not is missed above, so the
+// panel's own $state is read too: these are not choices.
+const NOT_LINKED = new Set(["linked", "meta", "allPages", "status", "busy", "loading", "progress", "copied"]);
+const held = [...readFileSync(join(SITE, "src/lib/Mixer.svelte"), "utf8").matchAll(/let (\w+) = \$state\(/g)].map((m) => m[1]);
+for (const name of held)
+  check(NOT_LINKED.has(name) || name in linkDefaults(meta, manifest), `the panel's ${name} is not in linkDefaults`);
+check(held.length > NOT_LINKED.size, "the panel's $state was not found");
+
+// Every listed value of the colourways, patterns and groups.
+for (const c of catalog.colourways) check(read(`way=${c.name}`).way === c.name, `way=${c.name} is not read`);
+for (const p of catalog.patterns) check(read(`pattern=${p.name}`).pattern.name === p.name, `pattern=${p.name} is not read`);
+
+// Invalid and unknown values leave the opening state.
+for (const q of ["project=memo", "way=nonesuch", "way=__proto__", "way=toString", "layout=nonesuch", "expression=x",
+  "seed=0", "seed=1e9", "seed=abc", "seed=1.5", "seed=%20", "mix=rose", "mix=nonesuch=1", "mix=__proto__=1,constructor=2",
+  "mix=density=9", "ornaments=moon=6", "ornaments=moon=-1", "palette=hero=nonesuch", "palette=nope=momiji",
+  "spin=-1", "perimeterwidth=3", "perimeterflora=x", "stage=up", "stagewidth=101", "stagemargin=0", "growth=on",
+  "growthfps=1.5", "letterstyle=x", "letterarch=33", "letterink=x", "backdrop=x", "gilt=x", "giltenv=x",
+  "giltlook=bogus=1,grain=99", "giltlook=grain=", "edge=nonesuch", "scale=99", "patternpalette=band=nonsense,foo=gold",
+  "nonesuch=1", "%=%&&=", "seed="]) {
+  let got;
+  try { got = read(q); } catch (e) { check(false, `?${q} throws: ${e.message}`); continue; }
+  check(isDeepStrictEqual(got, linkDefaults(meta, manifest)), `?${q} changes the state`);
+}
+
+// The links in use.
+check(read("way=summer").seed === 83 && read("way=summer").way === "summer", "?way=summer does not open summer");
+check(read("layout=wreath").layout === "wreath", "?layout=wreath does not open the wreath");
+check(read("project=beamer").project === "beamer", "?project=beamer does not open Beamer");
+check(read("pattern=truchet").expression === "geometry", "?pattern=truchet does not open Geometry");
+check(read("expression=geometry&pattern=nonesuch").expression === "flora", "an unknown ?pattern= does not open on Flora");
+check(read("expression=geometry").pattern.name === "kikko", "Geometry with no pattern does not open on kikko");
+check(read("expression=flora&pattern=kikko").expression === "flora", "Flora does not keep its pattern aside");
+check(write(read("way=summer")) === "?way=summer", `?way=summer is rewritten as ${write(read("way=summer"))}`);
+check(write(read("way=ember&seed=abc"), "?way=ember&seed=abc&renderer=canvas2d") === "?renderer=canvas2d", "defaults and invalid values are not dropped, or another key is");
+
+if (failures) { console.error(`link: ${failures} failure(s)`); process.exit(1); }
+console.log(`link: ok (${leaves.length} choices)`);
