@@ -1520,8 +1520,7 @@ end
 -- inner edge) cover most of the band's innermost repeat, each by its tile
 -- where it has one (the piece of the plane it stands for), else by its
 -- outline. Returns that offset and the share covered: all of it when the
--- whole cells end in a straight edge; then whether a cell's edge lies along
--- the paper's edge at that offset.
+-- whole cells end in a straight edge.
 function M.row_phase(p, size, w, period, along)
   local memo = phases[p.cells]
   if not memo then memo = {}; phases[p.cells] = memo end
@@ -1550,7 +1549,8 @@ local function on_paper(cells, half)
   return false
 end
 
--- M.row_phase's measure, without the store.
+-- M.row_phase's measure, without the store. Its third value: whether a
+-- cell's edge lies along the paper's edge at that offset.
 function M.measure_row_phase(p, size, w, period, along)
   local win = along or period
   local hits, edged = {}, {}
