@@ -503,8 +503,9 @@ local function closed_cells(env)
   local cur_edges = boundary_edges(kept)
   local extra = lay_out(kept, cur_edges)
   -- While the field is only being walled in (p.walls_first) none are
-  -- sought: the walls come out the same, and the drops are the last
-  -- drawing's.
+  -- sought, and no tile is dropped. The walls nearly always come out the
+  -- same; walls and drops bear on each other, so now and then a single
+  -- tile ends up otherwise, with no band left loose.
   local ms = env.walling and {} or Meetings.all(meet, list, kept, extra)
   -- The meetings by tile pair: the dropping loop keeps this map, not
   -- just the sorted list, so a trial drop can be scored by the pairs it

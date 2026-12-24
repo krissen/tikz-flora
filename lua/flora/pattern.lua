@@ -2144,19 +2144,23 @@ function M.paint(spec, pt)
     -- A line turning back at the edge draws its turn in the cell beyond
     -- it. Where that cell may not be painted (too near the text) the kept
     -- cells within three quarters of a cell of it are walled in as well and
-    -- the field is drawn again, at most six times, and no more once every
-    -- cell of the drawing on the page may be painted or the walling in
-    -- takes no cell away (the next drawing would be the same: a cell on the
-    -- text's side, which is never painted, or one more than three quarters
-    -- of a cell from every kept cell, stops it there). A cell that still
-    -- may not be painted is left out; for a pattern whose lines close cell
-    -- by cell (kolam's) nothing is left loose by that, but a knot's strand
-    -- can end there (celtic_knot, which is drawn again only under
+    -- the field is drawn again. It is walled in at most six times, and
+    -- drawn no more once every cell of the drawing on the page may be
+    -- painted or the walling in takes no cell away (the next drawing would
+    -- be the same: a cell on the text's side, which is never painted, or one
+    -- more than three quarters of a cell from every kept cell, stops it
+    -- there). A cell that still may not be painted is left out; for a
+    -- pattern whose lines close cell by cell (kolam's) nothing is left loose
+    -- by that, but a knot's strand can end there (celtic_knot, which is drawn again only under
     -- pattern_opts.reweave: its closed ends are its field panel).
     -- A pattern with a costly last step on its drawing (p.walls_first:
     -- truchet's meeting search) has the walls built on drawings without it,
     -- env.walling; the field is then drawn once more in full, and walled on
     -- from there should that drawing have a cell that may not be painted.
+    -- The limit of six is on the wallings. A drawing follows each of the
+    -- first five, so there are at most six drawings, and seven for such a
+    -- pattern, when the walling ends early and the drawing in full walls in
+    -- again.
     local list
     local walling, walls, again = p.walls_first, 0, true
     weaves = 0
@@ -2181,8 +2185,8 @@ function M.paint(spec, pt)
       local walled = M.wall_in(keep.entries, failed, 0.75 * size)
       if walled > 0 then walls = walls + 1 end
       again = walled > 0 and walls < 6
-      -- The drawing in full is one of the six, so the walling ones stop a
-      -- wall short of the last.
+      -- A walling stays for the drawing in full, so the drawings without
+      -- the costly step stop after the fifth.
       if walling and (not again or walls == 5) then walling, again = false, true end
     end
     kept, offered, bare = {}, #list, {}
