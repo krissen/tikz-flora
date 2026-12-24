@@ -8992,6 +8992,7 @@ local M = {}
 local sqrt, floor, max, min, abs = math.sqrt, math.floor, math.max, math.min, math.abs
 local cos, sin, pi = math.cos, math.sin, math.pi
 local char, concat, unpack = string.char, table.concat, table.unpack
+local CLEAR = char(0)
 
 -- A ramp of stops {brightness, {r, g, b}} as a 256-entry lookup of
 -- {r, g, b} bytes, built once per ramp.
@@ -9136,6 +9137,7 @@ end
 -- angle \`light\`.
 local function shade(g, R, shadow_px, light, L, kind)
   local C, SX, SY, T, Z, WA, BX, BY, BT = unpack(R, 1, 9)
+  local lo, hi, OFF = R[10], R[11], R[12]
   local GL, CL = lut(L.gold), lut(L.copper)
   local W, Hh = g.w, g.h
   local lx, ly = cos(light), sin(light)
@@ -9152,17 +9154,17 @@ local function shade(g, R, shadow_px, light, L, kind)
   -- The shadow: coverage moved away from the light, softened.
   local A = Raster.zeros(g.n)
   local sx, sy = floor(-lx * shadow_px + 0.5), floor(ly * shadow_px + 0.5)
+  -- The shadow's spans (raster.lua); beyond them and C's a row is clear.
+  local alo, ahi = Raster.spans(W, Hh, true)
   if shadow_px > 0 then
     for row = 1, Hh do
       local rs = row - sy
       if rs >= 1 and rs <= Hh then
-        for col = 1, W do
-          local cs = col - sx
-          if cs >= 1 and cs <= W then A[(row - 1) * W + col] = C[(rs - 1) * W + cs] end
-        end
+        alo[row], ahi[row] = max(1, lo[rs] + sx), min(W, hi[rs] + sx)
+        for col = alo[row], ahi[row] do A[(row - 1) * W + col] = C[(rs - 1) * W + col - sx] end
       end
     end
-    Raster.blur(g, A, 2)
+    A, alo, ahi = Raster.blur(g, A, 2, alo, ahi)
   end
   local s, gx, gy = g.s, g.x0, g.y1
   -- The eye hangs over the image's centre, near enough that flat gold
@@ -9179,13 +9181,16 @@ local function shade(g, R, shadow_px, light, L, kind)
     local base = (row - 1) * W
     local y = gy - (row - 0.5) * s
     local nb = 0
-    for col = 1, W do
-      local k = base + col
-      local c = C[k]
-      local sh = A[k] * SHADOW * (1 - c)
+    local from, to = min(lo[row], alo[row]), max(hi[row], ahi[row])
+    if from > to then from, to = 1, 0 end
+    local off = OFF[row]
+    for col = from, to do
+      local c = C[base + col]
+      local sh = A[base + col] * SHADOW * (1 - c)
       local a = c + sh
       local r, gg, b = 0, 0, 0
       if c > 0.002 then
+        local k = off + col
         local x = gx + (col - 0.5) * s
         -- Grain strokes no longer than the piece is thick, so a small
         -- leaf is not smeared.
@@ -9247,10 +9252,13 @@ local function shade(g, R, shadow_px, light, L, kind)
       rowbuf[nb + 3] = floor(b + 0.5)
       nb = nb + 3
       local av = floor((a > 1 and 1 or a) * 255 + 0.5)
-      abuf[col] = av
+      abuf[nb // 3] = av
     end
+    local na = nb // 3
+    rgb[#rgb + 1], alpha[#alpha + 1] = CLEAR:rep(3 * (from - 1)), CLEAR:rep(from - 1)
     for i = 1, nb, 3000 do rgb[#rgb + 1] = char(unpack(rowbuf, i, min(nb, i + 2999))) end
-    for i = 1, W, 3000 do alpha[#alpha + 1] = char(unpack(abuf, i, min(W, i + 2999))) end
+    for i = 1, na, 3000 do alpha[#alpha + 1] = char(unpack(abuf, i, min(na, i + 2999))) end
+    rgb[#rgb + 1], alpha[#alpha + 1] = CLEAR:rep(3 * (W - to)), CLEAR:rep(W - to)
   end
   return concat(rgb), concat(alpha)
 end
@@ -11025,6 +11033,14 @@ function M.new(cx, cy, a, b)
     px, py = x, y
   end
   o.len = o.s[N + 1]
+  -- For each of N equal lengths, the last sample at or before its start:
+  -- where theta starts looking.
+  o.from = {}
+  local lo = 1
+  for i = 0, N do
+    while lo < N and o.s[lo + 1] <= o.len * i / N do lo = lo + 1 end
+    o.from[i] = lo
+  end
   return o
 end
 
@@ -11032,11 +11048,11 @@ end
 function O:theta(s)
   s = s % self.len
   local S = self.s
-  local lo, hi = 1, N + 1
-  while hi - lo > 1 do
-    local mid = (lo + hi) // 2
-    if S[mid] <= s then lo = mid else hi = mid end
-  end
+  local lo = self.from[math.floor(s / self.len * N)]
+  -- Rounding can land one length too far along.
+  while S[lo] > s do lo = lo - 1 end
+  while lo < N and S[lo + 1] <= s do lo = lo + 1 end
+  local hi = lo + 1
   local u = (s - S[lo]) / (S[hi] - S[lo])
   return self.th[lo] + (self.th[hi] - self.th[lo]) * u
 end
@@ -12451,6 +12467,9 @@ return {
   opt_in = true,
   scale = 30,
   width = 1.2, bands = "strap",
+  -- A star's flat side on the paper's edge shows as dashes (pattern.lua's
+  -- row_phase).
+  clear_edge = true,
   gapfill = "field", alternate = "off",
   -- The accent is painted only when the stars take turns in three colours.
   role_setup = { accent = "alternate=three" },
@@ -14207,7 +14226,11 @@ local function closed_cells(env)
   for _, t in ipairs(list) do kept[t.idx] = not env.blocked(t.x + r, t.y + r) end
   local cur_edges = boundary_edges(kept)
   local extra = lay_out(kept, cur_edges)
-  local ms = Meetings.all(meet, list, kept, extra)
+  -- While the field is only being walled in (p.walls_first) none are
+  -- sought, and no tile is dropped. The walls nearly always come out the
+  -- same; walls and drops bear on each other, so now and then a single
+  -- tile ends up otherwise, with no band left loose.
+  local ms = env.walling and {} or Meetings.all(meet, list, kept, extra)
   -- The meetings by tile pair: the dropping loop keeps this map, not
   -- just the sorted list, so a trial drop can be scored by the pairs it
   -- touches alone.
@@ -14304,7 +14327,7 @@ local function closed_cells(env)
     local bestn, bestinfo = math.huge, nil
     for _, c in ipairs(cands) do
       local trial_kept = {}
-      for i = 1, N do trial_kept[i] = kept[i] end
+      table.move(kept, 1, N, 1, trial_kept)
       trial_kept[c.idx] = false
       local ok, info = pcall(function() return trial_info(c, trial_kept) end)
       local n = ok and info.count or math.huge
@@ -14361,7 +14384,7 @@ return {
   -- own ends value (auto takes it): the bands turn back paired along the
   -- wall, on its dropped side. Under ends=whole its bands fall whole;
   -- under cut they end tile by tile, as before.
-  reweave = true, ends = "closed",
+  reweave = true, ends = "closed", walls_first = true,
   cells = function(env)
     if env.blocked then return closed_cells(env) end
     local opts = env.opts or {}
@@ -16245,15 +16268,33 @@ function M.row_phase(p, size, w, period, along)
   return found[1], found[2]
 end
 
--- M.row_phase's measure, without the store.
+-- Whether a cell of \`cells\` has an edge along the paper's edge (y = 0 of
+-- the strip) within x in (-half, half): half that contour shows.
+local function on_paper(cells, half)
+  for _, c in ipairs(cells) do
+    local a = c.verts[#c.verts]
+    for _, b in ipairs(c.verts) do
+      if math.abs(a[2]) < 1e-6 and math.abs(b[2]) < 1e-6 and math.abs(a[1] - b[1]) > 1e-6
+          and math.max(a[1], b[1]) > -half and math.min(a[1], b[1]) < half then
+        return true
+      end
+      a = b
+    end
+  end
+  return false
+end
+
+-- M.row_phase's measure, without the store. Its third value: whether a
+-- cell's edge lies along the paper's edge at that offset.
 function M.measure_row_phase(p, size, w, period, along)
   local win = along or period
-  local hits = {}
+  local hits, edged = {}, {}
   for t = 0, 47 do
     local oy = w - period * t / 48
     local cells = p.cells({ x0 = -2 * win, y0 = -period - oy, x1 = 2 * win, y1 = w + period - oy, size = size,
       rng = Rng.new(1), opts = {}, style = {} })
     M.shift_cells(cells, 0, oy)
+    edged[t] = on_paper(cells, win / 2)
     -- Each whole cell's polygon with its box: a point outside the box is
     -- outside the polygon.
     local whole = {}
@@ -16289,11 +16330,22 @@ function M.measure_row_phase(p, size, w, period, along)
   -- Measured over every whole-row pattern at band widths 6-20 mm on two
   -- formats (208 cases): the strict choice moved in 28 under a relative
   -- 1e-14 period change; at 12 hits none moved.
+  -- A pattern with clear_edge set then steps on from that offset to the
+  -- first that lays no cell's edge along the paper's edge, whatever it
+  -- covers: a second threshold would move with the last bits too.
   local best = 0
   for t = 0, 47 do if hits[t] > best then best = hits[t] end end
+  local pick
   for t = 0, 47 do
-    if hits[t] >= best - 12 then return w - period * t / 48, hits[t] / 288 end
+    if hits[t] >= best - 12 then pick = t; break end
   end
+  if p.clear_edge then
+    for s = 0, 47 do
+      local t = (pick + s) % 48
+      if not edged[t] then pick = t; break end
+    end
+  end
+  return w - period * pick / 48, hits[pick] / 288, edged[pick]
 end
 
 function M.paint_rows(spec, pt, p, band)
@@ -16366,6 +16418,36 @@ function M.paint_rows(spec, pt, p, band)
     reach = q.reach, gap = q.gap, warnings = pt.pattern_warnings, unfit = unfit, inks = q.inks, touches = pt.touches_report,
     inner = "rows", w = w, band = { w = w, inner = "rows", I = band.I } }
   return true
+end
+
+-- Marks dead the entries of a nearset (kept cells, at e.v) nearer than
+-- reach to any of the failed cells, and counts them. The failed cells are
+-- filed in squares wider than the reach, so an entry looks in its own
+-- square and the eight round it, not at every failed cell.
+function M.wall_in(entries, failed, reach)
+  local side, r2, near = 2 * reach, reach * reach, {}
+  local function square(v) return math.floor(v.x / side), math.floor(v.y / side) end
+  for _, c in ipairs(failed) do
+    local i, j = square(c)
+    local k = i * 65536 + j
+    near[k] = near[k] or {}
+    near[k][#near[k] + 1] = c
+  end
+  local function reached(v)
+    local i, j = square(v)
+    for di = -1, 1 do
+      for dj = -1, 1 do
+        for _, c in ipairs(near[(i + di) * 65536 + j + dj] or {}) do
+          if (v.x - c.x) ^ 2 + (v.y - c.y) ^ 2 < r2 then return true end
+        end
+      end
+    end
+  end
+  local walled = 0
+  for _, e in ipairs(entries) do
+    if not e.dead and reached(e.v) then e.dead = true; walled = walled + 1 end
+  end
+  return walled
 end
 
 function M.paint(spec, pt)
@@ -16826,19 +16908,29 @@ function M.paint(spec, pt)
     -- A line turning back at the edge draws its turn in the cell beyond
     -- it. Where that cell may not be painted (too near the text) the kept
     -- cells within three quarters of a cell of it are walled in as well and
-    -- the field is drawn again, at most six times, and no more once every
-    -- cell of the drawing on the page may be painted or the walling in
-    -- takes no cell away (the next drawing would be the same: a cell on the
-    -- text's side, which is never painted, or one more than three quarters
-    -- of a cell from every kept cell, stops it there). A cell that still
-    -- may not be painted is left out; for a pattern whose lines close cell
-    -- by cell (kolam's) nothing is left loose by that, but a knot's strand
-    -- can end there (celtic_knot, which is drawn again only under
+    -- the field is drawn again. It is walled in at most six times, and
+    -- drawn no more once every cell of the drawing on the page may be
+    -- painted or the walling in takes no cell away (the next drawing would
+    -- be the same: a cell on the text's side, which is never painted, or one
+    -- more than three quarters of a cell from every kept cell, stops it
+    -- there). A cell that still may not be painted is left out; for a
+    -- pattern whose lines close cell by cell (kolam's) nothing is left loose
+    -- by that, but a knot's strand can end there (celtic_knot, which is drawn again only under
     -- pattern_opts.reweave: its closed ends are its field panel).
+    -- A pattern with a costly last step on its drawing (p.walls_first:
+    -- truchet's meeting search) has the walls built on drawings without it,
+    -- env.walling; the field is then drawn once more in full, and walled on
+    -- from there should that drawing have a cell that may not be painted.
+    -- The limit of six is on the wallings. A drawing follows each of the
+    -- first five, so there are at most six drawings, and seven for such a
+    -- pattern, when the walling ends early and the drawing in full walls in
+    -- again.
     local list
+    local walling, walls, again = p.walls_first, 0, true
     weaves = 0
-    for _ = 1, 6 do
+    while again do
       weaves = weaves + 1
+      env.walling = walling
       -- The same draws as the first drawing, so only the edge changes.
       env.rng = rng:fork(cells_stream)
       cells = draw_cells()
@@ -16854,17 +16946,12 @@ function M.paint(spec, pt)
           failed[#failed + 1] = c
         end
       end
-      if #failed == 0 then break end
-      local r2 = (0.75 * size) ^ 2
-      local walled = 0
-      for _, e in ipairs(keep.entries) do
-        if not e.dead then
-          for _, c in ipairs(failed) do
-            if (e.v.x - c.x) ^ 2 + (e.v.y - c.y) ^ 2 < r2 then e.dead = true; walled = walled + 1; break end
-          end
-        end
-      end
-      if walled == 0 then break end
+      local walled = M.wall_in(keep.entries, failed, 0.75 * size)
+      if walled > 0 then walls = walls + 1 end
+      again = walled > 0 and walls < 6
+      -- A walling stays for the drawing in full, so the drawings without
+      -- the costly step stop after the fifth.
+      if walling and (not again or walls == 5) then walling, again = false, true end
     end
     kept, offered, bare = {}, #list, {}
     for _, v in ipairs(list) do kept[#kept + 1] = { cell = v.c, a = v.a, turn = v.turn, jitter = stagger:next() } end
@@ -19953,6 +20040,11 @@ return M
 -- rows top to bottom as a PDF image stores them; values live in flat
 -- arrays indexed (row - 1) * w + col. Everything is plain arithmetic, so
 -- texlua (Lua 5.3) and Lua 5.4 compute identical pixels.
+--
+-- Most of a grid is empty when its shape is a slanted or curved band, so
+-- the work follows the shape's spans: arrays \`lo\` and \`hi\` over the rows,
+-- outside whose columns lo[row]..hi[row] every pixel is empty (an empty
+-- row has lo > hi).
 
 local R = {}
 
@@ -19971,6 +20063,14 @@ function R.zeros(n)
   local a = {}
   for i = 1, n do a[i] = 0 end
   return a
+end
+
+-- Spans over the h rows of a grid w wide: every column, or with \`empty\`
+-- none.
+function R.spans(w, h, empty)
+  local lo, hi = {}, {}
+  for row = 1, h do lo[row], hi[row] = empty and w + 1 or 1, empty and 0 or w end
+  return lo, hi
 end
 
 -- Paint path commands as polylines in pixel coordinates (x right, y down;
@@ -20037,10 +20137,12 @@ local SUB = 5
 
 -- Anti-aliased coverage (0-1 per pixel) of closed polylines \`polys\`,
 -- filled by the nonzero rule (or even-odd with \`evenodd\`), as a flat array
--- over grid g. Each subpath closes itself, as a PDF fill does.
+-- over grid g, and its spans. Each subpath closes itself, as a PDF fill
+-- does.
 function R.fill(g, polys, evenodd)
   local w, h = g.w, g.h
   local cov = R.zeros(g.n)
+  local lo, hi = R.spans(w, h, true)
   -- Edges as {ytop, ybottom, x at ytop, dx/dy, winding}.
   local edges = {}
   for _, p in ipairs(polys) do
@@ -20062,12 +20164,12 @@ function R.fill(g, polys, evenodd)
   end
   table.sort(edges, function(a, b) return a[1] < b[1] end)
   local ne, next_e, active = #edges, 1, {}
-  local xs, ws, d = {}, {}, {}
+  local xs, ws, d = {}, {}, R.zeros(w + 1)
   local wsub = 1 / SUB
   local r0 = ne > 0 and max(1, floor(edges[1][1]) + 1) or h + 1
   for row = r0, h do
-    for i = 1, w + 1 do d[i] = 0 end
     local base = (row - 1) * w
+    local first, last = w + 1, 0
     for k = 1, SUB do
       local y = row - 1 + (k - 0.5) * wsub
       while next_e <= ne and edges[next_e][1] <= y do
@@ -20103,6 +20205,7 @@ function R.fill(g, polys, evenodd)
           local a, b = max(0, xs[c]), min(w, xs[c + 1])
           if b > a then
             local ia, ib = floor(a) + 1, floor(b) + 1
+            first, last = min(first, ia), max(last, min(ib, w))
             if ia == ib then
               cov[base + ia] = cov[base + ia] + (b - a) * wsub
             else
@@ -20116,24 +20219,32 @@ function R.fill(g, polys, evenodd)
       end
     end
     local run = 0
-    for i = 1, w do
+    for i = first, last do
       run = run + d[i]
+      d[i] = 0
       local v = cov[base + i] + run
       cov[base + i] = v > 1 and 1 or (v < 0 and 0 or v)
     end
+    -- Rounding can leave the sum a hair above 0 past the last crossing.
+    if run > 0 then
+      for i = last + 1, w do cov[base + i] = run end
+      last = w
+    end
+    lo[row], hi[row] = first, last
     if next_e > ne and #active == 0 then break end
   end
-  return cov
+  return cov, lo, hi
 end
 
 -- A stroke \`r\` px half-wide along open polylines \`polys\`, with round caps
 -- and joins. Returns coverage and, per pixel, the distance in px inside
 -- the stroke's edge (r minus the distance to the centre line; negative
--- outside), each a flat array over grid g.
+-- outside), each a flat array over grid g, and its spans.
 function R.stroke(g, polys, r)
   local w, h = g.w, g.h
   local cov, din = R.zeros(g.n), {}
   for i = 1, g.n do din[i] = -1e9 end
+  local lo, hi = R.spans(w, h, true)
   local reach = r + 1
   for _, p in ipairs(polys) do
     local n = #p
@@ -20146,6 +20257,7 @@ function R.stroke(g, polys, r)
       local q0, q1 = max(1, floor(min(ay, by) - reach) + 1), min(h, floor(max(ay, by) + reach) + 1)
       for row = q0, q1 do
         local py, base = row - 0.5, (row - 1) * w
+        if c0 <= c1 then lo[row], hi[row] = min(lo[row], c0), max(hi[row], c1) end
         for col = c0, c1 do
           local px = col - 0.5
           local t = ll > 0 and ((px - ax) * vx + (py - ay) * vy) / ll or 0
@@ -20162,14 +20274,14 @@ function R.stroke(g, polys, r)
       end
     end
   end
-  return cov, din
+  return cov, din, lo, hi
 end
 
 -- Squared distance in px from pixel centres of grid g to the nearest of
 -- segments \`segs\` (flat list x0, y0, x1, y1, ... in px), written into flat
 -- array \`d2\` wherever it is smaller, for pixels within \`band\` px of a
--- segment. Exact: no pixel staircase.
-function R.segment_distance(g, segs, band, d2)
+-- segment and, when given, in spans \`lo\`, \`hi\`. Exact: no pixel staircase.
+function R.segment_distance(g, segs, band, d2, lo, hi)
   local w, h = g.w, g.h
   for i = 1, #segs, 4 do
     local ax, ay, bx, by = segs[i], segs[i + 1], segs[i + 2], segs[i + 3]
@@ -20179,7 +20291,7 @@ function R.segment_distance(g, segs, band, d2)
     local q0, q1 = max(1, floor(min(ay, by) - band) + 1), min(h, floor(max(ay, by) + band) + 1)
     for row = q0, q1 do
       local py, base = row - 0.5, (row - 1) * w
-      for col = c0, c1 do
+      for col = lo and max(c0, lo[row]) or c0, hi and min(c1, hi[row]) or c1 do
         local px = col - 0.5
         local t = ll > 0 and ((px - ax) * vx + (py - ay) * vy) / ll or 0
         t = t < 0 and 0 or (t > 1 and 1 or t)
@@ -20222,51 +20334,80 @@ end
 
 -- Distance in px from each pixel inside coverage \`cov\` to the shape's
 -- edge: the Euclidean distance to the nearest outside pixel, refined at
--- the edge by the coverage itself. Outside pixels get cov - 0.5 (<= 0).
-function R.inside_distance(g, cov)
-  local w, h, n = g.w, g.h, g.n
-  local f = {}
+-- the edge by the coverage itself. Outside pixels get cov - 0.5 (<= 0),
+-- those outside spans \`lo\`, \`hi\` of cov (default every column) 0.
+function R.inside_distance(g, cov, lo, hi)
+  local w, h = g.w, g.h
+  if not lo then lo, hi = R.spans(w, h) end
+  local f = R.zeros(g.n)
   local INF = 1e20
-  for i = 1, n do f[i] = cov[i] >= 0.5 and INF or 0 end
+  -- Down the columns: the distance to the nearest outside pixel above,
+  -- then below too, squared.
+  for row = 1, h do
+    for k = (row - 1) * w + lo[row], (row - 1) * w + hi[row] do
+      if cov[k] >= 0.5 then f[k] = (row > 1 and f[k - w] or INF) + 1 end
+    end
+  end
+  for row = h - 1, 1, -1 do
+    for k = (row - 1) * w + lo[row], (row - 1) * w + hi[row] do
+      if f[k] > f[k + w] + 1 then f[k] = f[k + w] + 1 end
+    end
+  end
   local v, z, tmp = {}, {}, {}
-  for col = 1, w do dt1(f, col, w, h, v, z, tmp) end
-  for row = 1, h do dt1(f, (row - 1) * w + 1, 1, w, v, z, tmp) end
-  for i = 1, n do
-    local c = cov[i]
-    if c < 0.5 then
-      f[i] = c - 0.5
-    else
-      -- Clamped to the grid's edge when no outside pixel exists.
-      local dd = f[i] >= INF and (w + h) * (w + h) or f[i]
-      f[i] = dd <= 1 and c - 0.5 or sqrt(dd) - 0.5
+  for row = 1, h do
+    local base = (row - 1) * w
+    for k = base + lo[row], base + hi[row] do f[k] = f[k] >= INF and INF or f[k] * f[k] end
+    -- Along the row, the outside pixel at each end of the span with it.
+    local a, b = max(1, lo[row] - 1), min(w, hi[row] + 1)
+    if a <= b then dt1(f, base + a, 1, b - a + 1, v, z, tmp) end
+    for k = base + lo[row], base + hi[row] do
+      local c = cov[k]
+      if c < 0.5 then
+        f[k] = c - 0.5
+      else
+        -- Clamped to the grid's edge when no outside pixel exists.
+        local dd = f[k] >= INF and (w + h) * (w + h) or f[k]
+        f[k] = dd <= 1 and c - 0.5 or sqrt(dd) - 0.5
+      end
     end
   end
   return f
 end
 
 -- A 3x3 box blur of flat array a over grid g, \`passes\` times, in place.
-function R.blur(g, a, passes)
+-- \`lo\`, \`hi\` are a's spans (default every column); returns a and the spans
+-- it has blurred, which are wider.
+function R.blur(g, a, passes, lo, hi)
   local w, h = g.w, g.h
-  local t = {}
+  if not lo then lo, hi = R.spans(w, h) end
+  local t = R.zeros(g.n)
   for _ = 1, passes or 1 do
+    local wlo, whi = R.spans(w, h, true)
     for row = 1, h do
-      local base = (row - 1) * w
-      for col = 1, w do
-        local l = col > 1 and a[base + col - 1] or a[base + col]
-        local r = col < w and a[base + col + 1] or a[base + col]
-        t[base + col] = (l + a[base + col] + r) / 3
+      if lo[row] <= hi[row] then
+        local base = (row - 1) * w
+        local c0, c1 = max(1, lo[row] - 1), min(w, hi[row] + 1)
+        for col = c0, c1 do
+          local l = col > 1 and a[base + col - 1] or a[base + col]
+          local r = col < w and a[base + col + 1] or a[base + col]
+          t[base + col] = (l + a[base + col] + r) / 3
+        end
+        for q = max(1, row - 1), min(h, row + 1) do
+          wlo[q], whi[q] = min(wlo[q], c0), max(whi[q], c1)
+        end
       end
     end
+    lo, hi = wlo, whi
     for row = 1, h do
       local base = (row - 1) * w
       local up = row > 1 and base - w or base
       local dn = row < h and base + w or base
-      for col = 1, w do
+      for col = lo[row], hi[row] do
         a[base + col] = (t[up + col] + t[base + col] + t[dn + col]) / 3
       end
     end
   end
-  return a
+  return a, lo, hi
 end
 
 -- A 32-bit integer hash of integer lattice point (x, y) and \`seed\`.
@@ -20281,9 +20422,14 @@ function R.noise(x, y, seed)
   local ix, iy = floor(x), floor(y)
   local fx, fy = x - ix, y - iy
   fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-  local H = R.hash
-  local a, b = H(ix, iy, seed), H(ix + 1, iy, seed)
-  local c, d = H(ix, iy + 1, seed), H(ix + 1, iy + 1, seed)
+  -- R.hash at the cell's four corners, written out: a pixel of gilt reads
+  -- eight.
+  local kx, ky = ix * 374761393 + seed * 2246822519, iy * 668265263
+  local a, b = (kx + ky) & 0xffffffff, (kx + 374761393 + ky) & 0xffffffff
+  local c, d = (kx + ky + 668265263) & 0xffffffff, (kx + 374761393 + ky + 668265263) & 0xffffffff
+  a, b = ((a ~ (a >> 13)) * 1274126177) & 0xffffffff, ((b ~ (b >> 13)) * 1274126177) & 0xffffffff
+  c, d = ((c ~ (c >> 13)) * 1274126177) & 0xffffffff, ((d ~ (d >> 13)) * 1274126177) & 0xffffffff
+  a, b, c, d = a ~ (a >> 16), b ~ (b >> 16), c ~ (c >> 16), d ~ (d >> 16)
   local top = a + (b - a) * fx
   local bot = c + (d - c) * fx
   return (top + (bot - top) * fy) / 2147483647.5 - 1
@@ -20419,9 +20565,11 @@ end
 -- neighbouring ray's edge, overlapping it, does not count.
 local function share(a, b)
   local out = {}
+  -- b's window lies a pixel or more outside its edge.
+  local x0, y0, x1, y1 = b.win.c0, b.win.r0, b.win.c0 + b.win.w, b.win.r0 + b.win.h
   for _, s in ipairs(a.segs) do
     local mx, my = (s[1] + s[3]) / 2, (s[2] + s[4]) / 2
-    if on_edge(b.segs, s[1], s[2]) and on_edge(b.segs, s[3], s[4]) and on_edge(b.segs, mx, my) then
+    if mx > x0 and mx < x1 and my > y0 and my < y1 and on_edge(b.segs, s[1], s[2]) and on_edge(b.segs, s[3], s[4]) and on_edge(b.segs, mx, my) then
       local vx, vy = s[3] - s[1], s[4] - s[2]
       local l = sqrt(vx * vx + vy * vy)
       if l > 0 then
@@ -20501,40 +20649,52 @@ end
 
 -- Slopes (dh/dx, dh/dy per px, y down) of heights h over a group's
 -- window G, smoothed within the group alone: neighbours outside it carry
--- no weight.
-local function slopes(G, win, cov, tone, h, thick)
+-- no weight. \`lo\`, \`hi\` are cov's spans (raster.lua); the slopes are
+-- listed span after span.
+local function slopes(G, win, cov, tone, h, thick, lo, hi)
   local W, H = G.w, G.h
-  local hs = {}
+  local hs = Raster.zeros(G.n)
   for row = 1, H do
-    for col = 1, W do
+    for col = lo[row], hi[row] do
       local k = (row - 1) * W + col
       if cov[k] > 0 then
         local sum, wt = 0, 0
-        for r = max(1, row - 1), min(H, row + 1) do
-          for c = max(1, col - 1), min(W, col + 1) do
-            local q = (r - 1) * W + c
-            local cw = cov[q]
-            sum, wt = sum + h[q] * cw, wt + cw
+        if row > 1 and row < H and col > 1 and col < W then
+          -- The loops below, written out: the nine products in the same
+          -- order, so the sum rounds alike.
+          local u, d = k - W, k + W
+          local c1, c2, c3 = cov[u - 1], cov[u], cov[u + 1]
+          local c4, c5, c6 = cov[k - 1], cov[k], cov[k + 1]
+          local c7, c8, c9 = cov[d - 1], cov[d], cov[d + 1]
+          sum = h[u - 1] * c1 + h[u] * c2 + h[u + 1] * c3 + h[k - 1] * c4 + h[k] * c5 + h[k + 1] * c6
+            + h[d - 1] * c7 + h[d] * c8 + h[d + 1] * c9
+          wt = c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9
+        else
+          for r = max(1, row - 1), min(H, row + 1) do
+            for c = max(1, col - 1), min(W, col + 1) do
+              local q = (r - 1) * W + c
+              local cw = cov[q]
+              sum, wt = sum + h[q] * cw, wt + cw
+            end
           end
         end
         hs[k] = sum / wt
-      else
-        hs[k] = 0
       end
     end
   end
-  local sx, sy = {}, {}
+  local sx, sy, n = {}, {}, 0
   for row = 1, H do
     local base = (row - 1) * W
     local up = row > 1 and base - W or base
     local dn = row < H and base + W or base
-    for col = 1, W do
+    for col = lo[row], hi[row] do
       local k = base + col
-      sx[k] = ((col < W and hs[k + 1] or hs[k]) - (col > 1 and hs[k - 1] or hs[k])) * 0.5
-      sy[k] = (hs[dn + col] - hs[up + col]) * 0.5
+      n = n + 1
+      sx[n] = ((col < W and hs[k + 1] or hs[k]) - (col > 1 and hs[k - 1] or hs[k])) * 0.5
+      sy[n] = (hs[dn + col] - hs[up + col]) * 0.5
     end
   end
-  return { win = win, cov = cov, tone = tone, sx = sx, sy = sy, thick = thick }
+  return { win = win, cov = cov, tone = tone, sx = sx, sy = sy, thick = thick, lo = lo, hi = hi }
 end
 
 -- The relief of faces that share an edge (the halves of one ray): each
@@ -20579,12 +20739,13 @@ local function roof(g, grp, G, win, cov, L)
     bx[i], by[i], bt[i] = b.sx, b.sy, b.tone
     wa[i] = ca + cb > 0 and ca / (ca + cb) or 1
   end
-  return { win = win, cov = cov, sx = sx, sy = sy, tone = tone, bx = bx, by = by, bt = bt, wa = wa, thick = far * g.s }
+  local lo, hi = Raster.spans(W, G.h)
+  return { win = win, cov = cov, sx = sx, sy = sy, tone = tone, bx = bx, by = by, bt = bt, wa = wa, thick = far * g.s, lo = lo, hi = hi }
 end
 
--- The slopes (dh/dx, dh/dy per px, y down) of one group of pieces over
--- its own window, and its half-thickness in pt.
-local function group_relief(g, grp, L)
+-- The faces of one ray over a window that holds them all, their coverage
+-- added up across the edge they share, and their relief (roof).
+local function faces(g, grp, L)
   local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
   for _, p in ipairs(grp) do
     local w = p.win
@@ -20593,83 +20754,90 @@ local function group_relief(g, grp, L)
   end
   local win = { c0 = x0, r0 = y0, w = x1 - x0, h = y1 - y0 }
   local G = grid_of(g, win)
-  local n = G.n
-  -- Coverage of the whole group: faces meet edge to edge, so their
-  -- coverage adds up across the edge they share.
-  local cov, tone = Raster.zeros(n), Raster.zeros(n)
+  local cov = Raster.zeros(G.n)
   for _, p in ipairs(grp) do
     local pw = p.win
     for row = 1, pw.h do
       local src, dst = (row - 1) * pw.w, (row + pw.r0 - y0 - 1) * G.w + pw.c0 - x0
-      for col = 1, pw.w do
-        local c = p.cov[src + col]
-        cov[dst + col] = cov[dst + col] + c
-        tone[dst + col] = tone[dst + col] + c * p.tone
-      end
+      for col = 1, pw.w do cov[dst + col] = cov[dst + col] + p.cov[src + col] end
     end
   end
-  for i = 1, n do
-    local c = cov[i]
-    if c > 0 then tone[i] = tone[i] / c end
-    cov[i] = c > 1 and 1 or c
-  end
-  if #grp > 1 then return roof(g, grp, G, win, cov, L) end
+  for i = 1, G.n do if cov[i] > 1 then cov[i] = 1 end end
+  return roof(g, grp, G, win, cov, L)
+end
+
+-- The slopes (dh/dx, dh/dy per px, y down) of one group of pieces over
+-- its own window, and its half-thickness in pt.
+local function group_relief(g, grp, L)
+  if #grp > 1 then return faces(g, grp, L) end
+  local p = grp[1]
+  local win, cov, lo, hi = p.win, p.cov, p.lo, p.hi
+  local G = grid_of(g, win)
+  local W, H = G.w, G.h
+  -- The distance inside the edge, then the height, in one array; both are
+  -- worked out over the piece's spans and count for nothing beyond them.
   local d, bev
-  local single = grp[1]
-  if single.kind == "stroke" then
-    d = single.din
-    bev = single.half / g.s
+  if p.kind == "stroke" then
+    d = p.din
+    bev = p.half / g.s
   else
     -- The exact distance to the piece's edges within its bevel, where the
     -- surface turns fastest. Pixels further in, which only broad pieces
     -- have, take the distance transform.
-    bev = (single.bevel and single.bevel * 2.2 or 0.9) / g.s
+    bev = (p.bevel and p.bevel * 2.2 or 0.9) / g.s
     local band = bev + 2
     local segs = {}
-    for _, s in ipairs(single.segs) do
+    for _, s in ipairs(p.segs) do
       local m = #segs
-      segs[m + 1], segs[m + 2], segs[m + 3], segs[m + 4] = s[1] - x0, s[2] - y0, s[3] - x0, s[4] - y0
+      segs[m + 1], segs[m + 2], segs[m + 3], segs[m + 4] = s[1] - win.c0, s[2] - win.r0, s[3] - win.c0, s[4] - win.r0
     end
-    local d2 = {}
-    for i = 1, n do d2[i] = math.huge end
-    Raster.segment_distance(G, segs, band, d2)
-    d = {}
+    d = Raster.zeros(G.n)
+    for row = 1, H do
+      for k = (row - 1) * W + lo[row], (row - 1) * W + hi[row] do d[k] = math.huge end
+    end
+    Raster.segment_distance(G, segs, band, d, lo, hi)
     local e
-    for i = 1, n do
-      local c = cov[i]
-      if c < 0.5 then
-        d[i] = c - 0.5
-      else
-        local exact = sqrt(d2[i])
-        if exact <= band then
-          d[i] = exact
+    for row = 1, H do
+      for k = (row - 1) * W + lo[row], (row - 1) * W + hi[row] do
+        local c = cov[k]
+        if c < 0.5 then
+          d[k] = c - 0.5
         else
-          e = e or Raster.inside_distance(G, cov)
-          d[i] = max(e[i], band)
+          local exact = sqrt(d[k])
+          if exact <= band then
+            d[k] = exact
+          else
+            e = e or Raster.inside_distance(G, cov, lo, hi)
+            d[k] = max(e[k], band)
+          end
         end
       end
     end
   end
   local dmax = 0
-  for i = 1, n do if d[i] > dmax then dmax = d[i] end end
+  for row = 1, H do
+    for k = (row - 1) * W + lo[row], (row - 1) * W + hi[row] do if d[k] > dmax then dmax = d[k] end end
+  end
   local rr = max(0.5, min(bev, dmax))
   local r2 = max(rr, min(dmax, rr * 5))
   -- Small pieces (under about a point thick) slope more gently, so their
   -- far edges catch sky rather than ground and do not turn to a dark rim.
   local thick = dmax * g.s
   local tilt = L.relief * (thick >= 1 and 1 or max(0.55, thick))
-  local h = {}
-  for i = 1, n do h[i] = profile(d[i], rr, r2, tilt, L.cushion) end
-  return slopes(G, win, cov, tone, h, thick)
+  for row = 1, H do
+    for k = (row - 1) * W + lo[row], (row - 1) * W + hi[row] do d[k] = profile(d[k], rr, r2, tilt, L.cushion) end
+  end
+  return slopes(G, win, cov, p.tone, d, thick, lo, hi)
 end
 
 -- Rasterise \`shapes\` (orn_raster.lua's pending shapes) over grid g and lay
 -- them down in painting order, cut as look L (gilt_look.lua; default the
--- tuned one) sets. Returns flat arrays over g: coverage C; the first
+-- tuned one) sets. Returns arrays of pixels: coverage C; the first
 -- surface's slopes SX, SY (dh/dx, dh/dy per px, y down) and tone T (1
 -- copper); the half-thickness Z (pt) of the piece on top; the first
--- surface's share W of the pixel's gold; and the second surface's slopes
--- BX, BY and tone BT.
+-- surface's share W of the pixel's gold; the second surface's slopes BX,
+-- BY and tone BT; C's spans; and OFF: C is indexed as every flat array over
+-- g, the others hold the spans alone, a row's column col at OFF[row] + col.
 function M.layers(g, shapes, L)
   L = L or require("flora.gilt_look").resolve(require("flora.tune").gilt_env)
   local pieces = {}
@@ -20691,9 +20859,9 @@ function M.layers(g, shapes, L)
       local sg, local_polys = grid_of(g, win), shifted(polys, win)
       local pc = { kind = sh.kind, tone = sh.tone, call = sh.call, bevel = sh.bevel, half = sh.half, win = win, order = i }
       if sh.kind == "stroke" then
-        pc.cov, pc.din = Raster.stroke(sg, local_polys, hp)
+        pc.cov, pc.din, pc.lo, pc.hi = Raster.stroke(sg, local_polys, hp)
       else
-        pc.cov = Raster.fill(sg, local_polys, sh.evenodd)
+        pc.cov, pc.lo, pc.hi = Raster.fill(sg, local_polys, sh.evenodd)
         pc.segs = segments(polys)
       end
       pieces[#pieces + 1] = pc
@@ -20715,29 +20883,46 @@ function M.layers(g, shapes, L)
   -- and tones, and the first one's share W of the gold there), so the
   -- edge between two surfaces shades as a mix of their colours rather
   -- than as one surface tilted between them.
-  local N = g.n
-  local C, Z, W = Raster.zeros(N), Raster.zeros(N), Raster.zeros(N)
-  local SX, SY, T, BX, BY, BT = Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N)
   local GW = g.w
+  local lo, hi = Raster.spans(GW, g.h, true)
+  for _, p in ipairs(pieces) do
+    for row = 1, p.win.h do
+      if p.lo[row] <= p.hi[row] then
+        local r = row + p.win.r0
+        lo[r], hi[r] = min(lo[r], p.lo[row] + p.win.c0), max(hi[r], p.hi[row] + p.win.c0)
+      end
+    end
+  end
+  local OFF, N = {}, 0
+  for row = 1, g.h do
+    OFF[row] = N - lo[row] + 1
+    N = N + max(0, hi[row] - lo[row] + 1)
+  end
+  local C, Z, W = Raster.zeros(g.n), Raster.zeros(N), Raster.zeros(N)
+  local SX, SY, T, BX, BY, BT = Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N), Raster.zeros(N)
   for _, rel in ipairs(layers) do
     local rw = rel.win
-    local bx, wa = rel.bx, rel.wa
+    local bx, wa, tone = rel.bx, rel.wa, rel.tone
+    -- A single piece is of one tone; a ray's faces have one per pixel.
+    local tones = type(tone) == "table" and tone
+    local q = 0  -- place in the layer's lists
     for row = 1, rw.h do
       local src = (row - 1) * rw.w
       local dst = (row + rw.r0 - 1) * GW + rw.c0
-      for col = 1, rw.w do
-        local q = src + col
-        local c = rel.cov[q]
+      local off = OFF[row + rw.r0] + rw.c0
+      for col = rel.lo[row], rel.hi[row] do
+        q = q + 1
+        local c = rel.cov[src + col]
         if c > 0 then
-          local k = dst + col
-          local co = C[k]
+          local k = off + col
+          local co = C[dst + col]
           local cn = c + (1 - c) * co
           -- Weights of the old pair and the new pair of surfaces.
           local keep = (1 - c) * co / cn
           local o1, o2 = keep * W[k], keep * (1 - W[k])
           local fa = bx and wa[q] or 1
           local n1, n2 = c / cn * fa, c / cn * (1 - fa)
-          local ax, ay, at = rel.sx[q], rel.sy[q], rel.tone[q]
+          local ax, ay, at = rel.sx[q], rel.sy[q], tones and tones[q] or tone
           -- The new layer's first surface stays; the other slot goes to
           -- whichever of the rest weighs most.
           local w2, x2, y2, t2 = n2, 0, 0, 0
@@ -20750,12 +20935,12 @@ function M.layers(g, shapes, L)
           BX[k], BY[k], BT[k] = x2, y2, t2
           W[k] = n1 / (n1 + w2)
           Z[k] = Z[k] * (1 - c) + rel.thick * c
-          C[k] = cn
+          C[dst + col] = cn
         end
       end
     end
   end
-  return C, SX, SY, T, Z, W, BX, BY, BT
+  return C, SX, SY, T, Z, W, BX, BY, BT, lo, hi, OFF
 end
 
 return M
