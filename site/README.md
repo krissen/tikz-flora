@@ -104,7 +104,22 @@ perimeter band's controls stand with the layout choice, as does the
 stage. Four engine keys have no control on purpose: `tune` (free text for
 the package's own tuning), `cache` (a compile's render cache), `giltdpi`
 (a print resolution) and `header` (the baked page's furniture) — they are
-in the line's guide, not the panel. The panel's choices are kept in the URL, so a reload or a shared link opens on them. `src/lib/link.js` holds the one table of keys, read on load and written back (with `replaceState`, shortly after the last change) as the panel changes; only what differs from the opening state is written, unknown or out-of-range values are ignored, and other keys (`renderer`) are left alone. The keys are `project`, `way` (any colourway the catalog lists; the panel's seven bring their seeds, `original` is the package's own), `layout`, `expression`, `pattern` with the catalog's pattern keys (`edge`, `hero`, `scale`, …) and `patternpalette`, `seed`, `mix`, `ornaments` and `palette` (as `name=value,…`), `spin`, `perimeterwidth`, `perimeterflora`, `perimeterdensity`, `stage`, `stagewidth`, `stagemargin`, `growth`, `growthduration`, `growthfps`, `letterstyle`, `letterarch`, `letterink`, `backdrop`, `gilt`, `giltenv` and `giltlook`. A `pattern` without `expression` opens Geometry, `expression=geometry` without `pattern` opens on kikko, and an unknown `pattern` opens on Flora.
+in the line's guide, not the panel.
+
+The panel's choices are kept in the URL, so a reload or a shared link opens on them. `src/lib/link.js` has one table of keys, used to read the URL on load and to write it as the panel changes. Only what differs from the opening state is written. Unknown or invalid values are ignored, and other keys, such as `renderer`, are left alone.
+
+| Part of the panel | Keys |
+|---|---|
+| Page | `project`, `layout`, `expression`, `seed`, `backdrop` |
+| Colours | `way` (any colourway in the catalog; the panel's seven bring their own seeds, and `original` is the package's own), `palette`, `spin` |
+| Plants | `mix`, `ornaments` |
+| Pattern | `pattern`, the catalog's pattern keys (`edge`, `hero`, `scale` and others), `patternpalette` |
+| Perimeter band | `perimeterwidth`, `perimeterflora`, `perimeterdensity` |
+| Slides | `stage`, `stagewidth`, `stagemargin`, `growth`, `growthduration`, `growthfps` |
+| Title lettering | `letterstyle`, `letterarch`, `letterink` |
+| Gilt | `gilt`, `giltenv`, `giltlook` |
+
+`mix`, `ornaments`, `palette`, `patternpalette` and `giltlook` take a list, `name=value,name=value`. A `pattern` without `expression` opens Geometry, `expression=geometry` without `pattern` opens on kikko, and an unknown `pattern` opens on Flora.
 
 LuaLaTeX runs Lua 5.3 and wasmoon runs Lua 5.4. `just test-lua54` checks
 that both paint identical pages.
