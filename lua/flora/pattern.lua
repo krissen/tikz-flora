@@ -1656,6 +1656,36 @@ function M.paint_rows(spec, pt, p, band)
   return true
 end
 
+-- Marks dead the entries of a nearset (kept cells, at e.v) nearer than
+-- reach to any of the failed cells, and counts them. The failed cells are
+-- filed in squares wider than the reach, so an entry looks in its own
+-- square and the eight round it, not at every failed cell.
+function M.wall_in(entries, failed, reach)
+  local side, r2, near = 2 * reach, reach * reach, {}
+  local function square(v) return math.floor(v.x / side), math.floor(v.y / side) end
+  for _, c in ipairs(failed) do
+    local i, j = square(c)
+    local k = i * 65536 + j
+    near[k] = near[k] or {}
+    near[k][#near[k] + 1] = c
+  end
+  local function reached(v)
+    local i, j = square(v)
+    for di = -1, 1 do
+      for dj = -1, 1 do
+        for _, c in ipairs(near[(i + di) * 65536 + j + dj] or {}) do
+          if (v.x - c.x) ^ 2 + (v.y - c.y) ^ 2 < r2 then return true end
+        end
+      end
+    end
+  end
+  local walled = 0
+  for _, e in ipairs(entries) do
+    if not e.dead and reached(e.v) then e.dead = true; walled = walled + 1 end
+  end
+  return walled
+end
+
 function M.paint(spec, pt)
   local rng = Rng.new(spec.seed or 1)
   local p = Patterns.pick(rng:fork("choose pattern"), weights(spec.pattern))
@@ -2148,29 +2178,7 @@ function M.paint(spec, pt)
           failed[#failed + 1] = c
         end
       end
-      local r2 = (0.75 * size) ^ 2
-      -- The failed cells in squares of the reach, so each kept cell looks
-      -- at its neighbours and not at every one of them.
-      local reach, near = 0.75 * size, {}
-      local function square(x, y) return math.floor(x / reach) * 65536 + math.floor(y / reach) end
-      for _, c in ipairs(failed) do
-        local k = square(c.x, c.y)
-        near[k] = near[k] or {}
-        near[k][#near[k] + 1] = c
-      end
-      local function reached(v)
-        for dx = -1, 1 do
-          for dy = -1, 1 do
-            for _, c in ipairs(near[square(v.x + dx * reach, v.y + dy * reach)] or {}) do
-              if (v.x - c.x) ^ 2 + (v.y - c.y) ^ 2 < r2 then return true end
-            end
-          end
-        end
-      end
-      local walled = 0
-      for _, e in ipairs(keep.entries) do
-        if not e.dead and reached(e.v) then e.dead = true; walled = walled + 1 end
-      end
+      local walled = M.wall_in(keep.entries, failed, 0.75 * size)
       if walled > 0 then walls = walls + 1 end
       again = walled > 0 and walls < 6
       if walling and not again then walling, again = false, true end

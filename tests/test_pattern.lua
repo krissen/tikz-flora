@@ -1031,6 +1031,36 @@ do
     H.check(pgfpt:body():find("\\pgfsetbuttcap", 1, true) ~= nil,
       "truchet pgf: no butt-capped band stroke (the core streak is back in pgf)")
   end
+  -- The walling-in looks only near each kept cell and still finds what a
+  -- look at every failed cell finds: random places, many a rounding off a
+  -- whole number of reaches, negative ones too.
+  do
+    local rng, differ, hits = Rng.new(5), 0, 0
+    for round = 1, 200 do
+      local reach = 0.75 * (1 + rng:next() * 40)
+      local function coord()
+        local v = (math.floor(rng:next() * 8) - 4) * reach
+        local r = rng:next()
+        if r < 0.25 then return v * (1 + 2 ^ -52) end
+        if r < 0.5 then return v * (1 - 2 ^ -52) end
+        if r < 0.75 then return v end
+        return v + (rng:next() - 0.5) * reach
+      end
+      local entries, failed = {}, {}
+      for i = 1, 30 do entries[i] = { v = { x = coord(), y = coord() } } end
+      for i = 1, 1 + round % 20 do failed[i] = { x = coord(), y = coord() } end
+      Pattern.wall_in(entries, failed, reach)
+      for _, e in ipairs(entries) do
+        local near = false
+        for _, c in ipairs(failed) do
+          if (e.v.x - c.x) ^ 2 + (e.v.y - c.y) ^ 2 < reach * reach then near = true; break end
+        end
+        if near then hits = hits + 1 end
+        if near ~= (e.dead == true) then differ = differ + 1 end
+      end
+    end
+    H.check(differ == 0 and hits > 1000, "walling-in: " .. differ .. " cells judged otherwise than by every failed cell (" .. hits .. " walled)")
+  end
   -- The closed field's cost stays in the meeting search's segment
   -- tests: one whole-field search, then each trial drop
   -- rescores only the tile pairs its changed tiles touch, instead of
