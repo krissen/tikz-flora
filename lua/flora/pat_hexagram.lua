@@ -52,6 +52,9 @@ return {
   opt_in = true,
   scale = 30,
   width = 1.2, bands = "strap",
+  -- A star's flat side on the paper's edge shows as dashes (pattern.lua's
+  -- row_phase).
+  clear_edge = true,
   gapfill = "field", alternate = "off",
   -- The accent is painted only when the stars take turns in three colours.
   role_setup = { accent = "alternate=three" },

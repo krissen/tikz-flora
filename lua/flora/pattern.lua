@@ -1520,7 +1520,8 @@ end
 -- inner edge) cover most of the band's innermost repeat, each by its tile
 -- where it has one (the piece of the plane it stands for), else by its
 -- outline. Returns that offset and the share covered: all of it when the
--- whole cells end in a straight edge.
+-- whole cells end in a straight edge; then whether a cell's edge lies along
+-- the paper's edge at that offset.
 function M.row_phase(p, size, w, period, along)
   local memo = phases[p.cells]
   if not memo then memo = {}; phases[p.cells] = memo end
@@ -1533,15 +1534,32 @@ function M.row_phase(p, size, w, period, along)
   return found[1], found[2]
 end
 
+-- Whether a cell of `cells` has an edge along the paper's edge (y = 0 of
+-- the strip) within x in (-half, half): half that contour shows.
+local function on_paper(cells, half)
+  for _, c in ipairs(cells) do
+    local a = c.verts[#c.verts]
+    for _, b in ipairs(c.verts) do
+      if math.abs(a[2]) < 1e-6 and math.abs(b[2]) < 1e-6 and math.abs(a[1] - b[1]) > 1e-6
+          and math.max(a[1], b[1]) > -half and math.min(a[1], b[1]) < half then
+        return true
+      end
+      a = b
+    end
+  end
+  return false
+end
+
 -- M.row_phase's measure, without the store.
 function M.measure_row_phase(p, size, w, period, along)
   local win = along or period
-  local hits = {}
+  local hits, edged = {}, {}
   for t = 0, 47 do
     local oy = w - period * t / 48
     local cells = p.cells({ x0 = -2 * win, y0 = -period - oy, x1 = 2 * win, y1 = w + period - oy, size = size,
       rng = Rng.new(1), opts = {}, style = {} })
     M.shift_cells(cells, 0, oy)
+    edged[t] = on_paper(cells, win / 2)
     -- Each whole cell's polygon with its box: a point outside the box is
     -- outside the polygon.
     local whole = {}
@@ -1577,11 +1595,18 @@ function M.measure_row_phase(p, size, w, period, along)
   -- Measured over every whole-row pattern at band widths 6-20 mm on two
   -- formats (208 cases): the strict choice moved in 28 under a relative
   -- 1e-14 period change; at 12 hits none moved.
+  -- A pattern with clear_edge set takes, of those, one that lays no
+  -- cell's edge along the paper's edge, when there is one.
   local best = 0
   for t = 0, 47 do if hits[t] > best then best = hits[t] end end
+  local pick
   for t = 0, 47 do
-    if hits[t] >= best - 12 then return w - period * t / 48, hits[t] / 288 end
+    if hits[t] >= best - 12 then
+      pick = pick or t
+      if not (p.clear_edge and edged[t]) then pick = t; break end
+    end
   end
+  return w - period * pick / 48, hits[pick] / 288, edged[pick]
 end
 
 function M.paint_rows(spec, pt, p, band)

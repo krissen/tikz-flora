@@ -127,5 +127,31 @@ do
   t_of("khatam", 8)
 end
 
+-- A hexagram_lattice band of whole rows lays no star's flat side on the
+-- paper's edge, where half its contour shows as dashes.
+for _, paper in ipairs(B.PAPERS) do
+  for _, w in ipairs({ 6, 12, 20 }) do
+    local p = Patterns.by_name.hexagram_lattice
+    local sp = B.spec(p.name, w, paper, "rows", "light")
+    local band = Pattern.perimeter_band(sp, p, {})
+    local plan = band and Pattern.row_plan(sp, p, band.w)
+    assert(band and plan, "no band of whole rows")
+    local size = p.scale * plan.f
+    local oy = measure(p, size, band.w, plan.period, plan.along)
+    local laid = p.cells({ x0 = -plan.along, y0 = -oy - plan.period, x1 = plan.along, y1 = plan.period - oy,
+      size = size, opts = {}, style = {} })
+    Pattern.shift_cells(laid, 0, oy)
+    local edged = false
+    for _, c in ipairs(laid) do
+      local a = c.verts[#c.verts]
+      for _, b in ipairs(c.verts) do
+        edged = edged or math.abs(a[2]) < 1e-6 and math.abs(b[2]) < 1e-6
+        a = b
+      end
+    end
+    H.check(not edged, "hexagram_lattice " .. paper[1] .. " " .. w .. " mm: a cell's edge lies on the paper's edge")
+  end
+end
+
 Pattern.measure_row_phase = measure
 H.done("test_row_phase")
