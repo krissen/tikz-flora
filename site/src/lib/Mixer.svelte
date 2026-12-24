@@ -164,16 +164,27 @@
     loading = false;
   }
 
-  // The URL follows the panel. replaceState keeps the back button free; the
-  // wait lets a dragged slider settle (browsers throttle replaceState).
+  // The URL follows the panel. replaceState keeps the back button free. A
+  // change is written at once, so that a reload keeps it; changes closer
+  // together than 300ms (a dragged slider) wait their turn, since browsers
+  // throttle replaceState, and leaving the page writes the one waiting. A
+  // reload has chosen its address before that, and can lose that one.
+  let written = -Infinity;
   $effect(() => {
     if (!linked) return;
     const search = writeLink(location.search, $state.snapshot({
       project, expression, layout: pages[layout].layout, way, seed, mix, ornaments, palette, spin,
       pattern, band, stage, growth, letters, backdrop, gilt, giltenv, giltlook,
     }), meta, allPages);
-    const t = setTimeout(() => history.replaceState(history.state, "", location.pathname + search + location.hash), 300);
-    return () => clearTimeout(t);
+    const write = () => {
+      written = performance.now();
+      history.replaceState(history.state, "", location.pathname + search + location.hash);
+    };
+    const wait = written + 300 - performance.now();
+    if (wait <= 0) return write();
+    const t = setTimeout(write, wait);
+    addEventListener("pagehide", write);
+    return () => { clearTimeout(t); removeEventListener("pagehide", write); };
   });
 
   async function spec(p) {

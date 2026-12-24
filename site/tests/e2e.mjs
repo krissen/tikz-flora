@@ -956,6 +956,25 @@ try {
     await ready();
     check(await line() === set && m.url() === address, `a reload lost the state: ${await line()} (${m.url()}), was ${set} (${address})`);
     check(await m.evaluate(() => window.history.length) === history, "writing the URL added to the history");
+    // A change followed at once by a reload, and two close together followed
+    // by leaving the page, are both kept, and only on the mixer's address.
+    const picks = (names, then) => m.evaluate(async ([ns, to]) => {
+      for (const n of ns) {
+        [...document.querySelectorAll(".ways button")].find((b) => b.textContent.includes(n)).click();
+        await Promise.resolve();
+      }
+      if (to) location.href = to; else location.reload();
+    }, [names, then]);
+    await m.waitForTimeout(400);
+    await Promise.all([m.waitForEvent("load"), picks(["Winter"])]);
+    await ready();
+    check(m.url().includes("way=winter"), `a change before a reload is lost: ${m.url()}`);
+    await m.waitForTimeout(400);
+    await Promise.all([m.waitForURL(/guide/), picks(["Autumn", "Summer"], "../guide/")]);
+    check(!m.url().includes("way="), `the change was written to another page: ${m.url()}`);
+    await m.goBack();
+    await ready();
+    check(m.url().includes("way=summer"), `a change before leaving is lost: ${m.url()}`);
     await m.close();
   }
 
