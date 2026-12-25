@@ -88,6 +88,14 @@ jobs:
         env:
           TOOLS_MATRIX_DOCKER: "0"
         run: tools/test.sh tools_matrix
+      # No page may depend on the order pairs() walks a table in, drawn
+      # anew in each process (docs/testing.md, "Byte for byte").
+      - name: key order
+        run: |
+          texlua tools/bodies.lua --keys up touches > "$RUNNER_TEMP/up.txt" &
+          texlua tools/bodies.lua --keys down touches > "$RUNNER_TEMP/down.txt"
+          wait $!
+          diff "$RUNNER_TEMP/up.txt" "$RUNNER_TEMP/down.txt"
 
   progression-raster:
     runs-on: ubuntu-latest
