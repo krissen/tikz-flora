@@ -178,7 +178,7 @@ try {
       document.body.append(f);
     }));
     await p.goto(URL);
-    await sleep(2000);
+    await p.waitForFunction(() => window.__floraMargins?.state.sides.length === 2, null, { timeout: 30000 }).catch(() => {});
     const s = await state(p);
     check(s?.sides.length === 2, `home with a hidden corner iframe: margins ${JSON.stringify(s?.sides)}`);
     await p.close();
@@ -360,7 +360,7 @@ try {
   // Stopping removes the garden and its hook.
   {
     const p = await open("");
-    await sleep(800);
+    await p.waitForFunction(() => window.__floraMargins, null, { timeout: 30000 });
     const gone = await p.evaluate(() => {
       window.__floraMargins.stop();
       return !document.querySelector(".flora-margins") && !window.__floraMargins;

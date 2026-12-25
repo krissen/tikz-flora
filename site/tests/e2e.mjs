@@ -258,7 +258,7 @@ try {
   const scrollY0 = await page.evaluate(() => window.scrollY);
   await page.locator(".controls").hover();
   await page.mouse.wheel(0, 600);
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => document.querySelector(".controls").scrollTop > 100, null, { timeout: 10000 }).catch(() => {});
   const scrolled = await page.evaluate(() => document.querySelector(".controls").scrollTop);
   check(scrolled > 100, `the controls did not scroll (${scrolled})`);
   check(Math.abs((await sheetTop()) - top0) < 1 && (await page.evaluate(() => window.scrollY)) === scrollY0,
