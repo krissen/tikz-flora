@@ -99,14 +99,18 @@ if verbose then print(string.format("band: %d cells (part %d of %d)", cells, par
 S.check(H, cells == expected, "band cells: " .. cells .. ", not " .. expected)
 
 -- Each invariant fails when the engine is broken as it guards against: on
--- a smaller sweep, with one of the band's functions replaced.
-local SMALL = { patterns = { kikko = true, asanoha = true, stars_8_4 = true, greek_crosses = true },
-  widths = { 12 }, papers = { B.PAPERS[1] }, backdrops = { "light" } }
+-- a smaller sweep, with one of the band's functions replaced, over the
+-- edges the mutation can show under (no other page of the sweep failed).
+local function small(edges, roomy, patterns)
+  return { patterns = patterns or { kikko = true, asanoha = true, stars_8_4 = true, greek_crosses = true },
+    widths = { 12 }, papers = { B.PAPERS[1] }, backdrops = { "light" }, edges = edges, roomy = roomy }
+end
+local CUT = small({ "border" }, false)
 local function mutant(name, fn, replacement, invariant, opts)
   S.run("mutant:" .. name, function()
     local orig = Pattern[fn]
     Pattern[fn] = replacement(orig)
-    local _, fails = B.run(opts or SMALL)
+    local _, fails = B.run(opts)
     Pattern[fn] = orig
     local n = 0
     for _, f in ipairs(fails) do if f[1] == invariant then n = n + 1 end end
@@ -119,31 +123,45 @@ mutant("no keep", "measure", function(orig) return function(shapes, reach, f, is
   for k, v in pairs(f) do g[k] = v end
   g.keep = {}
   return orig(shapes, reach, g, is_hero)
-end end, "text")
+end end, "text", small({ "cell", "fade", "dissolve", Band.ROWS }))
 -- edge=border cut along the inner rectangle alone, not round the text.
-mutant("no text holes", "band_holes", function() return function(band) return { band.I } end end, "text")
+mutant("no text holes", "band_holes", function() return function(band) return { band.I } end end, "text", CUT)
 -- edge=border cut along a rectangle 3 pt larger than the inner one.
 mutant("cut off the band", "band_holes", function(orig) return function(band, keep, gap)
   local out = orig(band, keep, gap)
   local I = out[1]
   out[1] = { I[1] - 3, I[2] - 3, I[3] + 3, I[4] + 3 }
   return out
-end end, "width")
+end end, "width", CUT)
 mutant("crooked cut", "band_holes", function(orig) return function(band, keep, gap)
   local out = orig(band, keep, gap)
   local I = out[1]
   out[1] = { I[1] + 2, I[2], I[3], I[4] }
   return out
-end end, "straight")
+end end, "straight", CUT)
 -- The lattice moved off the paper's centre.
-mutant("off centre", "shift_cells", function(orig) return function(cs, dx, dy) return orig(cs, dx + 2, dy) end end, "gaps")
+mutant("off centre", "shift_cells", function(orig) return function(cs, dx, dy) return orig(cs, dx + 2, dy) end end, "gaps",
+  small({ "border", "cell", "fade", "dissolve" }))
 -- Whole rows laid a third of a repeat off the inner edge.
 mutant("rows off the edge", "row_phase", function(orig) return function(p, size, w, period, along)
   local at, share = orig(p, size, w, period, along)
   return at - period / 3, share
-end end, "rows")
+end end, "rows", small({ Band.ROWS }, false, { asanoha = true, stars_8_4 = true }))
 -- The band's field stopping 60 pt below the paper's top.
-mutant("top cut", "band_top", function() return function(_, Hh) return Hh - 60 end end, "top")
+mutant("top cut", "band_top", function() return function(_, Hh) return Hh - 60 end end, "top",
+  small({ "border", "cell", "fade", "dissolve" }))
+-- Whole rows are painted a strip a side, which band_top does not cut: the
+-- top strip left empty.
+mutant("top strip empty", "paint", function(orig) return function(spec, pt)
+  local strip = spec.perimeter_strip
+  if strip and strip.side == 3 then
+    local s = {}
+    for k, v in pairs(spec) do s[k] = v end
+    s.mix = { density = 0 }
+    spec = s
+  end
+  return orig(spec, pt)
+end end, "top", small({ Band.ROWS }, false, { asanoha = true, stars_8_4 = true }))
 -- The band's inner rectangle taken whole where the margin is narrower:
 -- edge=border's rule crosses the text.
 mutant("rule over the text", "band_inner", function() return function(spec, w)

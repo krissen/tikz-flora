@@ -461,7 +461,7 @@ def test_split_log(d):
     """tools/split_log.py: the proof of the mutations compared (the same,
     pages taken out on purpose and by accident, a line that is new, a
     mutation that no longer fails, an item, a part or a check that is gone,
-    an empty log), and the weights written."""
+    a name that explains nothing or two items, an empty log), and the weights written."""
     def run(*args):
         return toolproc.run([sys.executable, "-I", os.path.join(ROOT, "tools", "split_log.py"), *args], cwd=d, capture_output=True, text=True, timeout=60)
 
@@ -479,12 +479,22 @@ def test_split_log(d):
         "part.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t2\t5\n"), [], 1, "part 1\tdid not run"),
         "fewer.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t4\n"), [], 1, "fewer checks"),
         "wrong.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t3\n"), ["--checks", "s", "4"], 1, "fewer checks"),
+        "idle.log": (old, ["--without", "s", "mm"], 1, "--without s 'mm' explains nothing"),
+        "kept.log": (old, ["--without", "s", "m"], 1, "--without s 'm' explains nothing"),
+        "count.log": (old, ["--checks", "s", "5"], 1, "--checks s 5 explains nothing"),
+        "gone.log": (old, ["--gone", "edge=b"], 1, "--gone 'edge=b' explains nothing"),
         "said.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t4\n"), ["--checks", "s", "4"], 0, "the same proof"),
     }
     for name, (text, args, status, says) in logs.items():
         write(os.path.join(d, name), text)
         p = run("compare", "old.log", name, *args)
         check(p.returncode == status and says in p.stdout, f"split_log compare {name}: rc {p.returncode}, {p.stdout!r} {p.stderr!r}")
+    twins = old + "time\ts\tmutant:n\t1\ntime\ts\tcaught:n\t1\n"
+    write(os.path.join(d, "twins.log"), twins)
+    write(os.path.join(d, "one.log"), twins.replace("time\ts\tcaught:n\t1\n", ""))
+    for name, status, says in (("n", 1, "names caught:n and mutant:n: write the whole name"), ("caught:n", 0, "the same proof")):
+        p = run("compare", "twins.log", "one.log", "--without", "s", name)
+        check(p.returncode == status and says in p.stdout, f"split_log compare --without {name}, of two items: rc {p.returncode}, {p.stdout!r} {p.stderr!r}")
     write(os.path.join(d, "empty.log"), "")
     p = run("compare", "empty.log", "empty.log")
     check(p.returncode == 1 and "nothing to compare" in p.stdout, f"split_log compare of empty logs: rc {p.returncode}, {p.stdout!r}")
@@ -495,6 +505,36 @@ def test_split_log(d):
     p = run("weights", "old.log", "--into", "w.tsv")
     got = read_text(os.path.join(d, "w.tsv"))
     check(p.returncode == 0 and got == "other\ta\t7\ns\tpattern:x\t3\n", f"split_log weights: rc {p.returncode}, wrote {got!r}")
+
+
+def test_bodies_keys(d):
+    """tools/bodies.lua --keys: a page that depends on the order pairs()
+    walks string keys in comes out the same twice in one order and
+    otherwise in the other, one that does not is the same in both, and a
+    key set to nil on the way is not met; an order that is neither up nor
+    down is refused. The engine is a stand-in."""
+    # What a page paints: the order of its own keys when seed is 11.
+    page = """return { page = function(spec)
+  local t, out = { b = 1, a = 2, d = 3, c = 4, 5 }, {}
+  for k, v in pairs(t) do out[#out + 1] = k .. v; t.b, t.c = nil, nil end
+  if spec.seed ~= 11 then table.sort(out) end
+  return { body = function() return table.concat(out, " ") end }
+end }"""
+    for name, text in (("compose", page), ("tune", "return {}"), ("patterns", "return { list = {} }"),
+                       ("paint", "return { reset_resources = function() end, resources = function() return { xobjects = {} } end }"),
+                       ("settings", "return { SPEC = setmetatable({}, { __index = function(_, k) return k end }) }")):
+        write(os.path.join(d, "lua", "flora", name + ".lua"), text)
+
+    def run(*keys):
+        return toolproc.run(["texlua", os.path.join(TOOLS, "bodies.lua"), *keys, "touches"], cwd=d, capture_output=True, text=True, timeout=60)
+    up, again, down = (run("--keys", k) for k in ("up", "up", "down"))
+    check(up.returncode == down.returncode == 0 and up.stdout == again.stdout != "", f"bodies --keys up twice: rc {up.returncode}, {up.stderr!r}")
+    pairs = list(zip(up.stdout.splitlines(), down.stdout.splitlines(), strict=True))
+    wrong = [a for a, b in pairs if (a != b) != (" 11 " in a)]
+    check(not wrong, f"bodies --keys up against down: {len(wrong)} of {len(pairs)} pages, first {wrong[:1]}")
+    for bad in (("--keys", "sideways"), ("--keys",)):
+        p = run(*bad)
+        check(p.returncode == 2 and "usage" in p.stderr, f"bodies {' '.join(bad)}: rc {p.returncode}, {p.stderr!r}")
 
 
 # A path in quotes, as the tests and the runner write the files they read.
@@ -844,7 +884,7 @@ def test_ci_runs_every_test():
         check(False, problem)
     # The form itself: a mutation that cannot be made (a name in no job line,
     # one in a step's name only, a line that is not there) is reported.
-    cannot = ci_mutations(text, (("no such name", take_out("nosuchname"), "nosuchname"), ("a step's name", take_out("texlua"), "texlua"),
+    cannot = ci_mutations(text, (("no such name", take_out("nosuchname"), "nosuchname"), ("a step's name", take_out("order"), "order"),
                                  ("no such loop", replace_once("not in the workflow", "x"), "compose")))
     check(len(cannot) == 3 and all("could not be made" in p for p in cannot), f"a mutation that cannot be made is not reported: {cannot}")
     # And one that is made and not seen: a mutation that changes nothing.
@@ -1099,6 +1139,7 @@ def main():
         if part != "runner":
             test_times_files(os.path.join(d, "times"))
             test_split_log(os.path.join(d, "split"))
+            test_bodies_keys(os.path.join(d, "keys"))
     if part != "runner":
         test_linux_input()
         test_no_loose_processes()

@@ -65,7 +65,7 @@ function Split.new(part, parts, suite)
   -- Unbuffered: a line is one write, so parts that run at once can share FILE.
   if out then out:setvbuf("no") end
   local function log(kind, what, value)
-    if out then out:write(table.concat({ kind, suite, what, (value:gsub("%s", " ")) }, "\t"), "\n") end
+    if out then out:write(table.concat({ kind, suite, what, (value:gsub("%s", " ")) }, "\t") .. "\n") end
   end
   local ran = {}
 

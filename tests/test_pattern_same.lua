@@ -67,13 +67,16 @@ local function text(v, ids, out)
   if ids[v] then out[#out + 1] = "@" .. ids[v]; return end
   ids.n = ids.n + 1
   ids[v] = ids.n
-  local n = #out
+  local n, listed = #out, 0
   for _, x in ipairs(v) do
+    listed = listed + 1
     if type(x) == "table" then text(x, ids, out); n = #out else n = n + 1; out[n] = tostring(x) end
     n = n + 1
     out[n] = ","
   end
-  if #v > 0 and next(v, #v) == nil then return end -- a list, as most of a plan is
+  local all = 0
+  for _ in pairs(v) do all = all + 1 end
+  if all == listed then return end -- a list, as most of a plan is
   local keys, cells = {}, {}
   for k, x in pairs(v) do
     if type(k) == "string" and not LABEL[k] and type(x) ~= "function" then keys[#keys + 1] = k end
@@ -83,6 +86,16 @@ local function text(v, ids, out)
   out[#out + 1] = table.concat(cells, ";")
   table.sort(keys)
   for _, k in ipairs(keys) do out[#out + 1] = k .. "="; text(v[k], ids, out); out[#out + 1] = ";" end
+end
+
+-- A key beside a list is written however the table was filled: one made
+-- with room for nothing keeps its list among its keys, in any order.
+for k = 1, 50 do
+  local t, out = { a = nil, b = nil, c = nil, d = nil }, {}
+  t["k" .. k] = "beside"
+  for i = 1, 3 do t[i] = i end
+  text(t, { n = 0 }, out)
+  H.check(table.concat(out):find("beside", 1, true), "text: k" .. k .. " beside a list is left out")
 end
 
 local pages = 0
@@ -108,7 +121,10 @@ local function field(p, o, ground, bd)
   spec.pattern_ends = o.ends ~= "none" and o.ends or nil
   spec.pattern_outer, spec.pattern_hero = o.figure == "margin" and "margin" or nil, o.figure == "hero" and "rose" or nil
   if o.weave == "once" then spec.pattern_opts = { reweave = false } elseif o.weave == "woven" then spec.pattern_opts = { reweave = true } end
-  if o.layout == "surround" then spec.lines = { { x0 = 120 * z, x1 = 330 * z, y0 = 210 * z, y1 = 220 * z } } end
+  if o.layout == "surround" then -- ten rows, as the reach and protect sweeps have
+    spec.lines = {}
+    for k = 0, 9 do spec.lines[k + 1] = { x0 = 120 * z, x1 = (330 - (k % 3) * 40) * z, y0 = (210 - k * 17) * z, y1 = (220 - k * 17) * z } end
+  end
   if o.grow ~= "none" then spec.grow = o.grow end
   if o.reserve == "one" then spec.reserve = { { 56, 131, 64, 139 } } end
   return paint(spec)
@@ -206,13 +222,18 @@ for rule, sorts in pairs(SORTS) do
   end
 end
 
--- Each rule broken in the engine: the check must say so, by that rule.
+-- Each rule broken in the engine: the check must say so, by that rule, and
+-- by the rule in a field and in a band each where it is held in both.
 local function caught(rule, name, only, mutate)
   local undo = mutate()
   local ok, fs = pcall(unlike, rule, only)
   undo()
-  local n = 0
-  for _, f in ipairs(ok and fs or {}) do if f:find(rule, 1, true) == 1 then n = n + 1 end end
+  local n = math.huge
+  for _, sort in ipairs(rule == "dark" and { "dark:", "dark, band:" } or { rule }) do
+    local by = 0
+    for _, f in ipairs(ok and fs or {}) do if f:find(sort, 1, true) == 1 then by = by + 1 end end
+    n = math.min(n, by)
+  end
   S.caught(H, name, ok and fs or nil, "mutation " .. name .. ": the rule '" .. rule .. "' does not fail", n)
 end
 -- A line of pattern.lua's source changed.

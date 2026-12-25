@@ -33,4 +33,18 @@ function M.edges(list)
   return out
 end
 
+-- The values of the sweep's `list` that `keep` names (all without it), for
+-- a mutation swept over fewer pages than the sweep: it must break pages the
+-- sweep paints, so a value the sweep no longer has is an error.
+function M.only(list, keep)
+  if not keep then return list end
+  local out, has = {}, {}
+  for _, v in ipairs(list) do has[v] = true end
+  for _, v in ipairs(keep) do
+    if not has[v] then error("the sweep no longer has " .. tostring(v), 2) end
+    out[#out + 1] = v
+  end
+  return out
+end
+
 return M

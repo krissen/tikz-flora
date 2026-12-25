@@ -50,9 +50,9 @@
 --             what is painted under it (the ground's piece or panel there,
 --             else the page), as shown
 --
--- M.defaults(filter) runs every pattern key with a default x the patterns
--- with a lacquer finish (M.LACQUER) x each finish they take x backdrop,
--- holding it to
+-- M.defaults(filter, finishes) runs every pattern key with a default x the
+-- patterns with a lacquer finish (M.LACQUER) x each finish they take (or
+-- those of finishes) x backdrop, holding it to
 --   defaults  a key written out at its default, or set to another value and
 --             then back to its default, paints the page the key left out
 --             paints
@@ -62,13 +62,13 @@
 --   unitdraw  a unit falls on one draw: every kept cell of a unit was
 --             judged with the same draw
 --
--- M.groundtime(filter, frames) runs every pattern with a ground x ground
--- x layout x backdrop, holding it to
+-- M.groundtime(filter, frames, over) runs every pattern with a ground x
+-- ground (or those of over) x layout x backdrop, holding it to
 --   groundtime the ground under a cell is never born after it: by the
 --             progression's births, and in spec.grow frames
 --
--- M.reweave(filter) runs every pattern that reweaves its field's edge x
--- edge x ground x layout x backdrop, holding it to
+-- M.reweave(filter, edges) runs every pattern that reweaves its field's
+-- edge x edge (or those of edges) x ground x layout x backdrop, holding it to
 --   reweave   the drawing woven again keeps the edge's treatment: every
 --             cell of it that the first drawing kept, other than a turn,
 --             has the share that drawing gave it (edge=fade's paling)
@@ -376,7 +376,7 @@ function M.run(floors, filter)
     for _, cw in ipairs(Inks.colourway_order) do
       for _, ground in ipairs(Same.grounds(p, { "auto", "panel", "cells" })) do
       for _, finish in ipairs({ "filled", "lines" }) do
-        if not filter or filter(p.name, cw, finish) then
+        if not filter or filter(p.name, cw, finish, ground) then
           local seen = {}
           for _, bd in ipairs({ "light", "dark" }) do
             local spec = page(p.name, "colourway=" .. cw .. ", finish=" .. finish .. ", ground=" .. ground .. ", backdrop=" .. bd)
@@ -878,7 +878,7 @@ M.DEFAULTS = {
   { "outer", "margin" }, { "edge", "cell" }, { "hero", "rosette" }, { "scale", "2" }, { "saturation", "1" },
   { "joint", "flush" }, { "cellcolour", "single" },
 }
-function M.defaults(filter)
+function M.defaults(filter, finishes)
   local pages, failures = 0, {}
   local function body(setup)
     pages = pages + 1
@@ -886,7 +886,7 @@ function M.defaults(filter)
   end
   for _, p in ipairs(Patterns.list) do
     if M.LACQUER[p.name] and (not filter or filter(p.name)) then
-      for _, fin in ipairs(Pattern.finishes_of(p)) do
+      for _, fin in ipairs(Same.only(Pattern.finishes_of(p), finishes)) do
         for _, bd in ipairs({ "light", "dark" }) do
           local wants = {}
           for _, k in ipairs(M.DEFAULTS) do
@@ -1025,7 +1025,7 @@ end
 -- is painted whenever the part is. Returns the pages, the cell parts
 -- checked, failures by form (panel, piece) and the failures.
 M.GROW = { 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1 }
-function M.groundtime(filter, frames)
+function M.groundtime(filter, frames, over)
   local pages, checked, by, failures = 0, 0, {}, {}
   for _, p in ipairs(Patterns.list) do
     -- A field ground to time: the ground role with a ground lightness
@@ -1034,7 +1034,7 @@ function M.groundtime(filter, frames)
     for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
       for _, bd in ipairs({ "light", "dark" }) do
-        for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
+        for _, ground in ipairs(Same.grounds(p, Same.only(GROUNDS, over), bd)) do
           local form = (ground == "panel" or ground == "auto") and "panel" or "piece"
           for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
             local setup = "colourway=tsuki-mi, ground=" .. ground .. ", backdrop=" .. bd
@@ -1089,7 +1089,7 @@ end
 -- celtic_knot (whose closed ends are its field panel) by pattern_opts.
 -- Returns the pages, the cells compared and the failures.
 M.EDGES = { "dissolve", "cell", "fade", "border", "guilloche" }
-function M.reweave(filter)
+function M.reweave(filter, edges)
   local pages, compared, failures = 0, 0, {}
   local function shares(name, setup, layout, opts)
     local spec = page(name, setup, layout)
@@ -1107,7 +1107,7 @@ function M.reweave(filter)
     if p.reweave and (not filter or filter(p.name)) then
       local ends = p.field_panel and "cut" or "closed"
       local woven = p.field_panel and { reweave = true } or nil
-      for _, edge in ipairs(M.EDGES) do
+      for _, edge in ipairs(Same.only(M.EDGES, edges)) do
         for _, bd in ipairs(Same.backdrops(p)) do
           for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
             for _, layout in ipairs({ "left", "right", "centered", "surround" }) do

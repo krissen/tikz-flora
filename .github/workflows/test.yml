@@ -33,34 +33,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Dealt out by CPU seconds on a laptop (just test-times 4 on the
-        # tree of 2026-11-26): 316 to 378 s a group. To deal them out again
-        # run just test-times 4 first, then python3 -I tools/test_times.py
+        # Dealt out by the seconds each test took in CI on 2026-12-25, those
+        # of the three pattern suites' parts by tests/split_weights.tsv from
+        # then on: 316 to 351 s a group. To deal them out again run
+        # just test-times 4 first, then python3 -I tools/test_times.py
         # groups build/test-times.tsv 14 --skip tools_matrix: that file is
         # the latest run's, and no times are kept with the repository
         # (docs/testing.md). The heavy pattern and flora band tests are
         # split in parts (tests/split.lua) so that none is more than a
         # group's share. tools_matrix has the job below.
-        # pattern measured alone 2026-12-15 (/usr/bin/time -p user+sys):
-        # 403 s before its deep truchet check was made scalar, 130 s
-        # after (86 s on f046076), so it shares its line again:
-        # pattern 130 s with perimeter_flora_2 (116 s) and
-        # progression_frame_resources (2 s).
         tests:
-          - pattern_matrix_1 pattern_reach_3
-          - compose pattern_matrix_4
-          - pattern_protect pattern_touches pattern_reach_1
-          - header_mark pattern_matrix_3 pattern_touches_matrix_1
-          - layout pattern_matrix_2 pattern_values pattern_touches_matrix_2
-          - pattern_perimeter_2 pattern_same raster support
-          - backdrop clock garden pattern_perimeter_3
-          - frame_matrix pattern_perimeter_1 titles visitor
-          - pattern perimeter_flora_2 progression_frame_resources
-          - gilt_look grow inline pattern_ground perimeter_flora_4
-          - headpiece lint mix pattern_reach_2
-          - bake core floret_passes page_cache perimeter_flora_1 preview progression relief settings stem_taper tools
-          - cache_key catalog letters pattern_colourways pattern_reads pattern_tiles pdf_form_cache perimeter_flora_3 prepare_spec render_page reserve row_phase scene_ops
-          - leaf mark_bloom ornaments pattern_perimeter_4 plant
+          - ornaments pattern_perimeter_4 pattern_reach_1
+          - clock pattern_ground pattern_perimeter_2
+          - mark_bloom pattern_perimeter_3 support
+          - pattern_protect pattern_reach_3 progression
+          - frame_matrix pattern_touches_matrix_1 scene_ops
+          - garden pattern_values perimeter_flora_1 perimeter_flora_2
+          - layout pattern_matrix_3 titles
+          - pattern_matrix_2 pattern_touches_matrix_2 row_phase
+          - backdrop pattern_matrix_1 pattern_matrix_4
+          - pattern_perimeter_1 pattern_same pattern_touches
+          - pattern_reach_2 perimeter_flora_3 raster
+          - gilt_look header_mark pattern_colourways perimeter_flora_4 plant tools
+          - bake cache_key catalog compose core floret_passes grow headpiece letters lint mix page_cache pattern_reads pdf_form_cache prepare_spec preview relief render_page reserve settings stem_taper
+          - inline leaf pattern pattern_tiles progression_frame_resources visitor
     steps:
       - uses: actions/checkout@v4
       - name: texlua
@@ -88,6 +84,14 @@ jobs:
         env:
           TOOLS_MATRIX_DOCKER: "0"
         run: tools/test.sh tools_matrix
+      # No page may depend on the order pairs() walks a table in, drawn
+      # anew in each process (docs/testing.md, "Byte for byte").
+      - name: key order
+        run: |
+          texlua tools/bodies.lua --keys up touches > "$RUNNER_TEMP/up.txt" &
+          texlua tools/bodies.lua --keys down touches > "$RUNNER_TEMP/down.txt"
+          wait $!
+          diff "$RUNNER_TEMP/up.txt" "$RUNNER_TEMP/down.txt"
 
   progression-raster:
     runs-on: ubuntu-latest

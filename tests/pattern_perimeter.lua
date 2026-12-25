@@ -343,6 +343,7 @@ end
 function M.run(opts)
   opts = opts or {}
   local cells, failures = 0, {}
+  local edges = opts.edges and Same.only(M.EDGES, opts.edges) or Same.edges(M.EDGES)
   for _, p in ipairs(Patterns.list) do
     if not opts.patterns or opts.patterns[p.name] then
       if opts.roomy ~= false and not opts.narrow_only then
@@ -357,7 +358,7 @@ function M.run(opts)
       end
       if opts.narrow ~= false then
         for _, nc in ipairs(opts.narrow or M.NARROW) do
-          for _, edge in ipairs(opts.edges or Same.edges(M.EDGES)) do
+          for _, edge in ipairs(edges) do
             for _, bd in ipairs(opts.backdrops or Same.backdrops(p)) do
               cells = cells + 1
               local where = string.format("%s %s edge=%s %s", p.name, nc[1], tostring(edge or "(none)"), bd)
@@ -370,7 +371,7 @@ function M.run(opts)
       end
       for _, wmm in ipairs(opts.narrow_only and {} or opts.widths or M.WIDTHS) do
         for _, paper in ipairs(opts.papers or M.PAPERS) do
-          for _, edge in ipairs(opts.edges or Same.edges(M.EDGES)) do
+          for _, edge in ipairs(edges) do
             for _, bd in ipairs(opts.backdrops or Same.backdrops(p)) do
               cells = cells + 1
               local where = string.format("%s %g mm %s edge=%s %s", p.name, wmm, paper[1], tostring(edge or "(none)"), bd)

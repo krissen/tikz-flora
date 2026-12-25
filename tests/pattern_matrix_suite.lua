@@ -72,11 +72,14 @@ if os.getenv("FLORA_MATRIX_VERBOSE") then
   for _, l in ipairs(low) do print(l) end
 end
 
--- Each mutation breaks one invariant; the matrix must say so.
-local function caught(what, name, mutate, restore)
+-- Each mutation breaks one invariant; the matrix must say so. `only`
+-- limits it to the pages the mutation can show on (no other page of the
+-- pattern's failed), by colourway, finish and ground.
+local function filled(_, finish) return finish == "filled" end
+local function caught(what, name, mutate, restore, only)
   S.run("caught:" .. what .. " on " .. name, function()
     mutate()
-    local ok, _, fs = pcall(M.run, FLOORS, function(n) return n == name end)
+    local ok, _, fs = pcall(M.run, FLOORS, function(n, ...) return n == name and (not only or only(...)) end)
     local ok2, _, pf = pcall(M.palette)
     restore()
     local n = 0
@@ -109,7 +112,7 @@ caught("order", "asanoha", function()
     if spec.backdrop == "dark" and base.ground then base.band, base.ground = base.ground, base.band end
     return base
   end
-end, function() Pattern.role_inks = role_inks end)
+end, function() Pattern.role_inks = role_inks end, filled)
 
 -- A hole in the ground.
 local asa = Patterns.by_name.asanoha
@@ -120,7 +123,7 @@ caught("ground", "asanoha", function()
     for i, c in ipairs(out) do if i % 5 == 0 then c.tile = nil end end
     return out
   end
-end, function() asa.cells = asa_cells end)
+end, function() asa.cells = asa_cells end, function(_, finish, ground) return finish == "filled" and ground == "cells" end)
 
 -- A fill under the lines finish.
 local kikko = Patterns.by_name.kikko
@@ -134,7 +137,7 @@ caught("nofill", "kikko", function()
     end
     return out
   end
-end, function() kikko.cells = kikko_cells end)
+end, function() kikko.cells = kikko_cells end, function(_, finish) return finish == "lines" end)
 
 -- Fields that cannot be told apart.
 caught("fields", "kikko", function()
@@ -144,7 +147,7 @@ caught("fields", "kikko", function()
     base.fill2 = base.fill1
     return base
   end
-end, function() Pattern.role_inks = role_inks end)
+end, function() Pattern.role_inks = role_inks end, filled)
 
 -- A band that loses its contrast.
 caught("contrast", "truchet", function()
@@ -162,7 +165,7 @@ local role_share = Pattern.role_share
 caught("saturation", "kikko", function()
   ---@diagnostic disable-next-line: duplicate-set-field
   Pattern.role_share = function(r, vs, sat) return vs or role_share(r, nil, sat) end
-end, function() Pattern.role_share = role_share end)
+end, function() Pattern.role_share = role_share end, function() return false end) -- read from M.palette alone
 
 -- A band lit on a surface's dark ground, as before a band's lightness was
 -- set against the surface it lies on: on the rosette lattice in tsuki-mi
@@ -181,7 +184,7 @@ for _, what in ipairs({ "contrast", "vanish" }) do
       package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. "Color.lightness(base.ground) < DARK then" .. src:sub(j + 1),
         "@pattern.lua (mutated)"))()
     end
-  end, function() package.loaded["flora.pattern"] = real end)
+  end, function() package.loaded["flora.pattern"] = real end, function(cw, finish) return cw == "tsuki-mi" and finish == "filled" end)
 end
 
 -- The ground's edge: a ground on paper under ground=auto.
@@ -234,7 +237,7 @@ caught("onecolour", "hexagram_lattice", function()
     end
     return out
   end
-end, function() hexagram.cells = hexagram_cells end)
+end, function() hexagram.cells = hexagram_cells end, filled)
 
 -- Cells standing off the ground's panel again: the field no longer holds
 -- a cell to the panel, nor a turn to the field's side, and the panel keeps
@@ -253,7 +256,8 @@ do
       g.gap = f.gap + 10
       return panel_path(g)
     end
-  end, function() Pattern.on_panel, Pattern.panel_path = on_panel, panel_path end)
+  end, function() Pattern.on_panel, Pattern.panel_path = on_panel, panel_path end,
+    function(_, finish, ground) return finish == "filled" and ground ~= "cells" end)
 end
 
 -- The cell of `list` nearest a point well inside the field's strip on the
@@ -280,7 +284,7 @@ caught("holes", "hexagram_lattice", function()
     if c then c.pad = 1000 end
     return out
   end
-end, function() hexagram.cells = hex_cells2 end)
+end, function() hexagram.cells = hex_cells2 end, filled)
 
 -- A rhomb between two stars drawn a fifth larger than the gap it fills,
 -- out past the stars' outlines.
@@ -421,7 +425,7 @@ end)
 -- for keys left out.
 S.run("block:defaults", function()
   local pages, fs = M.defaults()
-  H.check(pages > 0, "defaults painted no page")
+  H.check(pages == 408, "defaults pages: " .. pages)
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("defaults: %d pages, %d failures", pages, #fs)) end
   local real = package.loaded["flora.pattern"]
@@ -433,7 +437,7 @@ S.run("block:defaults", function()
   H.check(i ~= nil, "mutation: the line is gone from pattern.lua: " .. line)
   if i then
     package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. "return v == nil" .. src:sub(j + 1), "@pattern.lua (mutated)"))()
-    local _, mf = M.defaults()
+    local _, mf = M.defaults(nil, { "lacquer" })
     package.loaded["flora.pattern"] = real
     S.caught(H, "defaults lacquer fills in only keys left out", mf, "the defaults check missed lacquer reading a written default as the page's own choice")
   end
@@ -506,14 +510,14 @@ S.run("block:groundtime", function()
   f:close()
   local line = "if plate(g.anchor, g.at, "
   for _, m in ipairs({
-    { "the panel laid with the first cell listed", "if plate(g.anchor, g.form == \"panel\" and g.k.painted or g.at, " },
-    { "a piece laid with its cell's painting", "if plate(g.anchor, g.form == \"piece\" and g.k.painted or g.at, " },
+    { "the panel laid with the first cell listed", "if plate(g.anchor, g.form == \"panel\" and g.k.painted or g.at, ", { "auto", "panel" } },
+    { "a piece laid with its cell's painting", "if plate(g.anchor, g.form == \"piece\" and g.k.painted or g.at, ", { "motif", "round", "cells" } },
   }) do
     local i, j = src:find(line, 1, true)
     H.check(i ~= nil, "mutation: the line is gone from pattern.lua: " .. line)
     if i then
       package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. m[2] .. src:sub(j + 1), "@pattern.lua (mutated)"))()
-      local _, _, _, mf = M.groundtime(function(n) return n == "asanoha" end, { 0.1 })
+      local _, _, _, mf = M.groundtime(function(n) return n == "asanoha" end, { 0.1 }, m[3])
       package.loaded["flora.pattern"] = real
       S.caught(H, "groundtime " .. m[1], mf, "the groundtime check missed " .. m[1])
     end
@@ -560,7 +564,7 @@ S.run("block:reweave", function()
   H.check(i ~= nil, "mutation: the line is gone from pattern.lua: " .. line)
   if i then
     package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. "kept[#kept + 1] = { cell = v.c, a = 1," .. src:sub(j + 1), "@pattern.lua (mutated)"))()
-    local _, _, mf = M.reweave(function(n) return n == "sikku_kolam" end)
+    local _, _, mf = M.reweave(function(n) return n == "sikku_kolam" end, { "fade" })
     package.loaded["flora.pattern"] = real
     S.caught(H, "reweave a = 1", mf, "the reweave check missed woven cells painted whole")
   end

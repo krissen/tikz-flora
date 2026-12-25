@@ -2,7 +2,7 @@
 -- whether a change leaves the output byte for byte as it was
 -- (tools/bodies-compare.sh compares two trees; docs/testing.md).
 --
---   texlua tools/bodies.lua [--fixtures DIR] SUITE...
+--   texlua tools/bodies.lua [--fixtures DIR] [--keys up|down] SUITE...
 --
 -- Run from a tree's root: that tree's lua/ and tests/ are used. Prints one
 -- line per page (or plan stage, or sweep cell): the suite, a name and the
@@ -38,21 +38,56 @@
 -- stderr, counted from the pages it painted.
 --
 -- A suite is the same in two trees when every line is.
-
-package.path = "./lua/?.lua;" .. package.path
-require("flora.tune").gilt_dpi = 100
+--
+-- --keys has pairs() walk a table's string keys sorted, or in the reverse
+-- order. Lua's own order is drawn anew in each process, so a page that
+-- depends on it differs between two runs only now and then; between up and
+-- down it differs every time (CI compares the two; docs/testing.md). Code
+-- that calls next() itself is not reached.
 
 local fixtures = "tests/fixtures/slides"
 local suites = {}
+local key_order
 local i = 1
 while arg[i] do
   if arg[i] == "--fixtures" then fixtures = arg[i + 1]; i = i + 2
+  elseif arg[i] == "--keys" then key_order = arg[i + 1] or ""; i = i + 2
   else suites[#suites + 1] = arg[i]; i = i + 1 end
 end
-if #suites == 0 then
-  io.stderr:write("usage: texlua tools/bodies.lua [--fixtures DIR] bands|slides|progression|protect|touches ...\n")
+if #suites == 0 or key_order and key_order ~= "up" and key_order ~= "down" then
+  io.stderr:write("usage: texlua tools/bodies.lua [--fixtures DIR] [--keys up|down] bands|slides|progression|protect|touches ...\n")
   os.exit(2)
 end
+
+-- Before the engine is loaded, so that its modules take this pairs.
+if key_order then
+  local walk = pairs
+  local function before(a, b) if key_order == "up" then return a < b end return a > b end
+  function pairs(t) ---@diagnostic disable-line: duplicate-set-field
+    local mt = getmetatable(t)
+    if mt and mt.__pairs then return walk(t) end
+    local order, named = {}, {}
+    for k in walk(t) do
+      local list = type(k) == "string" and named or order
+      list[#list + 1] = k
+    end
+    table.sort(named, before)
+    table.move(named, 1, #named, #order + 1, order)
+    local at = 0
+    return function()
+      -- A key set to nil on the way is passed over, as next() does.
+      while at < #order do
+        at = at + 1
+        local v = t[order[at]]
+        if v ~= nil then return order[at], v end
+      end
+      return nil, nil
+    end, t, nil
+  end
+end
+
+package.path = "./lua/?.lua;" .. package.path
+require("flora.tune").gilt_dpi = 100
 
 local Compose = require("flora.compose")
 local Paint = require("flora.paint")
