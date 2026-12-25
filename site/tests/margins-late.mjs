@@ -32,35 +32,76 @@ try {
   browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
   const errors = [];
 
-  // The guide with its catalog answered as the case says; returns its runs.
+  // The page's clock stands still until the test moves it, so what happens
+  // before and after the wait's bound does not depend on the machine's speed.
+  const MOST_MS = 3000; // margins.js
+  const garden = (p) => p.evaluate(() => !!document.querySelector(".flora-margins"));
+
+  // The guide with its catalog answered as the case says, up to where the
+  // garden waits for it: no time has passed on the page's clock.
   async function guide(name, route) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     p.on("pageerror", (e) => errors.push(`${name}: ${e}`));
+    await p.clock.install({ time: 0 });
+    await p.clock.pauseAt(1000);
     await p.route("**/bake/catalog.json", route);
     await p.goto(URL + "guide/");
+    // The garden has started, and its own wait for the fonts is over.
+    await p.waitForFunction(() => window.__floraMargins, null, { polling: 100, timeout: 30000 });
+    await p.evaluate(() => document.fonts.ready.then(() => {}));
+    return p;
+  }
+
+  // The plants once the page is as it will stay.
+  async function plants(p) {
     await p.locator(".flora-margins canvas").first().waitFor({ state: "attached", timeout: 30000 });
-    // Past the wait's bound (3 s) with a second to spare: the garden is up
-    // whatever the catalog did.
-    await sleep(4500);
-    const runs = (await p.evaluate(() => window.__floraMargins?.state ?? null))?.runs ?? [];
+    // A taller page reaches the garden through its ResizeObserver, and its
+    // resize timer then adds plants: one of ours reports after it, and the
+    // clock runs past the timer.
+    await p.evaluate(() => new Promise((r) => new ResizeObserver(() => r()).observe(document.body)));
+    await p.clock.runFor(1000);
+    const runs = await p.evaluate(() => window.__floraMargins.state.runs);
     const listed = await p.locator("#g-reference ~ dl.ref").count();
     await p.close();
     return { runs, listed };
   }
+  const oneASide = ({ runs }) => runs.length === 2 && runs.every((x) => x.y === 0);
+  const shown = ({ runs }) => JSON.stringify(runs.map((x) => [x.mirror, x.y, x.h]));
+  const arrived = (p) => p.waitForFunction(() => document.documentElement.dataset.floraContent !== "pending", null, { polling: 100, timeout: 30000 });
 
-  // Late: the answer comes after the page was up, and grows it.
-  let r = await guide("late", async (route) => { await sleep(1500); await route.continue(); });
-  check(r.runs.length === 2 && r.runs.every((x) => x.y === 0), `late: plants ${JSON.stringify(r.runs.map((x) => [x.mirror, x.y, x.h]))}`);
+  // Late: the answer comes after the page was up, within the bound, and
+  // grows the page.
+  let answer;
+  const held = new Promise((r) => { answer = r; });
+  let p = await guide("late", async (route) => { await held; await route.continue(); });
+  await p.clock.runFor(MOST_MS / 2);
+  check(!(await garden(p)), "late: a garden before the catalog came");
+  answer();
+  await arrived(p);
+  await p.clock.runFor(100);
+  let r = await plants(p);
+  check(oneASide(r), `late: plants ${shown(r)}`);
   check(r.listed > 0, "late: the catalog's list is not on the page");
 
   // Missing: a 404 leaves the guide's catalog out, and the page shorter.
-  r = await guide("missing", (route) => route.fulfill({ status: 404, body: "" }));
-  check(r.runs.length === 2 && r.runs.every((x) => x.y === 0), `missing: plants ${JSON.stringify(r.runs.map((x) => [x.mirror, x.y, x.h]))}`);
+  p = await guide("missing", (route) => route.fulfill({ status: 404, body: "" }));
+  await arrived(p);
+  await p.clock.runFor(100);
+  r = await plants(p);
+  check(oneASide(r), `missing: plants ${shown(r)}`);
   check(r.listed === 0, "missing: the catalog's list is on the page after a 404");
 
   // Hanging: no answer at all; the bound gives the page its garden anyway.
-  r = await guide("hanging", () => { /* the fetch never answers */ });
-  check(r.runs.length === 2 && r.runs.every((x) => x.y === 0), `hanging: plants ${JSON.stringify(r.runs.map((x) => [x.mirror, x.y, x.h]))}`);
+  p = await guide("hanging", () => { /* the fetch never answers */ });
+  await p.clock.runFor(MOST_MS - 100);
+  check(!(await garden(p)), "hanging: a garden before the bound");
+  await p.clock.runFor(200);
+  const bounded = await garden(p);
+  check(bounded, "hanging: no garden past the bound");
+  if (bounded) {
+    r = await plants(p);
+    check(oneASide(r), `hanging: plants ${shown(r)}`);
+  }
 
   check(errors.length === 0, "page errors: " + errors.join("; "));
 } finally {
