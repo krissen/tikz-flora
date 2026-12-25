@@ -27,10 +27,12 @@ local S = dofile("tests/split.lua").new(part, parts, "pattern_matrix")
 -- every pattern), so none may.
 local FLOORS = { band = 0.15, fields = 0.06, band_any = 0.08, isolated = 0 }
 
-local cells, nmine = {}, 0
+local cells, expected = {}, 0
 for _, p in ipairs(Patterns.list) do
   S.run("pattern:" .. p.name, function()
-    nmine = nmine + 1
+    -- Three grounds where the pattern has one, else one, on both backdrops
+    -- in both finishes.
+    expected = expected + (p.ground and 3 or 1) * #require("flora.inks").colourway_order * 2 * 2
     local own, failures = M.run(FLOORS, function(n) return n == p.name end)
     table.move(own, 1, #own, #cells + 1, cells)
     for _, f in ipairs(failures) do H.check(false, f) end
@@ -42,7 +44,7 @@ if S.once("palette") then
   H.check(n == #require("flora.inks").colourway_order * 4, "saturation cells: " .. n)
   for _, f in ipairs(failures) do H.check(false, f) end
 end
-S.check(H, #cells == nmine * #require("flora.inks").colourway_order * 3 * 2 * 2, "matrix cells: " .. #cells)
+S.check(H, #cells == expected, "matrix cells: " .. #cells .. ", not " .. expected)
 
 -- The band's distance from every surface it lies on, by colourway and
 -- backdrop (min, p10, median), and the cells under the band floor, so the
@@ -477,8 +479,8 @@ if S.once("ground roles") then
 end
 
 -- Patterns that lay a field ground (the ground role with a ground
--- lightness), for the page counts below: 48 pages each (6 grounds x
--- 4 layouts x 2 backdrops; 6 grounds x 2 backdrops x 4 colourways).
+-- lightness), for the page counts below: 40 pages each (5 grounds
+-- a backdrop, 2 backdrops, and 4 layouts or 4 colourways).
 local nground = 0
 for _, p in ipairs(Patterns.list) do
   if p.ground then
@@ -492,7 +494,7 @@ end
 -- generator lists, or a piece for its cell's painting.
 S.run("block:groundtime", function()
   local pages, checked, _, fs = M.groundtime()
-  H.check(pages == 48 * nground, "groundtime pages: " .. pages .. ", not " .. 48 * nground)
+  H.check(pages == 40 * nground, "groundtime pages: " .. pages .. ", not " .. 40 * nground)
   H.check(checked > 0, "groundtime checked no cells")
   for _, f in ipairs(fs) do H.check(false, f) end
   local fp, _, _, ffs = M.groundtime(function(n) return n == "asanoha" end, M.GROW)
@@ -522,7 +524,7 @@ end)
 -- the check fails when every cell fades toward the page again.
 S.run("block:fadeunder", function()
   local pages, compared, fs = M.fadeunder()
-  H.check(pages == 48 * nground, "fadeunder pages: " .. pages .. ", not " .. 48 * nground)
+  H.check(pages == 40 * nground, "fadeunder pages: " .. pages .. ", not " .. 40 * nground)
   H.check(compared > 0, "fadeunder compared no colours")
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("fadeunder: %d pages, %d faded colours, %d failures", pages, compared, #fs)) end
@@ -545,7 +547,7 @@ end)
 -- check fails when the woven cells are all painted whole again.
 S.run("block:reweave", function()
   local pages, compared, fs = M.reweave()
-  H.check(pages == 720, "reweave pages: " .. pages)
+  H.check(pages == 280, "reweave pages: " .. pages)
   H.check(compared > 0, "reweave compared no cells")
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("reweave: %d pages, %d cells compared, %d failures", pages, compared, #fs)) end

@@ -75,7 +75,6 @@ pattern_perimeter	pattern:truchet	28
 pattern_reach	mutant:ground larger:auto	19
 pattern_reach	mutant:ground larger:cells	19
 pattern_reach	mutant:ground larger:motif	19
-pattern_reach	mutant:ground larger:on	19
 pattern_reach	mutant:ground larger:panel	19
 pattern_reach	mutant:ground larger:round	19
 pattern_reach	mutant:outline-only	99

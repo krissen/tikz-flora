@@ -84,6 +84,10 @@ local K = require("flora.pat_kit")
 local Rng = require("flora.rng")
 
 local M = {}
+-- Every way the ground is laid; a sweep takes those that differ on its
+-- page (Same.grounds).
+local GROUNDS = { "auto", "off", "panel", "motif", "round", "cells" }
+local Same = dofile("tests/pattern_same.lua")
 local Units = dofile("tests/pattern_units.lua")
 local Panel = dofile("tests/pattern_panel.lua")
 
@@ -353,7 +357,7 @@ end
 -- filled, the three grounds, both backdrops): pages, plain, holed.
 function M.ring_hole_pages(name)
   local pages, plain, holed = 0, 0, 0
-  for _, ground in ipairs({ "auto", "panel", "cells" }) do
+  for _, ground in ipairs(Same.grounds(Patterns.by_name[name], { "auto", "panel", "cells" })) do
     for _, bd in ipairs({ "light", "dark" }) do
       local spec = page(name, "colourway=tsuki-mi, finish=filled, ground=" .. ground .. ", backdrop=" .. bd)
       local p, h = M.ring_hole(paint(spec).pt.pattern)
@@ -370,7 +374,7 @@ function M.run(floors, filter)
   end
   for _, p in ipairs(Patterns.list) do
     for _, cw in ipairs(Inks.colourway_order) do
-      for _, ground in ipairs({ "auto", "panel", "cells" }) do
+      for _, ground in ipairs(Same.grounds(p, { "auto", "panel", "cells" })) do
       for _, finish in ipairs({ "filled", "lines" }) do
         if not filter or filter(p.name, cw, finish) then
           local seen = {}
@@ -827,8 +831,8 @@ function M.fadeunder(filter)
     local has = false
     for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
-      for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
-        for _, bd in ipairs({ "light", "dark" }) do
+      for _, bd in ipairs({ "light", "dark" }) do
+        for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
           for _, cw in ipairs(M.FADE_COLOURWAYS) do
             local spec = page(p.name, "colourway=" .. cw .. ", edge=fade, ends=cut, ground=" .. ground .. ", backdrop=" .. bd)
             spec.mix = { density = 2 }
@@ -1027,10 +1031,10 @@ function M.groundtime(filter, frames)
     local has = false
     for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
-      for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
-        local form = (ground == "panel" or ground == "auto") and "panel" or "piece"
-        for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
-          for _, bd in ipairs({ "light", "dark" }) do
+      for _, bd in ipairs({ "light", "dark" }) do
+        for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
+          local form = (ground == "panel" or ground == "auto") and "panel" or "piece"
+          for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
             local setup = "colourway=tsuki-mi, ground=" .. ground .. ", backdrop=" .. bd
             local where = string.format("%s ground=%s %s %s", p.name, ground, layout, bd)
             local spec = page(p.name, setup, layout)
@@ -1102,9 +1106,9 @@ function M.reweave(filter)
       local ends = p.field_panel and "cut" or "closed"
       local woven = p.field_panel and { reweave = true } or nil
       for _, edge in ipairs(M.EDGES) do
-        for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
-          for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
-            for _, bd in ipairs({ "light", "dark" }) do
+        for _, bd in ipairs({ "light", "dark" }) do
+          for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
+            for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
               local setup = "colourway=tsuki-mi, edge=" .. edge .. ", ground=" .. ground .. ", ends=" .. ends .. ", backdrop=" .. bd
               local first = shares(p.name, setup, layout, { reweave = false })
               local again = shares(p.name, setup, layout, woven)

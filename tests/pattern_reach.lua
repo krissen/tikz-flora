@@ -19,6 +19,7 @@
 local Paint = require("flora.paint")
 local Compose = require("flora.compose")
 local Progression = require("flora.progression")
+local Same = dofile("tests/pattern_same.lua")
 
 local M = {}
 
@@ -139,8 +140,8 @@ function M.check(pt, points, outer, W, top)
   return out
 end
 
--- The sweep: every pattern x ground (off; on, which is the one panel;
--- cells, a piece under every cell) x edge x layout (left,
+-- The sweep: every pattern x ground (M.GROUNDS, those that paint another
+-- page: tests/pattern_same.lua) x edge x layout (left,
 -- surround) x { bleed, margin, bleed with a hero } x scale (1, 3), at
 -- density 10, where the field comes nearest the text. `filter(name)`
 -- limits it to some patterns. Returns cells, failures; a cell is
@@ -159,7 +160,7 @@ function M.run(filter)
   local cells, failures = {}, {}
   for _, p in ipairs(Patterns.list) do
     if not filter or filter(p.name) then
-      for _, ground in ipairs(M.GROUNDS) do
+      for _, ground in ipairs(Same.grounds(p, M.GROUNDS, M.BACKDROP or "light")) do
         for _, edge in ipairs(M.EDGES) do
           for _, layout in ipairs({ "left", "surround" }) do
             for _, v in ipairs(M.VARIANTS) do

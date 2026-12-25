@@ -11,16 +11,18 @@ local M = dofile("tests/pattern_reach.lua")
 local Patterns = require("flora.patterns")
 local Pattern = require("flora.pattern")
 
-local GROUNDS = { "auto", "panel", "motif", "round", "cells", "on" }
+local GROUNDS = { "auto", "panel", "motif", "round", "cells" }
 
 return function(part, parts)
 local S = dofile("tests/split.lua").new(part, parts, "pattern_reach")
 
 local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
-local cells, nmine = {}, 0
+local cells, want = {}, 0
 for _, p in ipairs(Patterns.list) do
   S.run("pattern:" .. p.name, function()
-    nmine = nmine + 1
+    -- Five grounds differ on the light backdrop where the pattern has one,
+    -- else one.
+    want = want + (p.ground and 5 or 1) * #M.EDGES * 2 * #M.VARIANTS * 2
     local function owned(name) return name == p.name end
     local own, failures = M.run(owned)
     table.move(own, 1, #own, #cells + 1, cells)
@@ -34,7 +36,7 @@ for _, p in ipairs(Patterns.list) do
   end)
 end
 if verbose then print(string.format("reach: %d cells (part %d of %d)", #cells, part, parts)) end
-S.check(H, #cells == nmine * #M.GROUNDS * #M.EDGES * 2 * #M.VARIANTS * 2, "reach cells: " .. #cells)
+S.check(H, #cells == want, "reach cells: " .. #cells .. ", not " .. want)
 -- At scale 3 the larger cells do not fit inside the small page's margin,
 -- so some of those cells paint nothing; at scale 1 every cell paints.
 local empty, empty1 = 0, 0
@@ -88,7 +90,8 @@ end)
 
 -- Every way the ground is laid, a piece larger than the field measured:
 -- each piece grown a third about its cell, the panel 8 pt past its edges.
--- Under ground=off nothing is laid, so there is nothing to grow.
+-- Under ground=off nothing is laid, so there is nothing to grow, and on
+-- is the panel (tests/test_pattern_same.lua).
 do
   local edge_pieces = Pattern.edge_pieces
   local function grown(cmds, x, y, k)

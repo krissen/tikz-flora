@@ -54,12 +54,17 @@ local S = dofile("tests/split.lua").new(1, 1, "pattern_protect")
 -- round a plate, and the heroes on the small page at scale 1.
 local full = os.getenv("FLORA_PROTECT_FULL")
 local plan = full and M.PLAN or { { 1, 1 }, { 1, 2 }, { 1, 4 }, { 2, 4 } }
-local cells, failures = M.sweep(nil, { plan = plan, heroes = full and nil or false })
-if not full then
-  local hc, hf = M.sweep(function(_, form) return form:find("^hero") end, { plan = { { 1, 1 } } })
-  for _, c in ipairs(hc) do cells[#cells + 1] = c end
-  for _, f in ipairs(hf) do failures[#failures + 1] = f end
+local cells, failures = {}, {}
+local function sweep(filter, opts)
+  local c, f = M.sweep(filter, opts)
+  table.move(c, 1, #c, #cells + 1, cells)
+  table.move(f, 1, #f, #failures + 1, failures)
 end
+-- The panel on the dark backdrop is auto's, which the cells are swept on
+-- (tests/test_pattern_same.lua).
+sweep(function(_, form) return form ~= "ground panel" end, { plan = plan, heroes = full and nil or false })
+sweep(function(_, form) return form == "ground panel" end, { plan = plan, backdrops = { "light" } })
+if not full then sweep(function(_, form) return form:find("^hero") end, { plan = { { 1, 1 } } }) end
 for _, f in ipairs(failures) do H.check(false, f) end
 -- Every form is swept, and found on the page often enough to be tested.
 local per = {}

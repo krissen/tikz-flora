@@ -1,0 +1,21 @@
+-- Which pages of a sweep are painted, where the engine paints some of them
+-- alike. The rules are held by tests/test_pattern_same.lua, which fails
+-- when the engine leaves one; docs/testing.md, "Pages painted once".
+local M = {}
+
+-- The grounds of `list` to sweep pattern `p` over on backdrop `bd`
+-- ("light" or "dark"; nil when each page is painted on both and the two
+-- are compared): the first of those that paint the same page.
+function M.grounds(p, list, bd)
+  local out, seen = {}, {}
+  for _, g in ipairs(list) do
+    local page = g
+    if not p.ground then page = "off"
+    elseif g == "on" or g == "auto" and bd == "dark" then page = "panel"
+    elseif g == "auto" and bd == "light" then page = "off" end
+    if not seen[page] then seen[page] = true; out[#out + 1] = g end
+  end
+  return out
+end
+
+return M
