@@ -425,7 +425,7 @@ end)
 -- for keys left out.
 S.run("block:defaults", function()
   local pages, fs = M.defaults()
-  H.check(pages > 0, "defaults painted no page")
+  H.check(pages == 408, "defaults pages: " .. pages)
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("defaults: %d pages, %d failures", pages, #fs)) end
   local real = package.loaded["flora.pattern"]

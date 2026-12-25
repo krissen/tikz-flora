@@ -52,7 +52,7 @@
 --
 -- M.defaults(filter, finishes) runs every pattern key with a default x the
 -- patterns with a lacquer finish (M.LACQUER) x each finish they take (or
--- finishes) x backdrop, holding it to
+-- those of finishes) x backdrop, holding it to
 --   defaults  a key written out at its default, or set to another value and
 --             then back to its default, paints the page the key left out
 --             paints
@@ -63,12 +63,12 @@
 --             judged with the same draw
 --
 -- M.groundtime(filter, frames, over) runs every pattern with a ground x
--- ground (or over) x layout x backdrop, holding it to
+-- ground (or those of over) x layout x backdrop, holding it to
 --   groundtime the ground under a cell is never born after it: by the
 --             progression's births, and in spec.grow frames
 --
 -- M.reweave(filter, edges) runs every pattern that reweaves its field's
--- edge x edge (or edges) x ground x layout x backdrop, holding it to
+-- edge x edge (or those of edges) x ground x layout x backdrop, holding it to
 --   reweave   the drawing woven again keeps the edge's treatment: every
 --             cell of it that the first drawing kept, other than a turn,
 --             has the share that drawing gave it (edge=fade's paling)
@@ -886,7 +886,7 @@ function M.defaults(filter, finishes)
   end
   for _, p in ipairs(Patterns.list) do
     if M.LACQUER[p.name] and (not filter or filter(p.name)) then
-      for _, fin in ipairs(finishes or Pattern.finishes_of(p)) do
+      for _, fin in ipairs(Same.only(Pattern.finishes_of(p), finishes)) do
         for _, bd in ipairs({ "light", "dark" }) do
           local wants = {}
           for _, k in ipairs(M.DEFAULTS) do
@@ -1034,7 +1034,7 @@ function M.groundtime(filter, frames, over)
     for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
       for _, bd in ipairs({ "light", "dark" }) do
-        for _, ground in ipairs(Same.grounds(p, over or GROUNDS, bd)) do
+        for _, ground in ipairs(Same.grounds(p, Same.only(GROUNDS, over), bd)) do
           local form = (ground == "panel" or ground == "auto") and "panel" or "piece"
           for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
             local setup = "colourway=tsuki-mi, ground=" .. ground .. ", backdrop=" .. bd
@@ -1107,7 +1107,7 @@ function M.reweave(filter, edges)
     if p.reweave and (not filter or filter(p.name)) then
       local ends = p.field_panel and "cut" or "closed"
       local woven = p.field_panel and { reweave = true } or nil
-      for _, edge in ipairs(edges or M.EDGES) do
+      for _, edge in ipairs(Same.only(M.EDGES, edges)) do
         for _, bd in ipairs(Same.backdrops(p)) do
           for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
             for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
