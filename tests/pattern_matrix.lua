@@ -888,12 +888,14 @@ function M.defaults(filter)
     if M.LACQUER[p.name] and (not filter or filter(p.name)) then
       for _, fin in ipairs(Pattern.finishes_of(p)) do
         for _, bd in ipairs({ "light", "dark" }) do
+          local wants = {}
           for _, k in ipairs(M.DEFAULTS) do
             local name, other = k[1], k[2]
             local default = tostring(Settings.PATTERN[name])
             if not (name == "finish" and fin ~= "filled") then
               local base = "pattern=" .. p.name .. ", colourway=tsuki-mi, backdrop=" .. bd .. (name == "finish" and "" or ", finish=" .. fin)
-              local want = body(base)
+              wants[base] = wants[base] or body(base)
+              local want = wants[base]
               for _, case in ipairs({ { "written", ", " .. name .. "=" .. default }, { "reset", ", " .. name .. "=" .. other .. ", " .. name .. "=" .. default } }) do
                 if body(base .. case[2]) ~= want then
                   failures[#failures + 1] = string.format("%s finish=%s %s: defaults: %s=%s %s paints another page than the key left out", p.name, fin, bd, name, default, case[1])
