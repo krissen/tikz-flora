@@ -461,7 +461,7 @@ def test_split_log(d):
     """tools/split_log.py: the proof of the mutations compared (the same,
     pages taken out on purpose and by accident, a line that is new, a
     mutation that no longer fails, an item, a part or a check that is gone,
-    an empty log), and the weights written."""
+    a name that explains nothing or two items, an empty log), and the weights written."""
     def run(*args):
         return toolproc.run([sys.executable, "-I", os.path.join(ROOT, "tools", "split_log.py"), *args], cwd=d, capture_output=True, text=True, timeout=60)
 
@@ -479,12 +479,21 @@ def test_split_log(d):
         "part.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t2\t5\n"), [], 1, "part 1\tdid not run"),
         "fewer.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t4\n"), [], 1, "fewer checks"),
         "wrong.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t3\n"), ["--checks", "s", "4"], 1, "fewer checks"),
+        "idle.log": (old, ["--without", "s", "mm"], 1, "--without s 'mm' explains nothing"),
+        "kept.log": (old, ["--without", "s", "m"], 1, "--without s 'm' explains nothing"),
+        "count.log": (old, ["--checks", "s", "5"], 1, "--checks s 5 explains nothing"),
         "said.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t4\n"), ["--checks", "s", "4"], 0, "the same proof"),
     }
     for name, (text, args, status, says) in logs.items():
         write(os.path.join(d, name), text)
         p = run("compare", "old.log", name, *args)
         check(p.returncode == status and says in p.stdout, f"split_log compare {name}: rc {p.returncode}, {p.stdout!r} {p.stderr!r}")
+    twins = old + "time\ts\tmutant:n\t1\ntime\ts\tcaught:n\t1\n"
+    write(os.path.join(d, "twins.log"), twins)
+    write(os.path.join(d, "one.log"), twins.replace("time\ts\tcaught:n\t1\n", ""))
+    for name, status, says in (("n", 1, "names caught:n and mutant:n: write the whole name"), ("caught:n", 0, "the same proof")):
+        p = run("compare", "twins.log", "one.log", "--without", "s", name)
+        check(p.returncode == status and says in p.stdout, f"split_log compare --without {name}, of two items: rc {p.returncode}, {p.stdout!r} {p.stderr!r}")
     write(os.path.join(d, "empty.log"), "")
     p = run("compare", "empty.log", "empty.log")
     check(p.returncode == 1 and "nothing to compare" in p.stdout, f"split_log compare of empty logs: rc {p.returncode}, {p.stdout!r}")

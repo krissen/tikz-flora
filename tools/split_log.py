@@ -10,8 +10,10 @@ OLD is in NEW with a failure left; and each failure NEW lost matches a
 --gone pattern, which names the pages taken out of the sweep on purpose.
 Every item and every part that ran in OLD ran in NEW, and no suite makes
 fewer checks. --without names a mutation, item or "part N" of a suite
-taken out whole; --checks says how many checks a suite makes now when
-they are fewer. It prints each mutation's failures before and after, and
+taken out whole, by its item's whole name (mutant:no keep) or the part
+after the colon when only one item has it; --checks says how many checks a
+suite makes now when they are fewer. A name or a count that explains
+nothing is itself an error. It prints each mutation's failures before and after, and
 the checks the suites made. Exit status 1 when any of that does not hold,
 or when OLD has no failures to compare.
 
@@ -51,19 +53,34 @@ def compare(old_path, new_path, gone, without, checks):
     old, old_times, old_checks = read(old_path)
     new, new_times, new_checks = read(new_path)
     patterns = [re.compile(g) for g in gone]
-    # An item is a mutation's by its name after the colon (mutant:no keep).
-    without = {tuple(w) for w in without}
     bad = 0
+    # What each --without excuses, by the item (or part) and by the mutation,
+    # whose name is the item's after its colon (mutant:no keep).
+    excuses, used = {}, set()
+    for suite, name in without:
+        items = [i for s, i in old_times if s == suite and name in (i, i.split(":", 1)[-1])]
+        if len(items) > 1 and name not in items:
+            bad += 1
+            print(f"--without {suite} {name!r} names {' and '.join(sorted(items))}: write the whole name")
+            continue
+        item = name if name in items or not items else items[0]
+        excuses[suite, item] = excuses[suite, item.split(":", 1)[-1]] = f"--without {suite} {name!r}"
+
+    def excused(key):
+        if key in excuses:
+            used.add(excuses[key])
+        return key in excuses
+
     if not old:
         bad += 1
         print(f"{old_path} has no mutation's failures: nothing to compare")
-    missing = [(s, item) for s, item in old_times if (s, item) not in new_times and not {(s, item), (s, item.split(":", 1)[-1])} & without]
-    missing += [(s, f"part {part}") for s, part in old_checks if (s, part) not in new_checks and (s, f"part {part}") not in without]
+    missing = [key for key in old_times if key not in new_times and not excused(key)]
+    missing += [(s, f"part {part}") for s, part in old_checks if (s, part) not in new_checks and not excused((s, f"part {part}"))]
     bad += len(missing)
     for suite, what in missing:
         print(f"{suite}  {what}\tdid not run in {new_path}")
     for key in sorted(old.keys() | new.keys()):
-        if key in without and key not in new:
+        if key not in new and excused(key):
             print(f"{'  '.join(key)}\t{old[key].total()}\ttaken out")
             continue
         added = new[key] - old[key]
@@ -81,9 +98,15 @@ def compare(old_path, new_path, gone, without, checks):
     for suite in sorted({s for s, _ in old_checks.keys() | new_checks.keys()}):
         before, after = (sum(n for (s, _), n in c.items() if s == suite) for c in (old_checks, new_checks))
         print(f"{suite}  checks\t{before}\t{after}")
-        if after < before and [suite, str(after)] not in checks:
-            bad += 1
-            print(f"    fewer checks, and no --checks {suite} {after}")
+        if after < before:
+            named = f"--checks {suite} {after}"
+            used.add(named)
+            if [suite, str(after)] not in checks:
+                bad += 1
+                print(f"    fewer checks, and no {named}")
+    for option in sorted({*excuses.values(), *(f"--checks {s} {n}" for s, n in checks)} - used):
+        bad += 1
+        print(f"{option} explains nothing")
     print(f"total failures\t{sum(c.total() for c in old.values())}\t{sum(c.total() for c in new.values())}")
     print("the same proof" if bad == 0 else f"{bad} differences not accounted for")
     return 0 if bad == 0 else 1
