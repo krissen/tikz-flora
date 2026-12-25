@@ -5,7 +5,8 @@ local M = {}
 
 -- The grounds of `list` to sweep pattern `p` over on backdrop `bd`
 -- ("light" or "dark"; nil when each page is painted on both and the two
--- are compared): the first of those that paint the same page.
+-- are compared): the first of those that paint the same page. For a field,
+-- not a perimeter band: there auto follows the cells under edge=cell.
 function M.grounds(p, list, bd)
   local out, seen = {}, {}
   for _, g in ipairs(list) do
