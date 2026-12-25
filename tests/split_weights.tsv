@@ -55,6 +55,7 @@ pattern_perimeter	mutant:own width per side	1
 pattern_perimeter	mutant:rows off the edge	23
 pattern_perimeter	mutant:rule over the text	1
 pattern_perimeter	mutant:top cut	22
+pattern_perimeter	mutant:top strip empty	2
 pattern_perimeter	mutant:warn twice	6
 pattern_perimeter	pattern:asanoha	54
 pattern_perimeter	pattern:celtic_knot	108

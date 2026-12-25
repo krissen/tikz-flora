@@ -150,6 +150,18 @@ end end, "rows", small({ Band.ROWS }, false, { asanoha = true, stars_8_4 = true 
 -- The band's field stopping 60 pt below the paper's top.
 mutant("top cut", "band_top", function() return function(_, Hh) return Hh - 60 end end, "top",
   small({ "border", "cell", "fade", "dissolve" }))
+-- Whole rows are painted a strip a side, which band_top does not cut: the
+-- top strip left empty.
+mutant("top strip empty", "paint", function(orig) return function(spec, pt)
+  local strip = spec.perimeter_strip
+  if strip and strip.side == 3 then
+    local s = {}
+    for k, v in pairs(spec) do s[k] = v end
+    s.mix = { density = 0 }
+    spec = s
+  end
+  return orig(spec, pt)
+end end, "top", small({ Band.ROWS }, false, { asanoha = true, stars_8_4 = true }))
 -- The band's inner rectangle taken whole where the margin is narrower:
 -- edge=border's rule crosses the text.
 mutant("rule over the text", "band_inner", function() return function(spec, w)
