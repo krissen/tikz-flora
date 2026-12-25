@@ -15,23 +15,8 @@ local Paint = require("flora.paint")
 local Compose = require("flora.compose")
 local Rng = require("flora.rng")
 
--- What each item weighs, in CPU seconds (just test-times, 2026-11): a
--- pattern's share of the matrix (and of the checks that run for every
--- pattern), and each mutation.
-local WEIGHTS = {
-  { "pattern:asanoha", 54 }, { "pattern:celtic_knot", 108 }, { "pattern:greek_crosses", 32 }, { "pattern:hexagram_lattice", 35 },
-  { "pattern:khatam", 36 }, { "pattern:kikko", 24 }, { "pattern:overlapping_circles", 21 }, { "pattern:penrose_rhombs", 34 },
-  { "pattern:rosette_lattice", 84 }, { "pattern:seigaiha", 17 }, { "pattern:shippo", 24 }, { "pattern:sikku_kolam", 163 },
-  { "pattern:stars_8_4", 36 }, { "pattern:truchet", 28 },
-  { "pattern:stars_4_6_12", 30 }, { "pattern:cosmatesque", 45 },
-  { "mutant:no keep", 18 }, { "mutant:no text holes", 23 }, { "mutant:cut off the band", 23 }, { "mutant:crooked cut", 22 },
-  { "mutant:off centre", 23 }, { "mutant:rows off the edge", 23 }, { "mutant:top cut", 22 }, { "mutant:rule over the text", 1 },
-  { "mutant:own width per side", 1 }, { "mutant:no room to dissolve", 1 }, { "mutant:cells for the width asked", 1 },
-  { "mutant:most rows", 2 }, { "mutant:narrow panel", 2 }, { "mutant:warn twice", 6 },
-}
-
 return function(part, parts)
-local S = dofile("tests/split.lua").new(part, parts, WEIGHTS)
+local S = dofile("tests/split.lua").new(part, parts, "pattern_perimeter")
 
 -- The numbers in a painter's output, for comparing two drawings.
 local function numbers(s)
@@ -68,8 +53,7 @@ local function env_of(p)
 end
 
 local ox, oy = 37.25, -11.5
-for _, p in ipairs(Patterns.list) do
-  if S.mine("pattern:" .. p.name) then
+local function moved_cells(p)
   local moved = Pattern.shift_cells(p.cells(env_of(p)), ox, oy)
   local a = paint_cells(p, p.cells(env_of(p)), function(x, y) return x + ox, y + oy end)
   local b = paint_cells(p, moved, function(x, y) return x, y end)
@@ -78,7 +62,6 @@ for _, p in ipairs(Patterns.list) do
   -- Moving one drawing leaves the module's own tables where they were.
   local c = paint_cells(p, p.cells(env_of(p)), function(x, y) return x + ox, y + oy end)
   H.check(a == c, p.name .. ": moving cells changed a later drawing")
-  end
 end
 
 local Band = require("flora.band")
@@ -97,31 +80,35 @@ end
 
 -- The matrix.
 local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
-local mine, nmine = {}, 0
+local cells, nmine = 0, 0
 for _, p in ipairs(Patterns.list) do
-  if S.mine("pattern:" .. p.name) then mine[p.name] = true; nmine = nmine + 1 end
+  S.run("pattern:" .. p.name, function()
+    moved_cells(p)
+    local n, failures = B.run({ patterns = { [p.name] = true } })
+    cells, nmine = cells + n, nmine + 1
+    for i, f in ipairs(failures) do
+      if i > 40 then break end
+      H.check(false, string.format("band %s: %s: %s", f[1], f[2], f[3]))
+    end
+  end)
 end
-local cells, failures = B.run({ patterns = mine })
-if verbose then print(string.format("band: %d cells, %d failures (part %d of %d)", cells, #failures, part, parts)) end
+if verbose then print(string.format("band: %d cells (part %d of %d)", cells, part, parts)) end
 S.check(H, cells == nmine * ((#B.WIDTHS * #B.PAPERS + #B.NARROW) * #B.EDGES + 1) * #B.BACKDROPS, "band cells: " .. cells)
-for i, f in ipairs(failures) do
-  if i > 40 then break end
-  H.check(false, string.format("band %s: %s: %s", f[1], f[2], f[3]))
-end
 
 -- Each invariant fails when the engine is broken as it guards against: on
 -- a smaller sweep, with one of the band's functions replaced.
 local SMALL = { patterns = { kikko = true, asanoha = true, stars_8_4 = true, greek_crosses = true },
   widths = { 12 }, papers = { B.PAPERS[1] }, backdrops = { "light" } }
 local function mutant(name, fn, replacement, invariant, opts)
-  if not S.mine("mutant:" .. name) then return end
-  local orig = Pattern[fn]
-  Pattern[fn] = replacement(orig)
-  local _, fails = B.run(opts or SMALL)
-  Pattern[fn] = orig
-  local n = 0
-  for _, f in ipairs(fails) do if f[1] == invariant then n = n + 1 end end
-  H.check(n > 0, string.format("mutation %s: the %s invariant does not fail", name, invariant))
+  S.run("mutant:" .. name, function()
+    local orig = Pattern[fn]
+    Pattern[fn] = replacement(orig)
+    local _, fails = B.run(opts or SMALL)
+    Pattern[fn] = orig
+    local n = 0
+    for _, f in ipairs(fails) do if f[1] == invariant then n = n + 1 end end
+    S.caught(H, name, fails, string.format("mutation %s: the %s invariant does not fail", name, invariant), n)
+  end)
 end
 -- The field measured against nothing: the cells come into the text.
 mutant("no keep", "measure", function(orig) return function(shapes, reach, f, is_hero)
@@ -218,7 +205,7 @@ if S.once("warnings") then
   B.expected = orig
   local n = 0
   for _, f in ipairs(fails) do if f[1] == "warn" then n = n + 1 end end
-  H.check(n > 0, "khatam at 8 mm gives no warning, or the check does not see it")
+  S.caught(H, "warnings", fails, "khatam at 8 mm gives no warning, or the check does not see it", n)
 end
 if S.once("hero warning") then
   local spec = B.spec("kikko", 12, B.PAPERS[1], false, "light")

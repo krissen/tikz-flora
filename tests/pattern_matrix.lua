@@ -547,6 +547,14 @@ function M.run(floors, filter)
       end
     end
   end
+  return cells, failures
+end
+
+-- What no page shows, on the role colours themselves: the legacy and the
+-- saturation invariants. Returns the saturation cells checked and the
+-- failures.
+function M.palette()
+  local failures = {}
   -- legacy: full chroma and the old lightnesses give the old colours
   local Tune = require("flora.tune")
   local legacy = { a = { L = 0.74, sat = false, share = 1 }, b = { L = 0.66, sat = false, share = 1 } }
@@ -595,8 +603,7 @@ function M.run(floors, filter)
       end
     end
   end
-  M.saturation_cells = sat_cells
-  return cells, failures
+  return sat_cells, failures
 end
 
 -- The knot as one panel over its field (pat_celtic.lua's field panel,

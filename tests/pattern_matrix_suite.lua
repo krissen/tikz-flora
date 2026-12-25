@@ -10,29 +10,8 @@ local M = dofile("tests/pattern_matrix.lua")
 local Patterns = require("flora.patterns")
 local Pattern = require("flora.pattern")
 
--- What each item weighs, in CPU seconds (just test-times, 2026-11): a
--- pattern's share of the matrix, each mutation and each of the sweeps.
-local WEIGHTS = {
-  { "pattern:asanoha", 5 }, { "pattern:celtic_knot", 5 }, { "pattern:greek_crosses", 3 }, { "pattern:hexagram_lattice", 4 },
-  { "pattern:khatam", 3 }, { "pattern:kikko", 3 }, { "pattern:overlapping_circles", 3 }, { "pattern:penrose_rhombs", 5 },
-  { "pattern:rosette_lattice", 12 }, { "pattern:seigaiha", 3 }, { "pattern:shippo", 3 }, { "pattern:sikku_kolam", 12 },
-  { "pattern:stars_8_4", 6 }, { "pattern:truchet", 5 },
-  -- The newest patterns, weighed by estimate from their page CPU times
-  -- (cosmatesque paints many small triangles) until test-times reweighs.
-  { "pattern:stars_4_6_12", 5 }, { "pattern:cosmatesque", 10 },
-  { "caught:roles on stars_8_4", 7 }, { "caught:order on asanoha", 6 }, { "caught:ground on asanoha", 5 }, { "caught:nofill on kikko", 3 },
-  { "caught:fields on kikko", 3 }, { "caught:contrast on truchet", 3 }, { "caught:saturation on kikko", 3 },
-  { "caught:contrast on rosette_lattice", 11 }, { "caught:vanish on rosette_lattice", 12 }, { "caught:edge on rosette_lattice", 13 },
-  { "caught:units on sikku_kolam", 7 }, { "caught:units on celtic_knot", 15 }, { "caught:tiling on khatam", 4 },
-  { "caught:onecolour on hexagram_lattice", 4 }, { "caught:onpanel on sikku_kolam", 10 }, { "caught:holes on hexagram_lattice", 4 },
-  { "caught:between on hexagram_lattice", 4 }, { "block:ringhole", 60 },
-  { "caught:fragments on kikko", 2 },
-  { "block:lacquer", 9 }, { "block:density0", 7 }, { "block:defaults", 40 }, { "block:unitdraw", 43 }, { "block:groundtime", 175 },
-  { "block:fadeunder", 35 }, { "block:reweave", 158 }, { "block:aliases", 2 }, { "block:field scale", 79 },
-}
-
 return function(part, parts)
-local S = dofile("tests/split.lua").new(part, parts, WEIGHTS)
+local S = dofile("tests/split.lua").new(part, parts, "pattern_matrix")
 
 -- The floors, set after measuring the colourways (geo-roles3 report). The
 -- band stands 0.18 to 0.76 off its surface in OKLab L; the lowest is
@@ -48,15 +27,22 @@ local S = dofile("tests/split.lua").new(part, parts, WEIGHTS)
 -- every pattern), so none may.
 local FLOORS = { band = 0.15, fields = 0.06, band_any = 0.08, isolated = 0 }
 
-local mine, nmine = {}, 0
+local cells, nmine = {}, 0
 for _, p in ipairs(Patterns.list) do
-  if S.mine("pattern:" .. p.name) then mine[p.name] = true; nmine = nmine + 1 end
+  S.run("pattern:" .. p.name, function()
+    nmine = nmine + 1
+    local own, failures = M.run(FLOORS, function(n) return n == p.name end)
+    table.move(own, 1, #own, #cells + 1, cells)
+    for _, f in ipairs(failures) do H.check(false, f) end
+  end)
 end
-local cells, failures = M.run(FLOORS, function(n) return mine[n] end)
-if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("matrix: %d cells, %d saturation cells, %d failures (part %d of %d)", #cells, M.saturation_cells, #failures, part, parts)) end
-S.check(H, M.saturation_cells == #require("flora.inks").colourway_order * 4, "saturation cells: " .. tostring(M.saturation_cells))
+if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("matrix: %d cells (part %d of %d)", #cells, part, parts)) end
+if S.once("palette") then
+  local n, failures = M.palette()
+  H.check(n == #require("flora.inks").colourway_order * 4, "saturation cells: " .. n)
+  for _, f in ipairs(failures) do H.check(false, f) end
+end
 S.check(H, #cells == nmine * #require("flora.inks").colourway_order * 3 * 2 * 2, "matrix cells: " .. #cells)
-for _, f in ipairs(failures) do H.check(false, f) end
 
 -- The band's distance from every surface it lies on, by colourway and
 -- backdrop (min, p10, median), and the cells under the band floor, so the
@@ -86,14 +72,16 @@ end
 
 -- Each mutation breaks one invariant; the matrix must say so.
 local function caught(what, name, mutate, restore)
-  if not S.mine("caught:" .. what .. " on " .. name) then return end
-  mutate()
-  local ok, _, fs = pcall(function() return M.run(FLOORS, function(n) return n == name end) end)
-  restore()
-  local found, n = false, 0
-  for _, f in ipairs(ok and fs or {}) do if f:find(": " .. what .. ":", 1, true) then found = true; n = n + 1 end end
-  H.check(ok and found, "the matrix missed a broken " .. what .. " invariant")
-  if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation %s on %s: %d of %d failures", what, name, n, ok and #fs or -1)) end
+  S.run("caught:" .. what .. " on " .. name, function()
+    mutate()
+    local ok, _, fs = pcall(M.run, FLOORS, function(n) return n == name end)
+    local ok2, _, pf = pcall(M.palette)
+    restore()
+    local n = 0
+    if ok and ok2 then table.move(pf, 1, #pf, #fs + 1, fs) else fs = nil end
+    for _, f in ipairs(fs or {}) do if f:find(": " .. what .. ":", 1, true) then n = n + 1 end end
+    S.caught(H, what .. " on " .. name, fs, "the matrix missed a broken " .. what .. " invariant", n)
+  end)
 end
 
 -- A module that picks an ink itself.
@@ -330,14 +318,13 @@ do
   local _, fs = M.knot(function(n, layout) return n == "celtic_knot" and layout == "surround" end)
   knot.cells = knot_cells
   for _, f in ipairs(fs) do if f:find(": units:", 1, true) then mutated = mutated + 1 end end
-  H.check(mutated > 0, "the knot field missed strands ending loose")
-  if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation units on the knot field: %d of %d failures", mutated, #fs)) end
+  S.caught(H, "units on the knot field", fs, "the knot field missed strands ending loose", mutated)
 end
 end
 
 -- finish=lacquer: a panel, a gold line, keys set on the page first, and
 -- nothing changed on a pattern without a ground.
-if S.mine("block:lacquer") then
+S.run("block:lacquer", function()
   local lc, lf = M.lacquer()
   H.check(#lc == #Patterns.list * 3 * 2, "lacquer cells: " .. #lc)
   for _, f in ipairs(lf) do H.check(false, f) end
@@ -347,8 +334,7 @@ if S.mine("block:lacquer") then
     Pattern.finish_spec = fn
     local _, fs = M.lacquer(function(n) return n == only end)
     Pattern.finish_spec = finish_spec
-    H.check(#fs > 0, "the lacquer check missed " .. name)
-    if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation lacquer %s: %d failures", name, #fs)) end
+    S.caught(H, "lacquer " .. name, fs, "the lacquer check missed " .. name)
   end
   -- The ground left to the colourway's own edge, not laid as a panel.
   mutant("a ground not laid as a panel", function(spec, p)
@@ -376,8 +362,7 @@ if S.mine("block:lacquer") then
       package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. "if true then base.band = Color.on_ground" .. src:sub(j + 1), "@pattern.lua (mutated)"))()
       local _, fs = M.lacquer(function(n) return n == "asanoha" or n == "sikku_kolam" end)
       package.loaded["flora.pattern"] = real
-      H.check(#fs > 0, "the lacquer check missed a band fitted to the ground")
-      if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation lacquer band fitted to the ground: %d failures", #fs)) end
+      S.caught(H, "lacquer band fitted to the ground", fs, "the lacquer check missed a band fitted to the ground")
     end
   end
   -- The rosette lattice claiming lacquer again: its page is no longer the
@@ -387,8 +372,7 @@ if S.mine("block:lacquer") then
     rl.finishes = { "lacquer" }
     local _, fs = M.lacquer(function(n) return n == "rosette_lattice" end)
     rl.finishes = nil
-    H.check(#fs > 0, "the lacquer check missed the rosette lattice taking lacquer")
-    if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation lacquer on rosette_lattice: %d failures", #fs)) end
+    S.caught(H, "lacquer on rosette_lattice", fs, "the lacquer check missed the rosette lattice taking lacquer")
   end
   -- Lacquer's line work put on a pattern without a ground.
   mutant("a half look on a pattern without a ground", function(spec, p)
@@ -396,12 +380,12 @@ if S.mine("block:lacquer") then
     if w then out.pattern_bands, out.pattern_bandwidth = "line", 0.5 end
     return out, w
   end, "kikko")
-end
+end)
 
 -- density=0 paints nothing of the pattern; and the check fails when a
 -- placed panel's cells (celtic_knot's) or the ground's panel paint anyway,
 -- the faults put back into pattern.lua's source.
-if S.mine("block:density0") then
+S.run("block:density0", function()
   local pages, fs = M.density0()
   -- Every pattern x 3 grounds x 2 ends x 2 backdrops x its finishes, as
   -- M.density0 lays them: counted from the pattern list, so a new
@@ -425,16 +409,15 @@ if S.mine("block:density0") then
       package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. m[3] .. src:sub(j + 1), "@pattern.lua (mutated)"))()
       local _, mf = M.density0(function(n) return n == m[4] end)
       package.loaded["flora.pattern"] = real
-      H.check(#mf > 0, "the density0 check missed " .. m[1])
-      if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation density0 %s: %d failures", m[1], #mf)) end
+      S.caught(H, "density0 " .. m[1], mf, "the density0 check missed " .. m[1])
     end
   end
-end
+end)
 
 -- A key written out at its default paints the page the key left out
 -- paints, and the check fails when lacquer fills in its own values only
 -- for keys left out.
-if S.mine("block:defaults") then
+S.run("block:defaults", function()
   local pages, fs = M.defaults()
   H.check(pages > 0, "defaults painted no page")
   for _, f in ipairs(fs) do H.check(false, f) end
@@ -450,14 +433,13 @@ if S.mine("block:defaults") then
     package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. "return v == nil" .. src:sub(j + 1), "@pattern.lua (mutated)"))()
     local _, mf = M.defaults()
     package.loaded["flora.pattern"] = real
-    H.check(#mf > 0, "the defaults check missed lacquer reading a written default as the page's own choice")
-    if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation defaults lacquer fills in only keys left out: %d failures", #mf)) end
+    S.caught(H, "defaults lacquer fills in only keys left out", mf, "the defaults check missed lacquer reading a written default as the page's own choice")
   end
-end
+end)
 
 -- A unit falls on one draw, and the check fails when each of its cells is
 -- judged on a draw of its own again.
-if S.mine("block:unitdraw") then
+S.run("block:unitdraw", function()
   local pages, units, fs = M.unitdraw(function(n) return n == "sikku_kolam" or n == "celtic_knot" end)
   H.check(pages == 288, "unitdraw pages: " .. pages)
   H.check(units > 0, "unitdraw found no kept unit")
@@ -474,10 +456,9 @@ if S.mine("block:unitdraw") then
     package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. src:sub(j + 1), "@pattern.lua (mutated)"))()
     local _, _, mf = M.unitdraw(function(n) return n == "sikku_kolam" end)
     package.loaded["flora.pattern"] = real
-    H.check(#mf > 0, "the unitdraw check missed cells of a unit judged on draws of their own")
-    if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation unitdraw a draw per cell: %d failures", #mf)) end
+    S.caught(H, "unitdraw a draw per cell", mf, "the unitdraw check missed cells of a unit judged on draws of their own")
   end
-end
+end)
 
 -- Every pattern listing the ground role must give a ground lightness,
 -- except cosmatesque: its ground role is its motif's own dark ground
@@ -509,7 +490,7 @@ end
 -- births on every pattern with a ground, and in grow frames on asanoha;
 -- and the check fails when the panel waits for the first cell the
 -- generator lists, or a piece for its cell's painting.
-if S.mine("block:groundtime") then
+S.run("block:groundtime", function()
   local pages, checked, _, fs = M.groundtime()
   H.check(pages == 48 * nground, "groundtime pages: " .. pages .. ", not " .. 48 * nground)
   H.check(checked > 0, "groundtime checked no cells")
@@ -532,15 +513,14 @@ if S.mine("block:groundtime") then
       package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. m[2] .. src:sub(j + 1), "@pattern.lua (mutated)"))()
       local _, _, _, mf = M.groundtime(function(n) return n == "asanoha" end, { 0.1 })
       package.loaded["flora.pattern"] = real
-      H.check(#mf > 0, "the groundtime check missed " .. m[1])
-      if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation groundtime %s: %d failures", m[1], #mf)) end
+      S.caught(H, "groundtime " .. m[1], mf, "the groundtime check missed " .. m[1])
     end
   end
-end
+end)
 
 -- A faded cell fades into what lies under it, the ground or the page, and
 -- the check fails when every cell fades toward the page again.
-if S.mine("block:fadeunder") then
+S.run("block:fadeunder", function()
   local pages, compared, fs = M.fadeunder()
   H.check(pages == 48 * nground, "fadeunder pages: " .. pages .. ", not " .. 48 * nground)
   H.check(compared > 0, "fadeunder compared no colours")
@@ -557,14 +537,13 @@ if S.mine("block:fadeunder") then
     package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. "to = (not hero and base.fade) or pal.paper" .. src:sub(j + 1), "@pattern.lua (mutated)"))()
     local _, _, mf = M.fadeunder()
     package.loaded["flora.pattern"] = real
-    H.check(#mf > 0, "the fadeunder check missed cells faded toward the page over a ground")
-    if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation fadeunder toward the page: %d failures", #mf)) end
+    S.caught(H, "fadeunder toward the page", mf, "the fadeunder check missed cells faded toward the page over a ground")
   end
-end
+end)
 
 -- A field woven again at its edge keeps the edge's treatment, and the
 -- check fails when the woven cells are all painted whole again.
-if S.mine("block:reweave") then
+S.run("block:reweave", function()
   local pages, compared, fs = M.reweave()
   H.check(pages == 720, "reweave pages: " .. pages)
   H.check(compared > 0, "reweave compared no cells")
@@ -581,16 +560,15 @@ if S.mine("block:reweave") then
     package.loaded["flora.pattern"] = assert(load(src:sub(1, i - 1) .. "kept[#kept + 1] = { cell = v.c, a = 1," .. src:sub(j + 1), "@pattern.lua (mutated)"))()
     local _, _, mf = M.reweave(function(n) return n == "sikku_kolam" end)
     package.loaded["flora.pattern"] = real
-    H.check(#mf > 0, "the reweave check missed woven cells painted whole")
-    if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation reweave a = 1: %d failures", #mf)) end
+    S.caught(H, "reweave a = 1", mf, "the reweave check missed woven cells painted whole")
   end
-end
+end)
 
 -- An alias paints as the pattern it is kept for, byte for byte, named in
 -- a spec and in a setup line; and the check fails when the field stops
 -- reading the alias (patterns.lua's weight).
 local ALIASES = { celtic_panels = "celtic_knot" }
-if S.mine("block:aliases") then
+S.run("block:aliases", function()
   local n, bad = M.aliases(ALIASES)
   H.check(n == 4, "alias pages compared: " .. n)
   for _, b in ipairs(bad) do H.check(false, "alias: " .. b) end
@@ -603,9 +581,8 @@ if S.mine("block:aliases") then
   end
   local _, bad2 = M.aliases(ALIASES)
   Patterns.weight = weight
-  H.check(#bad2 > 0, "the alias check missed an alias the field no longer reads")
-  if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation alias: %d of 4 pages differ", #bad2)) end
-end
+  S.caught(H, "alias", bad2, "the alias check missed an alias the field no longer reads")
+end)
 
 -- A cell standing alone.
 local kikko_cells2 = kikko.cells
@@ -635,18 +612,18 @@ end, function() kikko.cells = kikko_cells2 end)
 -- count against the laid list must alarm on every page. Truchet and
 -- kolam redraw inside the paint, but the surgery is after the paint,
 -- so their holes are still there at the count.
-if S.mine("block:ringhole") then
+S.run("block:ringhole", function()
   for _, p in ipairs(Patterns.list) do
     local pages, plain, holed = M.ring_hole_pages(p.name)
     H.check(plain == 0, p.name .. ": " .. plain .. " isolated cells on unholed pages")
     H.check(holed >= pages, p.name .. ": ring hole alarms on " .. holed .. "/" .. pages .. " pages")
   end
-end
+end)
 
 -- The field scale (tests/pattern_scale.lua): the same number of cells
 -- across every governing strip within the floor and the ceiling, and the
 -- reference page as it was drawn before the scale followed the field.
-if S.mine("block:field scale") then
+S.run("block:field scale", function()
   Pattern.FIELD_SCALE.enabled = true
   local Sc = dofile("tests/pattern_scale.lua")
   local scells, sfails = Sc.run()
@@ -657,34 +634,33 @@ if S.mine("block:field scale") then
   end
   -- Each mutation breaks one of them; the check must say so.
   local few = { khatam = true, asanoha = true }
-  local function scale_caught(what, mutate, restore)
+  local function scale_caught(name, what, mutate, restore)
     mutate()
     local ok, _, fs = pcall(Sc.run, few)
     restore()
     local n = 0
     for _, f in ipairs(ok and fs or {}) do if f:find(": " .. what .. ":", 1, true) then n = n + 1 end end
-    H.check(ok and n > 0, "the field scale check missed a broken " .. what .. " invariant")
-    if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("mutation field scale %s: %d failures", what, n)) end
+    S.caught(H, "field scale " .. name, ok and fs or nil, "the field scale check missed a broken " .. what .. " invariant", n)
   end
   local factor, strip = Pattern.field_factor, Pattern.field_strip
   -- The cells keep their own size whatever the field.
   ---@diagnostic disable-next-line: duplicate-set-field
-  scale_caught("periods", function() Pattern.field_factor = function() return 1 end end,
+  scale_caught("one size", "periods", function() Pattern.field_factor = function() return 1 end end,
     function() Pattern.field_factor = factor end)
   -- The reference drifts by a hundredth.
   local ref = Pattern.FIELD_SCALE.ref
-  scale_caught("reference", function() Pattern.FIELD_SCALE.ref = ref * 1.01 end,
+  scale_caught("reference", "reference", function() Pattern.FIELD_SCALE.ref = ref * 1.01 end,
     function() Pattern.FIELD_SCALE.ref = ref end)
   -- No floor and no ceiling.
   local floor = Pattern.factor_floor
   local ceil = Pattern.FIELD_SCALE.ceil
-  scale_caught("bounds", function()
+  scale_caught("bounds", "bounds", function()
     ---@diagnostic disable-next-line: duplicate-set-field
     Pattern.factor_floor = function() return 0 end
     Pattern.FIELD_SCALE.ceil = nil
   end, function() Pattern.factor_floor = floor; Pattern.FIELD_SCALE.ceil = ceil end)
   -- surround sized by its narrowest strip, not its widest.
-  scale_caught("periods", function()
+  scale_caught("narrowest strip", "periods", function()
     ---@diagnostic disable-next-line: duplicate-set-field
     Pattern.field_strip = function(spec)
       if spec.layout ~= "surround" then return strip(spec) end
@@ -692,7 +668,7 @@ if S.mine("block:field scale") then
       return math.min(t.x0 - 6, spec.width - t.x1 - 6, spec.height - t.y1 - 6, t.y0 - 6)
     end
   end, function() Pattern.field_strip = strip end)
-end
+end)
 
 S.finish(H)
 H.done("pattern matrix " .. part)

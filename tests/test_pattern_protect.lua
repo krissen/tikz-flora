@@ -46,6 +46,7 @@ end
 
 local Pattern = require("flora.pattern")
 local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
+local S = dofile("tests/split.lua").new(1, 1, "pattern_protect")
 
 -- The sweep. FLORA_PROTECT_FULL=1 runs M.PLAN whole (every page at every
 -- scale, the heroes too: some 16 minutes); the suite runs the small page
@@ -82,8 +83,7 @@ local function mutant(name, patch, filter, opts)
   local undo = patch()
   local ok, _, fs = pcall(M.sweep, filter, opts)
   undo()
-  if verbose then print(string.format("mutation %s: %s", name, ok and (#fs .. " failing cells") or tostring(_))) end
-  H.check(ok and #fs > 0, "protect: the sweep misses " .. name)
+  S.caught(H, name, ok and fs or nil, "protect: the sweep misses " .. name)
 end
 local function waive(form, extra)
   return function()
@@ -141,4 +141,5 @@ mutant("a hero placed and laid unchecked", waive("hero", function()
   return function() Hero.place = place end
 end), only("stars_8_4", "hero rosette"), with({ plan = { { 1, 1 } } }))
 
+S.finish(H)
 H.done("pattern protect")

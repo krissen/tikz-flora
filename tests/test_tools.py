@@ -457,6 +457,35 @@ def test_times_files(d):
     check(p.returncode == 0 and total and total[0].split()[1] == "14.0", f"show totals a failed or untimed test: {total}")
 
 
+def test_split_log(d):
+    """tools/split_log.py: the proof of the mutations compared (the same,
+    pages taken out on purpose and by accident, a line that is new, a
+    mutation that no longer fails), and the weights written."""
+    def run(*args):
+        return toolproc.run([sys.executable, "-I", os.path.join(ROOT, "tools", "split_log.py"), *args], cwd=d, capture_output=True, text=True, timeout=60)
+
+    old = "fail\ts\tm\tpage=1 edge=a\nfail\ts\tm\tpage=1 edge=b\nfail\ts\tn\tpage=2 edge=a\ntime\ts\tpattern:x\t3.4\nchecks\ts\t1\t5\n"
+    logs = {
+        "old.log": (old, [], 0, "the same proof"),
+        "less.log": (old.replace("fail\ts\tm\tpage=1 edge=b\n", ""), ["--gone", "edge=b"], 0, "the same proof"),
+        "lost.log": (old.replace("fail\ts\tm\tpage=1 edge=b\n", ""), ["--gone", "edge=c"], 1, "lost: page=1 edge=b"),
+        "more.log": (old + "fail\ts\tm\tpage=9\n", [], 1, "page=9"),
+        "none.log": (old.replace("fail\ts\tn\tpage=2 edge=a\n", ""), ["--gone", "page=2"], 1, "no failure left"),
+        "out.log": (old.replace("fail\ts\tn\tpage=2 edge=a\n", ""), ["--without", "n"], 0, "the same proof"),
+    }
+    for name, (text, args, status, says) in logs.items():
+        write(os.path.join(d, name), text)
+        p = run("compare", "old.log", name, *args)
+        check(p.returncode == status and says in p.stdout, f"split_log compare {name}: rc {p.returncode}, {p.stdout!r} {p.stderr!r}")
+    write(os.path.join(d, "bad.log"), "fail\ts\n")
+    p = run("compare", "old.log", "bad.log")
+    check(p.returncode == 1 and "not a line of a split log" in p.stderr, f"split_log compare of a garbled log: rc {p.returncode}, {p.stderr!r}")
+    write(os.path.join(d, "w.tsv"), "other\ta\t7\ns\tgone\t9\ns\tpattern:x\t1\n")
+    p = run("weights", "old.log", "--into", "w.tsv")
+    got = read_text(os.path.join(d, "w.tsv"))
+    check(p.returncode == 0 and got == "other\ta\t7\ns\tpattern:x\t3\n", f"split_log weights: rc {p.returncode}, wrote {got!r}")
+
+
 # A path in quotes, as the tests and the runner write the files they read.
 PATH_RE = re.compile(r"""["']((?:\./)?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+)["']""")
 
@@ -563,6 +592,7 @@ def glob_regex(pattern):
 # is never listed here: it is run, or the check fails.
 CI_EXEMPT = {
     "tests/helper.lua": "shared setup the Lua tests load",
+    "tests/split_weights.tsv": "what the split tests' items weigh, read by tests/split.lua",
     "tests/split.lua": "the plan by which a heavy test is split over files, loaded by those files",
     "tests/parity.lua": "run by just test-lua54 against a second Lua, which CI does not install",
     "tests/letters_check.lua": "run inside the TeX documents of just test-tex",
@@ -1057,6 +1087,7 @@ def main():
         test_runner(os.path.join(d, "runner"))
         if part != "runner":
             test_times_files(os.path.join(d, "times"))
+            test_split_log(os.path.join(d, "split"))
     if part != "runner":
         test_linux_input()
         test_no_loose_processes()
