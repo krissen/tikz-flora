@@ -67,8 +67,11 @@ end
 S.run("mutant:outline-only", function()
   local footprint = Pattern.footprint
   Pattern.footprint = function(c) return { c } end
+  -- The grounds laid in pieces: the panel is no part of a cell.
+  local grounds = M.GROUNDS
+  M.GROUNDS = { "motif", "round", "cells" }
   local ok, _, fs = unchecked(M.run, function(n) return n == "sikku_kolam" or n == "rosette_lattice" end)
-  Pattern.footprint = footprint
+  Pattern.footprint, M.GROUNDS = footprint, grounds
   S.caught(H, "outline-only", ok and fs or nil, "the reach sweep missed cells placed by their outline alone")
 end)
 
@@ -83,8 +86,10 @@ S.run("mutant:panel-edge-to-edge", function()
     if f.side and f.side.right and not f.side.left then x0 = t.x1 + o end
     return { { "m", x0, -2 }, { "l", x1, -2 }, { "l", x1, f.top + 2 }, { "l", x0, f.top + 2 }, { "z" } }
   end
+  local grounds = M.GROUNDS
+  M.GROUNDS = { "panel" }
   local ok, _, fs = unchecked(M.run, function(n) return n == "asanoha" end)
-  Pattern.panel_path = panel_path
+  Pattern.panel_path, M.GROUNDS = panel_path, grounds
   S.caught(H, "panel-edge-to-edge", ok and fs or nil, "the reach sweep missed a ground panel under the hero and in the margin")
 end)
 
