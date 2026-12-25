@@ -362,10 +362,14 @@ export function startMargins({ doc = document, win = window } = {}) {
 
   // A new width, margin or band lays the garden out afresh; a taller page
   // (fonts and images arriving) adds plants below, keeping what has grown.
+  // Set when the wait below is over: until then a resize lays out nothing
+  // (the ResizeObserver reports once as soon as it observes).
+  let laid = false;
   let resizeTimer = 0;
   function onResize() {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
+      if (!laid) return;
       const g = measure();
       if (keyOf(g) !== layoutKey || !layer) return build();
       if (g.docH < parseFloat(layer.style.height) - 2) return build();
@@ -399,7 +403,7 @@ export function startMargins({ doc = document, win = window } = {}) {
     tick();
   }
   Promise.resolve(doc.fonts?.ready).then(() => {
-    if (!stopped) whenContent(() => { if (!stopped) build(); });
+    if (!stopped) whenContent(() => { laid = true; if (!stopped) build(); });
   });
 
   const api = {
