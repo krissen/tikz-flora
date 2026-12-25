@@ -12,8 +12,8 @@ Every item and every part that ran in OLD ran in NEW, and no suite makes
 fewer checks. --without names a mutation, item or "part N" of a suite
 taken out whole, by its item's whole name (mutant:no keep) or the part
 after the colon when only one item has it; --checks says how many checks a
-suite makes now when they are fewer. A name or a count that explains
-nothing is itself an error. It prints each mutation's failures before and after, and
+suite makes now when they are fewer. A name, a count or a
+pattern that explains nothing is itself an error. It prints each mutation's failures before and after, and
 the checks the suites made. Exit status 1 when any of that does not hold,
 or when OLD has no failures to compare.
 
@@ -85,6 +85,7 @@ def compare(old_path, new_path, gone, without, checks):
             continue
         added = new[key] - old[key]
         lost = old[key] - new[key]
+        used.update(f"--gone {p.pattern!r}" for p in patterns for line in lost if p.search(line))
         unexplained = [line for line in lost.elements() if not any(p.search(line) for p in patterns)]
         notes = [f"only in {new_path}: {line}" for line in added] + [f"lost: {line}" for line in unexplained]
         if not new[key]:
@@ -104,7 +105,7 @@ def compare(old_path, new_path, gone, without, checks):
             if [suite, str(after)] not in checks:
                 bad += 1
                 print(f"    fewer checks, and no {named}")
-    for option in sorted({*excuses.values(), *(f"--checks {s} {n}" for s, n in checks)} - used):
+    for option in sorted({*excuses.values(), *(f"--gone {g!r}" for g in gone), *(f"--checks {s} {n}" for s, n in checks)} - used):
         bad += 1
         print(f"{option} explains nothing")
     print(f"total failures\t{sum(c.total() for c in old.values())}\t{sum(c.total() for c in new.values())}")

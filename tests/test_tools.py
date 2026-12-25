@@ -482,6 +482,7 @@ def test_split_log(d):
         "idle.log": (old, ["--without", "s", "mm"], 1, "--without s 'mm' explains nothing"),
         "kept.log": (old, ["--without", "s", "m"], 1, "--without s 'm' explains nothing"),
         "count.log": (old, ["--checks", "s", "5"], 1, "--checks s 5 explains nothing"),
+        "gone.log": (old, ["--gone", "edge=b"], 1, "--gone 'edge=b' explains nothing"),
         "said.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t4\n"), ["--checks", "s", "4"], 0, "the same proof"),
     }
     for name, (text, args, status, says) in logs.items():
