@@ -915,7 +915,7 @@ function M.unitdraw(filter)
     if not filter or filter(p.name) then
       for _, edge in ipairs({ "dissolve", "cell", "fade" }) do
         for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
-          for _, bd in ipairs({ "light", "dark" }) do
+          for _, bd in ipairs(Same.backdrops(p)) do
             for _, seed in ipairs(M.UNIT_SEEDS) do
               local spec = page(p.name, "colourway=tsuki-mi, ends=whole, edge=" .. edge .. ", backdrop=" .. bd, layout)
               spec.seed = seed
@@ -1106,7 +1106,7 @@ function M.reweave(filter)
       local ends = p.field_panel and "cut" or "closed"
       local woven = p.field_panel and { reweave = true } or nil
       for _, edge in ipairs(M.EDGES) do
-        for _, bd in ipairs({ "light", "dark" }) do
+        for _, bd in ipairs(Same.backdrops(p)) do
           for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
             for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
               local setup = "colourway=tsuki-mi, edge=" .. edge .. ", ground=" .. ground .. ", ends=" .. ends .. ", backdrop=" .. bd

@@ -443,7 +443,7 @@ end)
 -- judged on a draw of its own again.
 S.run("block:unitdraw", function()
   local pages, units, fs = M.unitdraw(function(n) return n == "sikku_kolam" or n == "celtic_knot" end)
-  H.check(pages == 288, "unitdraw pages: " .. pages)
+  H.check(pages == 216, "unitdraw pages: " .. pages)
   H.check(units > 0, "unitdraw found no kept unit")
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("unitdraw: %d pages, %d kept units, %d failures", pages, units, #fs)) end
@@ -547,7 +547,7 @@ end)
 -- check fails when the woven cells are all painted whole again.
 S.run("block:reweave", function()
   local pages, compared, fs = M.reweave()
-  H.check(pages == 280, "reweave pages: " .. pages)
+  H.check(pages == 240, "reweave pages: " .. pages)
   H.check(compared > 0, "reweave compared no cells")
   for _, f in ipairs(fs) do H.check(false, f) end
   if os.getenv("FLORA_MATRIX_VERBOSE") then print(string.format("reweave: %d pages, %d cells compared, %d failures", pages, compared, #fs)) end

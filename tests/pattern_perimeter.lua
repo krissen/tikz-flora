@@ -1,5 +1,5 @@
 -- The perimeter band's invariant matrix (tests/pattern_perimeter_suite.lua, in four parts): every
--- pattern x band width x paper x edge (each value and none) x backdrop, on
+-- pattern x band width x paper x edge x backdrop (tests/pattern_same.lua), on
 -- a page with a frame title, the theme's top inset and header clip, and a
 -- reservation in the top band. M.run returns the cells swept and every
 -- failure, each named by its invariant:
@@ -34,6 +34,8 @@ local Compose = require("flora.compose")
 local Band = require("flora.band")
 local Paint = require("flora.paint")
 
+local Same = dofile("tests/pattern_same.lua")
+
 local M = {}
 
 local MM = 72 / 25.4
@@ -41,7 +43,6 @@ local GAP = 6
 M.PAPERS = { { "16:9", 160, 90 }, { "4:3", 128, 96 }, { "A4", 210, 297 } }
 M.WIDTHS = { 8, 12, 18 }
 M.EDGES = { false, "border", "cell", "fade", "dissolve", Band.ROWS }
-M.BACKDROPS = { "light", "dark" }
 
 -- The patterns whose whole rows end in a straight edge (their band's own
 -- edge), and how much of the innermost repeat their whole cells cover.
@@ -336,7 +337,8 @@ end
 
 -- The sweep, over `opts` (lists that narrow it: patterns, widths, papers,
 -- edges, backdrops, and narrow, the pages with narrow margins; narrow =
--- false leaves them out, narrow_only sweeps them alone). Returns the cells
+-- false leaves them out, narrow_only sweeps them alone); without them,
+-- the pages the engine paints apart (tests/pattern_same.lua). Returns the cells
 -- swept and the failures, each { invariant, where, text }.
 function M.run(opts)
   opts = opts or {}
@@ -344,7 +346,7 @@ function M.run(opts)
   for _, p in ipairs(Patterns.list) do
     if not opts.patterns or opts.patterns[p.name] then
       if opts.roomy ~= false and not opts.narrow_only then
-        for _, bd in ipairs(opts.backdrops or M.BACKDROPS) do
+        for _, bd in ipairs(opts.backdrops or Same.backdrops(p)) do
           cells = cells + 1
           local nc = M.ROOMY
           local where = string.format("%s %s edge=dissolve %s", p.name, nc[1], bd)
@@ -355,8 +357,8 @@ function M.run(opts)
       end
       if opts.narrow ~= false then
         for _, nc in ipairs(opts.narrow or M.NARROW) do
-          for _, edge in ipairs(opts.edges or M.EDGES) do
-            for _, bd in ipairs(opts.backdrops or M.BACKDROPS) do
+          for _, edge in ipairs(opts.edges or Same.edges(M.EDGES)) do
+            for _, bd in ipairs(opts.backdrops or Same.backdrops(p)) do
               cells = cells + 1
               local where = string.format("%s %s edge=%s %s", p.name, nc[1], tostring(edge or "(none)"), bd)
               for _, f in ipairs(M.check(p, nc[3], nc[2], edge, bd, nc[4])) do
@@ -368,8 +370,8 @@ function M.run(opts)
       end
       for _, wmm in ipairs(opts.narrow_only and {} or opts.widths or M.WIDTHS) do
         for _, paper in ipairs(opts.papers or M.PAPERS) do
-          for _, edge in ipairs(opts.edges or M.EDGES) do
-            for _, bd in ipairs(opts.backdrops or M.BACKDROPS) do
+          for _, edge in ipairs(opts.edges or Same.edges(M.EDGES)) do
+            for _, bd in ipairs(opts.backdrops or Same.backdrops(p)) do
               cells = cells + 1
               local where = string.format("%s %g mm %s edge=%s %s", p.name, wmm, paper[1], tostring(edge or "(none)"), bd)
               for _, f in ipairs(M.check(p, wmm, paper, edge, bd)) do

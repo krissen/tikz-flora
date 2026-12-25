@@ -80,12 +80,15 @@ end
 
 -- The matrix.
 local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
-local cells, nmine = 0, 0
+local cells, expected = 0, 0
 for _, p in ipairs(Patterns.list) do
   S.run("pattern:" .. p.name, function()
     moved_cells(p)
     local n, failures = B.run({ patterns = { [p.name] = true } })
-    cells, nmine = cells + n, nmine + 1
+    cells = cells + n
+    -- The five edges written out, and the backdrops: both where the pattern
+    -- has a ground, else one.
+    expected = expected + ((#B.WIDTHS * #B.PAPERS + #B.NARROW) * 5 + 1) * (p.ground and 2 or 1)
     for i, f in ipairs(failures) do
       if i > 40 then break end
       H.check(false, string.format("band %s: %s: %s", f[1], f[2], f[3]))
@@ -93,7 +96,7 @@ for _, p in ipairs(Patterns.list) do
   end)
 end
 if verbose then print(string.format("band: %d cells (part %d of %d)", cells, part, parts)) end
-S.check(H, cells == nmine * ((#B.WIDTHS * #B.PAPERS + #B.NARROW) * #B.EDGES + 1) * #B.BACKDROPS, "band cells: " .. cells)
+S.check(H, cells == expected, "band cells: " .. cells .. ", not " .. expected)
 
 -- Each invariant fails when the engine is broken as it guards against: on
 -- a smaller sweep, with one of the band's functions replaced.

@@ -18,4 +18,18 @@ function M.grounds(p, list, bd)
   return out
 end
 
+-- The backdrops to sweep pattern `p` over in a sweep that reads the plan
+-- and the warnings only, not the colours.
+function M.backdrops(p)
+  return p.ground and { "light", "dark" } or { "light" }
+end
+
+-- `list` without the edge left out (false), which in a band is the
+-- pattern's own edge written out.
+function M.edges(list)
+  local out = {}
+  for _, e in ipairs(list) do if e then out[#out + 1] = e end end
+  return out
+end
+
 return M
