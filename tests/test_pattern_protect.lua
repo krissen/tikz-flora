@@ -62,7 +62,7 @@ local function sweep(filter, opts)
 end
 -- The panel on the dark backdrop is auto's, which the cells are swept on
 -- (tests/test_pattern_same.lua).
-sweep(function(_, form) return form ~= "ground panel" end, { plan = plan, heroes = full and nil or false })
+sweep(function(_, form) return form ~= "ground panel" end, { plan = plan, heroes = full ~= nil })
 sweep(function(_, form) return form == "ground panel" end, { plan = plan, backdrops = { "light" } })
 if not full then sweep(function(_, form) return form:find("^hero") end, { plan = { { 1, 1 } } }) end
 for _, f in ipairs(failures) do H.check(false, f) end
