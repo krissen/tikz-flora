@@ -1,101 +1,101 @@
 pattern_matrix	block:aliases	2
-pattern_matrix	block:defaults	40
-pattern_matrix	block:density0	7
-pattern_matrix	block:fadeunder	35
-pattern_matrix	block:field scale	79
-pattern_matrix	block:groundtime	175
+pattern_matrix	block:defaults	21
+pattern_matrix	block:density0	6
+pattern_matrix	block:fadeunder	23
+pattern_matrix	block:field scale	89
+pattern_matrix	block:groundtime	47
 pattern_matrix	block:lacquer	9
-pattern_matrix	block:reweave	158
-pattern_matrix	block:ringhole	60
-pattern_matrix	block:unitdraw	43
-pattern_matrix	caught:between on hexagram_lattice	4
-pattern_matrix	caught:contrast on rosette_lattice	11
-pattern_matrix	caught:contrast on truchet	3
-pattern_matrix	caught:edge on rosette_lattice	13
-pattern_matrix	caught:fields on kikko	3
-pattern_matrix	caught:fragments on kikko	2
-pattern_matrix	caught:ground on asanoha	5
-pattern_matrix	caught:holes on hexagram_lattice	4
-pattern_matrix	caught:nofill on kikko	3
-pattern_matrix	caught:onecolour on hexagram_lattice	4
-pattern_matrix	caught:onpanel on sikku_kolam	10
-pattern_matrix	caught:order on asanoha	6
-pattern_matrix	caught:roles on stars_8_4	7
-pattern_matrix	caught:saturation on kikko	3
-pattern_matrix	caught:tiling on khatam	4
-pattern_matrix	caught:units on celtic_knot	15
+pattern_matrix	block:reweave	64
+pattern_matrix	block:ringhole	2
+pattern_matrix	block:unitdraw	25
+pattern_matrix	caught:between on hexagram_lattice	1
+pattern_matrix	caught:contrast on rosette_lattice	1
+pattern_matrix	caught:contrast on truchet	2
+pattern_matrix	caught:edge on rosette_lattice	11
+pattern_matrix	caught:fields on kikko	1
+pattern_matrix	caught:fragments on kikko	1
+pattern_matrix	caught:ground on asanoha	1
+pattern_matrix	caught:holes on hexagram_lattice	1
+pattern_matrix	caught:nofill on kikko	1
+pattern_matrix	caught:onecolour on hexagram_lattice	1
+pattern_matrix	caught:onpanel on sikku_kolam	6
+pattern_matrix	caught:order on asanoha	4
+pattern_matrix	caught:roles on stars_8_4	2
+pattern_matrix	caught:saturation on kikko	1
+pattern_matrix	caught:tiling on khatam	1
+pattern_matrix	caught:units on celtic_knot	5
 pattern_matrix	caught:units on sikku_kolam	7
-pattern_matrix	caught:vanish on rosette_lattice	12
-pattern_matrix	pattern:asanoha	5
-pattern_matrix	pattern:celtic_knot	5
-pattern_matrix	pattern:cosmatesque	10
-pattern_matrix	pattern:greek_crosses	3
-pattern_matrix	pattern:hexagram_lattice	4
-pattern_matrix	pattern:khatam	3
-pattern_matrix	pattern:kikko	3
-pattern_matrix	pattern:overlapping_circles	3
-pattern_matrix	pattern:penrose_rhombs	5
-pattern_matrix	pattern:rosette_lattice	12
-pattern_matrix	pattern:seigaiha	3
-pattern_matrix	pattern:shippo	3
-pattern_matrix	pattern:sikku_kolam	12
-pattern_matrix	pattern:stars_4_6_12	5
-pattern_matrix	pattern:stars_8_4	6
-pattern_matrix	pattern:truchet	5
+pattern_matrix	caught:vanish on rosette_lattice	1
+pattern_matrix	pattern:asanoha	6
+pattern_matrix	pattern:celtic_knot	2
+pattern_matrix	pattern:cosmatesque	2
+pattern_matrix	pattern:greek_crosses	1
+pattern_matrix	pattern:hexagram_lattice	1
+pattern_matrix	pattern:khatam	1
+pattern_matrix	pattern:kikko	1
+pattern_matrix	pattern:overlapping_circles	1
+pattern_matrix	pattern:penrose_rhombs	2
+pattern_matrix	pattern:rosette_lattice	11
+pattern_matrix	pattern:seigaiha	1
+pattern_matrix	pattern:shippo	1
+pattern_matrix	pattern:sikku_kolam	13
+pattern_matrix	pattern:stars_4_6_12	1
+pattern_matrix	pattern:stars_8_4	2
+pattern_matrix	pattern:truchet	2
 pattern_perimeter	mutant:cells for the width asked	1
-pattern_perimeter	mutant:crooked cut	22
-pattern_perimeter	mutant:cut off the band	23
+pattern_perimeter	mutant:crooked cut	3
+pattern_perimeter	mutant:cut off the band	3
 pattern_perimeter	mutant:most rows	2
 pattern_perimeter	mutant:narrow panel	2
-pattern_perimeter	mutant:no keep	18
+pattern_perimeter	mutant:no keep	12
 pattern_perimeter	mutant:no room to dissolve	1
-pattern_perimeter	mutant:no text holes	23
-pattern_perimeter	mutant:off centre	23
+pattern_perimeter	mutant:no text holes	3
+pattern_perimeter	mutant:off centre	14
 pattern_perimeter	mutant:own width per side	1
-pattern_perimeter	mutant:rows off the edge	23
+pattern_perimeter	mutant:rows off the edge	2
 pattern_perimeter	mutant:rule over the text	1
-pattern_perimeter	mutant:top cut	22
-pattern_perimeter	mutant:top strip empty	2
-pattern_perimeter	mutant:warn twice	6
-pattern_perimeter	pattern:asanoha	54
-pattern_perimeter	pattern:celtic_knot	108
-pattern_perimeter	pattern:cosmatesque	45
-pattern_perimeter	pattern:greek_crosses	32
-pattern_perimeter	pattern:hexagram_lattice	35
-pattern_perimeter	pattern:khatam	36
-pattern_perimeter	pattern:kikko	24
-pattern_perimeter	pattern:overlapping_circles	21
-pattern_perimeter	pattern:penrose_rhombs	34
-pattern_perimeter	pattern:rosette_lattice	84
-pattern_perimeter	pattern:seigaiha	17
-pattern_perimeter	pattern:shippo	24
+pattern_perimeter	mutant:top cut	13
+pattern_perimeter	mutant:top strip empty	4
+pattern_perimeter	mutant:warn twice	7
+pattern_perimeter	pattern:asanoha	38
+pattern_perimeter	pattern:celtic_knot	37
+pattern_perimeter	pattern:cosmatesque	11
+pattern_perimeter	pattern:greek_crosses	12
+pattern_perimeter	pattern:hexagram_lattice	14
+pattern_perimeter	pattern:khatam	15
+pattern_perimeter	pattern:kikko	9
+pattern_perimeter	pattern:overlapping_circles	8
+pattern_perimeter	pattern:penrose_rhombs	17
+pattern_perimeter	pattern:rosette_lattice	63
+pattern_perimeter	pattern:seigaiha	7
+pattern_perimeter	pattern:shippo	9
 pattern_perimeter	pattern:sikku_kolam	163
-pattern_perimeter	pattern:stars_4_6_12	30
-pattern_perimeter	pattern:stars_8_4	36
-pattern_perimeter	pattern:truchet	28
-pattern_reach	mutant:ground larger:auto	19
-pattern_reach	mutant:ground larger:cells	19
+pattern_perimeter	pattern:stars_4_6_12	4
+pattern_perimeter	pattern:stars_8_4	14
+pattern_perimeter	pattern:truchet	24
+pattern_reach	mutant:ground larger:auto	18
+pattern_reach	mutant:ground larger:cells	20
 pattern_reach	mutant:ground larger:motif	19
 pattern_reach	mutant:ground larger:panel	19
-pattern_reach	mutant:ground larger:round	19
-pattern_reach	mutant:outline-only	99
-pattern_reach	mutant:panel-edge-to-edge	26
-pattern_reach	pattern:asanoha	30
-pattern_reach	pattern:celtic_knot	18
-pattern_reach	pattern:cosmatesque	50
-pattern_reach	pattern:greek_crosses	25
-pattern_reach	pattern:hexagram_lattice	22
-pattern_reach	pattern:khatam	21
-pattern_reach	pattern:kikko	18
-pattern_reach	pattern:overlapping_circles	7
-pattern_reach	pattern:penrose_rhombs	24
-pattern_reach	pattern:rosette_lattice	44
-pattern_reach	pattern:seigaiha	7
-pattern_reach	pattern:shippo	8
-pattern_reach	pattern:sikku_kolam	69
-pattern_reach	pattern:stars_4_6_12	35
-pattern_reach	pattern:stars_8_4	41
-pattern_reach	pattern:truchet	24
+pattern_reach	mutant:ground larger:round	13
+pattern_reach	mutant:outline-only	44
+pattern_reach	mutant:panel-edge-to-edge	2
+pattern_reach	pattern:asanoha	20
+pattern_reach	pattern:celtic_knot	4
+pattern_reach	pattern:cosmatesque	5
+pattern_reach	pattern:greek_crosses	5
+pattern_reach	pattern:hexagram_lattice	4
+pattern_reach	pattern:khatam	4
+pattern_reach	pattern:kikko	4
+pattern_reach	pattern:overlapping_circles	1
+pattern_reach	pattern:penrose_rhombs	6
+pattern_reach	pattern:rosette_lattice	30
+pattern_reach	pattern:seigaiha	2
+pattern_reach	pattern:shippo	2
+pattern_reach	pattern:sikku_kolam	59
+pattern_reach	pattern:stars_4_6_12	4
+pattern_reach	pattern:stars_8_4	9
+pattern_reach	pattern:truchet	8
 perimeter_flora	mutant:corners arms short	12
 perimeter_flora	mutant:deal in step	1
 perimeter_flora	mutant:density too narrow	6
