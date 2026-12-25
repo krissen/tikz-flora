@@ -14,23 +14,8 @@ local Paint = require("flora.paint")
 local Band = require("flora.band")
 local Loop = require("flora.loop")
 
--- What each item weighs, in CPU seconds (each item timed alone, 2026-11, tools/weigh_perimeter_flora.lua for the sweep): a
--- paper and band width's share of the sweep (its four cells), each form's
--- wide cells and each mutation.
-local WEIGHTS = {
-  { "sweep:16:9 6", 41 }, { "sweep:16:9 8", 50 }, { "sweep:16:9 12", 34 }, { "sweep:16:9 18", 46 },
-  { "sweep:4:3 6", 37 }, { "sweep:4:3 8", 41 }, { "sweep:4:3 12", 43 }, { "sweep:4:3 18", 39 },
-  { "sweep:A4 6", 72 }, { "sweep:A4 8", 86 }, { "sweep:A4 12", 61 }, { "sweep:A4 18", 61 },
-  { "mutant:not cut", 12 }, { "mutant:own width", 12 }, { "mutant:one plant", 8 }, { "mutant:narrow allowed", 10 },
-  { "mutant:no rule", 12 }, { "mutant:header clip", 12 }, { "mutant:running head", 12 }, { "mutant:reservation drawn over", 12 },
-  { "mutant:inner gap", 12 }, { "mutant:density too narrow", 6 }, { "mutant:one pinwheel plant", 6 },
-  { "wide:vine", 16 }, { "wide:pinwheel", 32 }, { "wide:corners", 19 },
-  { "mutant:one corners plant", 8 }, { "mutant:one corners side vine", 8 }, { "mutant:corners arms short", 12 },
-  { "mutant:no fallback log", 12 }, { "mutant:deal in step", 1 }, { "mutant:layout arms short", 3 }, { "mutant:pair rounding flipped", 3 },
-}
-
 return function(part, parts)
-local S = dofile("tests/split.lua").new(part, parts, WEIGHTS)
+local S = dofile("tests/split.lua").new(part, parts, "perimeter_flora")
 local F = dofile("tests/perimeter_flora.lua")
 
 -- The line round the page, and its maps there and back.
@@ -145,7 +130,7 @@ local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
 local total = 0
 for _, paper in ipairs(F.PAPERS) do
   for _, wmm in ipairs(F.WIDTHS) do
-    if S.mine(string.format("sweep:%s %d", paper[1], wmm)) then
+    S.run(string.format("sweep:%s %d", paper[1], wmm), function()
       local cells, failures = F.run({ papers = { [paper[1]] = true }, widths = { [wmm] = true }, narrow = false })
       total = total + cells
       if verbose then print(string.format("perimeter flora %s %d mm: %d cells, %d failures", paper[1], wmm, cells, #failures)) end
@@ -154,11 +139,11 @@ for _, paper in ipairs(F.PAPERS) do
         if i > 20 then break end
         H.check(false, string.format("perimeter flora %s: %s: %s", f[1], f[2], f[3]))
       end
-    end
+    end)
   end
 end
 for _, form in ipairs(F.FORMS) do
-  if S.mine("wide:" .. form) then
+  S.run("wide:" .. form, function()
     local cells, failures = F.run({ papers = {}, narrow = false, wide = { [form] = true } })
     total = total + cells
     S.check(H, cells == #F.WIDE, string.format("perimeter flora wide %s: %d cells", form, cells))
@@ -166,7 +151,7 @@ for _, form in ipairs(F.FORMS) do
       if i > 20 then break end
       H.check(false, string.format("perimeter flora %s: %s: %s", f[1], f[2], f[3]))
     end
-  end
+  end)
 end
 if S.once("narrow") then
   local cells, failures = F.run({ papers = {}, narrow = true })
@@ -180,21 +165,22 @@ end
 -- the sweep runs, and set back after.
 local ONE = { papers = { ["16:9"] = true }, widths = { [12] = true }, titles = { [true] = true }, backdrops = { light = true }, narrow = false }
 local function mutant(name, invariant, t, key, make, opts)
-  if not S.mine("mutant:" .. name) then return end
-  opts = opts or ONE
-  if not opts.form then
-    local o = {}
-    for k, v in pairs(opts) do o[k] = v end
-    o.form, opts = "vine", o
-  end
-  local orig = t[key]
-  t[key] = make(orig)
-  local ok, cells, fails = pcall(F.run, opts)
-  t[key] = orig
-  H.check(ok, string.format("mutation %s: the sweep stopped: %s", name, tostring(cells)))
-  local n = 0
-  for _, f in ipairs(ok and fails or {}) do if f[1] == invariant then n = n + 1 end end
-  H.check(n > 0, string.format("mutation %s: the %s invariant does not fail", name, invariant))
+  S.run("mutant:" .. name, function()
+    opts = opts or ONE
+    if not opts.form then
+      local o = {}
+      for k, v in pairs(opts) do o[k] = v end
+      o.form, opts = "vine", o
+    end
+    local orig = t[key]
+    t[key] = make(orig)
+    local ok, cells, fails = pcall(F.run, opts)
+    t[key] = orig
+    H.check(ok, string.format("mutation %s: the sweep stopped: %s", name, tostring(cells)))
+    local n = 0
+    for _, f in ipairs(ok and fails or {}) do if f[1] == invariant then n = n + 1 end end
+    S.caught(H, name, ok and fails or nil, string.format("mutation %s: the %s invariant does not fail", name, invariant), n)
+  end)
 end
 
 -- The plants left uncut.
@@ -287,31 +273,31 @@ mutant("no fallback log", "frames", Pattern, "warn", function(orig) return funct
 end end, { papers = {}, narrow = false, wide = { corners = true } })
 -- The sweep dealt as it was, form and density in step; and the layout
 -- check, with arms short.
-if S.mine("mutant:deal in step") then
+S.run("mutant:deal in step", function()
   local key, orig = "deal", F.deal
   F[key] = function(n)
     local seed, edge, density = orig(n)
     return seed, edge, density, F.FORMS[(n - 1) // 4 % #F.FORMS + 1]
   end
-  local missing = #F.unasked()
+  local missing = F.unasked()
   F[key] = orig
-  H.check(missing > 0, "mutation deal in step: the check finds every form x density asked")
-end
+  S.caught(H, "deal in step", missing, "mutation deal in step: the check finds every form x density asked")
+end)
 -- The helper rounding the other way: the band up beside a lower limit.
-if S.mine("mutant:pair rounding flipped") then
+S.run("mutant:pair rounding flipped", function()
   local key, orig = "pair", Pattern.pair
   Pattern[key] = function(v, limit, dir, d) return orig(v, limit, dir == "under" and "over" or "under", d) end
   local ok, _, failures = pcall(F.log_pairs)
   Pattern[key] = orig
-  H.check(ok and #failures > 0, "mutation pair rounding flipped: the log pairs check does not fail")
-end
-if S.mine("mutant:layout arms short") then
+  S.caught(H, "pair rounding flipped", ok and failures or nil, "mutation pair rounding flipped: the log pairs check does not fail")
+end)
+S.run("mutant:layout arms short", function()
   local orig = Frames.CORNER_ROOM
   Frames.CORNER_ROOM = 0
   local _, failures = F.layout()
   Frames.CORNER_ROOM = orig
-  H.check(#failures > 0, "mutation layout arms short: the layout check does not fail")
-end
+  S.caught(H, "layout arms short", failures, "mutation layout arms short: the layout check does not fail")
+end)
 
 -- The band's keys change nothing on a page of another layout.
 if S.once("other layouts") then

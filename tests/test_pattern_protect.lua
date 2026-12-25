@@ -46,6 +46,7 @@ end
 
 local Pattern = require("flora.pattern")
 local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
+local S = dofile("tests/split.lua").new(1, 1, "pattern_protect")
 
 -- The sweep. FLORA_PROTECT_FULL=1 runs M.PLAN whole (every page at every
 -- scale, the heroes too: some 16 minutes); the suite runs the small page
@@ -53,12 +54,17 @@ local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
 -- round a plate, and the heroes on the small page at scale 1.
 local full = os.getenv("FLORA_PROTECT_FULL")
 local plan = full and M.PLAN or { { 1, 1 }, { 1, 2 }, { 1, 4 }, { 2, 4 } }
-local cells, failures = M.sweep(nil, { plan = plan, heroes = full and nil or false })
-if not full then
-  local hc, hf = M.sweep(function(_, form) return form:find("^hero") end, { plan = { { 1, 1 } } })
-  for _, c in ipairs(hc) do cells[#cells + 1] = c end
-  for _, f in ipairs(hf) do failures[#failures + 1] = f end
+local cells, failures = {}, {}
+local function sweep(filter, opts)
+  local c, f = M.sweep(filter, opts)
+  table.move(c, 1, #c, #cells + 1, cells)
+  table.move(f, 1, #f, #failures + 1, failures)
 end
+-- The panel on the dark backdrop is auto's, which the cells are swept on
+-- (tests/test_pattern_same.lua).
+sweep(function(_, form) return form ~= "ground panel" end, { plan = plan, heroes = full ~= nil })
+sweep(function(_, form) return form == "ground panel" end, { plan = plan, backdrops = { "light" } })
+if not full then sweep(function(_, form) return form:find("^hero") end, { plan = { { 1, 1 } } }) end
 for _, f in ipairs(failures) do H.check(false, f) end
 -- Every form is swept, and found on the page often enough to be tested.
 local per = {}
@@ -82,8 +88,7 @@ local function mutant(name, patch, filter, opts)
   local undo = patch()
   local ok, _, fs = pcall(M.sweep, filter, opts)
   undo()
-  if verbose then print(string.format("mutation %s: %s", name, ok and (#fs .. " failing cells") or tostring(_))) end
-  H.check(ok and #fs > 0, "protect: the sweep misses " .. name)
+  S.caught(H, name, ok and fs or nil, "protect: the sweep misses " .. name)
 end
 local function waive(form, extra)
   return function()
@@ -141,4 +146,5 @@ mutant("a hero placed and laid unchecked", waive("hero", function()
   return function() Hero.place = place end
 end), only("stars_8_4", "hero rosette"), with({ plan = { { 1, 1 } } }))
 
+S.finish(H)
 H.done("pattern protect")

@@ -11,40 +11,32 @@ local M = dofile("tests/pattern_reach.lua")
 local Patterns = require("flora.patterns")
 local Pattern = require("flora.pattern")
 
--- What each item weighs, in CPU seconds (just test-times, 2026-11): a
--- pattern's share of the sweep and of the dark one, and each mutation.
-local GROUNDS = { "auto", "panel", "motif", "round", "cells", "on" }
-local WEIGHTS = {
-  { "pattern:asanoha", 30 }, { "pattern:celtic_knot", 18 }, { "pattern:greek_crosses", 25 }, { "pattern:hexagram_lattice", 22 },
-  { "pattern:khatam", 21 }, { "pattern:kikko", 18 }, { "pattern:overlapping_circles", 7 }, { "pattern:penrose_rhombs", 24 },
-  { "pattern:rosette_lattice", 44 }, { "pattern:seigaiha", 7 }, { "pattern:shippo", 8 }, { "pattern:sikku_kolam", 69 },
-  { "pattern:stars_8_4", 41 }, { "pattern:truchet", 24 },
-  { "pattern:stars_4_6_12", 35 }, { "pattern:cosmatesque", 50 },
-  { "mutant:outline-only", 99 }, { "mutant:panel-edge-to-edge", 26 },
-}
-for _, g in ipairs(GROUNDS) do WEIGHTS[#WEIGHTS + 1] = { "mutant:ground larger:" .. g, 19 } end
+local GROUNDS = { "auto", "panel", "motif", "round", "cells" }
 
 return function(part, parts)
-local S = dofile("tests/split.lua").new(part, parts, WEIGHTS)
+local S = dofile("tests/split.lua").new(part, parts, "pattern_reach")
 
 local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
-local mine, nmine = {}, 0
+local cells, want = {}, 0
 for _, p in ipairs(Patterns.list) do
-  if S.mine("pattern:" .. p.name) then mine[p.name] = true; nmine = nmine + 1 end
+  S.run("pattern:" .. p.name, function()
+    -- Five grounds differ on the light backdrop where the pattern has one,
+    -- else one.
+    want = want + (p.ground and 5 or 1) * #M.EDGES * 2 * #M.VARIANTS * 2
+    local function owned(name) return name == p.name end
+    local own, failures = M.run(owned)
+    table.move(own, 1, #own, #cells + 1, cells)
+    for _, f in ipairs(failures) do H.check(false, f) end
+    -- And auto on the dark backdrop, where it lays the ground as one panel.
+    local grounds = M.GROUNDS
+    M.GROUNDS, M.BACKDROP = { "auto" }, "dark"
+    local _, df = M.run(owned)
+    M.GROUNDS, M.BACKDROP = grounds, nil
+    for _, f in ipairs(df) do H.check(false, "dark: " .. f) end
+  end)
 end
-local function owned(name) return mine[name] end
-local cells, failures = M.run(owned)
-if verbose then print(string.format("reach: %d cells, %d failures (part %d of %d)", #cells, #failures, part, parts)) end
-S.check(H, #cells == nmine * #M.GROUNDS * #M.EDGES * 2 * #M.VARIANTS * 2, "reach cells: " .. #cells)
--- And auto on the dark backdrop, where it lays the ground as one panel.
-do
-  local grounds = M.GROUNDS
-  M.GROUNDS, M.BACKDROP = { "auto" }, "dark"
-  local dc, df = M.run(owned)
-  M.GROUNDS, M.BACKDROP = grounds, nil
-  if verbose then print(string.format("reach, auto on the dark backdrop: %d cells, %d failures", #dc, #df)) end
-  for _, f in ipairs(df) do H.check(false, "dark: " .. f) end
-end
+if verbose then print(string.format("reach: %d cells (part %d of %d)", #cells, part, parts)) end
+S.check(H, #cells == want, "reach cells: " .. #cells .. ", not " .. want)
 -- At scale 3 the larger cells do not fit inside the small page's margin,
 -- so some of those cells paint nothing; at scale 1 every cell paints.
 local empty, empty1 = 0, 0
@@ -55,7 +47,6 @@ for _, c in ipairs(cells) do
   end
 end
 if verbose then print(string.format("reach: %d cells paint nothing (%d at scale 1)", empty, empty1)) end
-for _, f in ipairs(failures) do H.check(false, f) end
 
 -- Each mutation below breaks how the field measures what it lays, and
 -- runs with the precondition that measures each form again where it is
@@ -73,18 +64,17 @@ end
 -- The field placing cells by their outline alone, as it did before their
 -- ground and plates were counted: the ground squares of the dot grids
 -- reach past their dots into the text.
-if S.mine("mutant:outline-only") then
+S.run("mutant:outline-only", function()
   local footprint = Pattern.footprint
   Pattern.footprint = function(c) return { c } end
   local ok, _, fs = unchecked(M.run, function(n) return n == "sikku_kolam" or n == "rosette_lattice" end)
   Pattern.footprint = footprint
-  H.check(ok and #fs > 0, "the reach sweep missed cells placed by their outline alone")
-  if verbose then print(string.format("mutation outline-only: %d failing cells", ok and #fs or -1)) end
-end
+  S.caught(H, "outline-only", ok and fs or nil, "the reach sweep missed cells placed by their outline alone")
+end)
 
 -- The ground's panel as it was first drawn: its side of the page edge to
 -- edge, under the hero and into the margin.
-if S.mine("mutant:panel-edge-to-edge") then
+S.run("mutant:panel-edge-to-edge", function()
   local panel_path = Pattern.panel_path
   Pattern.panel_path = function(f)
     local t, o = f.text, f.gap
@@ -93,15 +83,15 @@ if S.mine("mutant:panel-edge-to-edge") then
     if f.side and f.side.right and not f.side.left then x0 = t.x1 + o end
     return { { "m", x0, -2 }, { "l", x1, -2 }, { "l", x1, f.top + 2 }, { "l", x0, f.top + 2 }, { "z" } }
   end
-  local ok2, _, fs2 = unchecked(M.run, function(n) return n == "asanoha" end)
+  local ok, _, fs = unchecked(M.run, function(n) return n == "asanoha" end)
   Pattern.panel_path = panel_path
-  H.check(ok2 and #fs2 > 0, "the reach sweep missed a ground panel under the hero and in the margin")
-  if verbose then print(string.format("mutation panel-edge-to-edge: %d failing cells", ok2 and #fs2 or -1)) end
-end
+  S.caught(H, "panel-edge-to-edge", ok and fs or nil, "the reach sweep missed a ground panel under the hero and in the margin")
+end)
 
 -- Every way the ground is laid, a piece larger than the field measured:
 -- each piece grown a third about its cell, the panel 8 pt past its edges.
--- Under ground=off nothing is laid, so there is nothing to grow.
+-- Under ground=off nothing is laid, so there is nothing to grow, and on
+-- is the panel (tests/test_pattern_same.lua).
 do
   local edge_pieces = Pattern.edge_pieces
   local function grown(cmds, x, y, k)
@@ -136,14 +126,13 @@ do
   end
   local grounds = M.GROUNDS
   for _, g in ipairs(GROUNDS) do
-    if S.mine("mutant:ground larger:" .. g) then
-    M.GROUNDS = { g }
-    -- auto lays its ground (the panel) on a dark backdrop only.
-    M.BACKDROP = g == "auto" and "dark" or nil
-    local ok_larger, _, fs_larger = unchecked(M.run, function(n) return n == "asanoha" or n == "sikku_kolam" or n == "rosette_lattice" end)
-    H.check(ok_larger and #fs_larger > 0, "the reach sweep missed a ground piece larger than measured under ground=" .. g)
-    if verbose then print(string.format("mutation ground larger than measured, ground=%s: %d failing cells", g, ok_larger and #fs_larger or -1)) end
-    end
+    S.run("mutant:ground larger:" .. g, function()
+      M.GROUNDS = { g }
+      -- auto lays its ground (the panel) on a dark backdrop only.
+      M.BACKDROP = g == "auto" and "dark" or nil
+      local ok, _, fs = unchecked(M.run, function(n) return n == "asanoha" or n == "sikku_kolam" or n == "rosette_lattice" end)
+      S.caught(H, "ground larger:" .. g, ok and fs or nil, "the reach sweep missed a ground piece larger than measured under ground=" .. g)
+    end)
   end
   M.GROUNDS = grounds
   M.BACKDROP = nil

@@ -84,6 +84,10 @@ local K = require("flora.pat_kit")
 local Rng = require("flora.rng")
 
 local M = {}
+-- Every way the ground is laid; a sweep takes those that differ on its
+-- page (Same.grounds).
+local GROUNDS = { "auto", "off", "panel", "motif", "round", "cells" }
+local Same = dofile("tests/pattern_same.lua")
 local Units = dofile("tests/pattern_units.lua")
 local Panel = dofile("tests/pattern_panel.lua")
 
@@ -353,7 +357,7 @@ end
 -- filled, the three grounds, both backdrops): pages, plain, holed.
 function M.ring_hole_pages(name)
   local pages, plain, holed = 0, 0, 0
-  for _, ground in ipairs({ "auto", "panel", "cells" }) do
+  for _, ground in ipairs(Same.grounds(Patterns.by_name[name], { "auto", "panel", "cells" })) do
     for _, bd in ipairs({ "light", "dark" }) do
       local spec = page(name, "colourway=tsuki-mi, finish=filled, ground=" .. ground .. ", backdrop=" .. bd)
       local p, h = M.ring_hole(paint(spec).pt.pattern)
@@ -370,7 +374,7 @@ function M.run(floors, filter)
   end
   for _, p in ipairs(Patterns.list) do
     for _, cw in ipairs(Inks.colourway_order) do
-      for _, ground in ipairs({ "auto", "panel", "cells" }) do
+      for _, ground in ipairs(Same.grounds(p, { "auto", "panel", "cells" })) do
       for _, finish in ipairs({ "filled", "lines" }) do
         if not filter or filter(p.name, cw, finish) then
           local seen = {}
@@ -547,6 +551,14 @@ function M.run(floors, filter)
       end
     end
   end
+  return cells, failures
+end
+
+-- What no page shows, on the role colours themselves: the legacy and the
+-- saturation invariants. Returns the saturation cells checked and the
+-- failures.
+function M.palette()
+  local failures = {}
   -- legacy: full chroma and the old lightnesses give the old colours
   local Tune = require("flora.tune")
   local legacy = { a = { L = 0.74, sat = false, share = 1 }, b = { L = 0.66, sat = false, share = 1 } }
@@ -595,8 +607,7 @@ function M.run(floors, filter)
       end
     end
   end
-  M.saturation_cells = sat_cells
-  return cells, failures
+  return sat_cells, failures
 end
 
 -- The knot as one panel over its field (pat_celtic.lua's field panel,
@@ -820,8 +831,8 @@ function M.fadeunder(filter)
     local has = false
     for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
-      for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
-        for _, bd in ipairs({ "light", "dark" }) do
+      for _, bd in ipairs({ "light", "dark" }) do
+        for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
           for _, cw in ipairs(M.FADE_COLOURWAYS) do
             local spec = page(p.name, "colourway=" .. cw .. ", edge=fade, ends=cut, ground=" .. ground .. ", backdrop=" .. bd)
             spec.mix = { density = 2 }
@@ -877,12 +888,14 @@ function M.defaults(filter)
     if M.LACQUER[p.name] and (not filter or filter(p.name)) then
       for _, fin in ipairs(Pattern.finishes_of(p)) do
         for _, bd in ipairs({ "light", "dark" }) do
+          local wants = {}
           for _, k in ipairs(M.DEFAULTS) do
             local name, other = k[1], k[2]
             local default = tostring(Settings.PATTERN[name])
             if not (name == "finish" and fin ~= "filled") then
               local base = "pattern=" .. p.name .. ", colourway=tsuki-mi, backdrop=" .. bd .. (name == "finish" and "" or ", finish=" .. fin)
-              local want = body(base)
+              wants[base] = wants[base] or body(base)
+              local want = wants[base]
               for _, case in ipairs({ { "written", ", " .. name .. "=" .. default }, { "reset", ", " .. name .. "=" .. other .. ", " .. name .. "=" .. default } }) do
                 if body(base .. case[2]) ~= want then
                   failures[#failures + 1] = string.format("%s finish=%s %s: defaults: %s=%s %s paints another page than the key left out", p.name, fin, bd, name, default, case[1])
@@ -904,7 +917,7 @@ function M.unitdraw(filter)
     if not filter or filter(p.name) then
       for _, edge in ipairs({ "dissolve", "cell", "fade" }) do
         for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
-          for _, bd in ipairs({ "light", "dark" }) do
+          for _, bd in ipairs(Same.backdrops(p)) do
             for _, seed in ipairs(M.UNIT_SEEDS) do
               local spec = page(p.name, "colourway=tsuki-mi, ends=whole, edge=" .. edge .. ", backdrop=" .. bd, layout)
               spec.seed = seed
@@ -1020,10 +1033,10 @@ function M.groundtime(filter, frames)
     local has = false
     for _, r in ipairs(p.roles) do if r == "ground" and p.ground then has = true end end
     if has and (not filter or filter(p.name)) then
-      for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
-        local form = (ground == "panel" or ground == "auto") and "panel" or "piece"
-        for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
-          for _, bd in ipairs({ "light", "dark" }) do
+      for _, bd in ipairs({ "light", "dark" }) do
+        for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
+          local form = (ground == "panel" or ground == "auto") and "panel" or "piece"
+          for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
             local setup = "colourway=tsuki-mi, ground=" .. ground .. ", backdrop=" .. bd
             local where = string.format("%s ground=%s %s %s", p.name, ground, layout, bd)
             local spec = page(p.name, setup, layout)
@@ -1095,9 +1108,9 @@ function M.reweave(filter)
       local ends = p.field_panel and "cut" or "closed"
       local woven = p.field_panel and { reweave = true } or nil
       for _, edge in ipairs(M.EDGES) do
-        for _, ground in ipairs({ "auto", "off", "panel", "motif", "round", "cells" }) do
-          for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
-            for _, bd in ipairs({ "light", "dark" }) do
+        for _, bd in ipairs(Same.backdrops(p)) do
+          for _, ground in ipairs(Same.grounds(p, GROUNDS, bd)) do
+            for _, layout in ipairs({ "left", "right", "centered", "surround" }) do
               local setup = "colourway=tsuki-mi, edge=" .. edge .. ", ground=" .. ground .. ", ends=" .. ends .. ", backdrop=" .. bd
               local first = shares(p.name, setup, layout, { reweave = false })
               local again = shares(p.name, setup, layout, woven)
