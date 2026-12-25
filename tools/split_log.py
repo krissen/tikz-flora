@@ -1,15 +1,19 @@
 """Reads the logs the heavy tests write with FLORA_SPLIT_LOG (docs/testing.md).
 
-    python3 -I tools/split_log.py compare OLD NEW [--gone REGEX]... [--without MUTATION]...
+    python3 -I tools/split_log.py compare OLD NEW [--gone REGEX]...
+        [--without SUITE MUTATION]... [--checks SUITE COUNT]...
     python3 -I tools/split_log.py weights LOG [--into tests/split_weights.tsv]
 
 compare holds the proof of each mutation in NEW against OLD's: every
 failure NEW has is one OLD had, on the same mutation; every mutation of
 OLD is in NEW with a failure left; and each failure NEW lost matches a
 --gone pattern, which names the pages taken out of the sweep on purpose.
---without names a mutation taken out whole (its pages are another's).
-It prints each mutation's failures before and after, and the checks the
-suites made. Exit status 1 when any of that does not hold.
+Every item and every part that ran in OLD ran in NEW, and no suite makes
+fewer checks. --without names a mutation, item or "part N" of a suite
+taken out whole; --checks says how many checks a suite makes now when
+they are fewer. It prints each mutation's failures before and after, and
+the checks the suites made. Exit status 1 when any of that does not hold,
+or when OLD has no failures to compare.
 
 weights writes the CPU seconds each item took in LOG, at least 1, over
 those tests/split_weights.tsv has for the suites in LOG; items LOG does
@@ -43,13 +47,23 @@ def read(path):
     return fails, times, checks
 
 
-def compare(old_path, new_path, gone, without):
-    old, _, old_checks = read(old_path)
-    new, _, new_checks = read(new_path)
+def compare(old_path, new_path, gone, without, checks):
+    old, old_times, old_checks = read(old_path)
+    new, new_times, new_checks = read(new_path)
     patterns = [re.compile(g) for g in gone]
+    # An item is a mutation's by its name after the colon (mutant:no keep).
+    without = {tuple(w) for w in without}
     bad = 0
+    if not old:
+        bad += 1
+        print(f"{old_path} has no mutation's failures: nothing to compare")
+    missing = [(s, item) for s, item in old_times if (s, item) not in new_times and not {(s, item), (s, item.split(":", 1)[-1])} & without]
+    missing += [(s, f"part {part}") for s, part in old_checks if (s, part) not in new_checks and (s, f"part {part}") not in without]
+    bad += len(missing)
+    for suite, what in missing:
+        print(f"{suite}  {what}\tdid not run in {new_path}")
     for key in sorted(old.keys() | new.keys()):
-        if key[1] in without and key not in new:
+        if key in without and key not in new:
             print(f"{'  '.join(key)}\t{old[key].total()}\ttaken out")
             continue
         added = new[key] - old[key]
@@ -67,6 +81,9 @@ def compare(old_path, new_path, gone, without):
     for suite in sorted({s for s, _ in old_checks.keys() | new_checks.keys()}):
         before, after = (sum(n for (s, _), n in c.items() if s == suite) for c in (old_checks, new_checks))
         print(f"{suite}  checks\t{before}\t{after}")
+        if after < before and [suite, str(after)] not in checks:
+            bad += 1
+            print(f"    fewer checks, and no --checks {suite} {after}")
     print(f"total failures\t{sum(c.total() for c in old.values())}\t{sum(c.total() for c in new.values())}")
     print("the same proof" if bad == 0 else f"{bad} differences not accounted for")
     return 0 if bad == 0 else 1
@@ -92,12 +109,13 @@ def main():
     c.add_argument("old")
     c.add_argument("new")
     c.add_argument("--gone", action="append", default=[], metavar="REGEX")
-    c.add_argument("--without", action="append", default=[], metavar="MUTATION")
+    c.add_argument("--without", action="append", default=[], nargs=2, metavar=("SUITE", "MUTATION"))
+    c.add_argument("--checks", action="append", default=[], nargs=2, metavar=("SUITE", "COUNT"))
     w = sub.add_parser("weights")
     w.add_argument("log")
     w.add_argument("--into", default=WEIGHTS)
     a = ap.parse_args()
-    return compare(a.old, a.new, a.gone, a.without) if a.cmd == "compare" else weights(a.log, a.into)
+    return compare(a.old, a.new, a.gone, a.without, a.checks) if a.cmd == "compare" else weights(a.log, a.into)
 
 
 if __name__ == "__main__":

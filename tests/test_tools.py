@@ -460,7 +460,8 @@ def test_times_files(d):
 def test_split_log(d):
     """tools/split_log.py: the proof of the mutations compared (the same,
     pages taken out on purpose and by accident, a line that is new, a
-    mutation that no longer fails), and the weights written."""
+    mutation that no longer fails, an item, a part or a check that is gone,
+    an empty log), and the weights written."""
     def run(*args):
         return toolproc.run([sys.executable, "-I", os.path.join(ROOT, "tools", "split_log.py"), *args], cwd=d, capture_output=True, text=True, timeout=60)
 
@@ -471,12 +472,22 @@ def test_split_log(d):
         "lost.log": (old.replace("fail\ts\tm\tpage=1 edge=b\n", ""), ["--gone", "edge=c"], 1, "lost: page=1 edge=b"),
         "more.log": (old + "fail\ts\tm\tpage=9\n", [], 1, "page=9"),
         "none.log": (old.replace("fail\ts\tn\tpage=2 edge=a\n", ""), ["--gone", "page=2"], 1, "no failure left"),
-        "out.log": (old.replace("fail\ts\tn\tpage=2 edge=a\n", ""), ["--without", "n"], 0, "the same proof"),
+        "out.log": (old.replace("fail\ts\tn\tpage=2 edge=a\n", ""), ["--without", "s", "n"], 0, "the same proof"),
+        "other.log": (old.replace("fail\ts\tn\tpage=2 edge=a\n", ""), ["--without", "t", "n"], 1, "no failure left"),
+        "item.log": (old.replace("time\ts\tpattern:x\t3.4\n", ""), [], 1, "pattern:x\tdid not run"),
+        "named.log": (old.replace("time\ts\tpattern:x\t3.4\n", ""), ["--without", "s", "pattern:x"], 0, "the same proof"),
+        "part.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t2\t5\n"), [], 1, "part 1\tdid not run"),
+        "fewer.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t4\n"), [], 1, "fewer checks"),
+        "wrong.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t3\n"), ["--checks", "s", "4"], 1, "fewer checks"),
+        "said.log": (old.replace("checks\ts\t1\t5\n", "checks\ts\t1\t4\n"), ["--checks", "s", "4"], 0, "the same proof"),
     }
     for name, (text, args, status, says) in logs.items():
         write(os.path.join(d, name), text)
         p = run("compare", "old.log", name, *args)
         check(p.returncode == status and says in p.stdout, f"split_log compare {name}: rc {p.returncode}, {p.stdout!r} {p.stderr!r}")
+    write(os.path.join(d, "empty.log"), "")
+    p = run("compare", "empty.log", "empty.log")
+    check(p.returncode == 1 and "nothing to compare" in p.stdout, f"split_log compare of empty logs: rc {p.returncode}, {p.stdout!r}")
     write(os.path.join(d, "bad.log"), "fail\ts\n")
     p = run("compare", "old.log", "bad.log")
     check(p.returncode == 1 and "not a line of a split log" in p.stderr, f"split_log compare of a garbled log: rc {p.returncode}, {p.stderr!r}")
