@@ -38,6 +38,9 @@ function M.margins(spec)
     gather = spec.gather,
     -- With a header mode set, how far inside the paper the main stem stays.
     paper_pad = spec.header and 3 or nil,
+    -- Whether the main stem may bend tighter than plant.bend_radius where
+    -- it would miss the hero (frames.lua's surround).
+    bend_fits = spec.bend_fits,
   }
   local inset = spec.top_inset or Tune.gesture.top_inset or 0
   if inset > 0 then m.y1 = math.min(m.y1, H - inset) end

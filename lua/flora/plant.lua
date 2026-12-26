@@ -153,17 +153,28 @@ local function guide(rng, m, hero, W, gest, cfg, avoid)
   return pts, { xr, rise_y }, cap
 end
 
+-- How near its cap the steered stem is there, pt, and the radii tried where
+-- a bend has to fit: each this share of the last, none under the least.
+local ARRIVED, BEND_STEP, BEND_LEAST = 14, 0.9, 30
+
 -- Grow the main stem, around rectangle `avoid` if given. Returns the
 -- stem, the corner point (where the rise begins) and the cap under the
 -- hero.
 function P.main(rng, m, hero, W, gest, avoid)
   local cfg = Tune.plant
   local gpts, corner, cap = guide(rng, m, hero, W, gest, cfg, avoid)
-  local kmax = 1 / cfg.bend_radius
-  local target_at = avoiding(G.follow(gpts, cfg.lookahead, 14), avoid)
-  local pts = G.pursue(gpts[1], G.angle(gpts[1], gpts[2]), target_at, {
-    len = G.length(gpts) * 1.3, kmax = kmax, dk = kmax / cfg.bend_ease, step = 2,
-  })
+  -- Where the hero sits low for the tightest bend, the stem swings past the
+  -- cap and never reaches it. A plant told to fit (m.bend_fits) then takes
+  -- the widest bend that arrives.
+  local radius, pts = cfg.bend_radius, nil
+  while true do
+    local kmax = 1 / radius
+    pts = G.pursue(gpts[1], G.angle(gpts[1], gpts[2]), avoiding(G.follow(gpts, cfg.lookahead, ARRIVED), avoid), {
+      len = G.length(gpts) * 1.3, kmax = kmax, dk = kmax / cfg.bend_ease, step = 2,
+    })
+    if not m.bend_fits or G.dist(pts[#pts], cap) < ARRIVED or radius * BEND_STEP < BEND_LEAST then break end
+    radius = radius * BEND_STEP
+  end
   -- The last stretch arrives at the cap heading for the bloom's centre, so
   -- the stem meets the hero from below whatever its heading was.
   local tail = pts[#pts]

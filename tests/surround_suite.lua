@@ -12,9 +12,8 @@
 --
 -- A text block that leaves no room at the paper's foot, or under the top
 -- inset, has the border over that end of it, and the end is not checked.
--- The plants of a margin of 25 mm or more are not scaled, and are held only
--- to what they have always kept: their stem may lie on the paper's edge,
--- and on a slide it can overshoot the hero, into the text.
+-- The plants of a margin of 25 mm or more are not scaled, and their stem may
+-- lie on the paper's edge, as it always has.
 --
 -- FLORA_MATRIX_VERBOSE=1 prints what each page measures.
 
@@ -22,15 +21,14 @@ local H = dofile("tests/helper.lua")
 local S = dofile("tests/surround_page.lua")
 
 local MM = 72 / 25.4
-local MARGINS = { 8, 12, 16, 20, 25, 30 }
+local MARGINS = { 8, 12, 16, 20, 25, 30, 35, 40 }
 local THEME = { 25.1, 10, 1.4, 5.63 }
 -- The most and the least a page may measure: `text` in squares of 1 mm
 -- that hold paint, `side`, `foot` and `into` (the text) in pt of the main
 -- stems, `top` as the share of the top's stretches with paint. `beside` is
--- the top beside a title; `wide` holds with a side margin of 25 mm or more,
--- `overshot` on a slide with both so wide.
+-- the top beside a title; `wide` holds with a side margin of 25 mm or more.
 local LIMIT = { text = 20, side = 3.5, foot = 4, into = 0, top = 0.9 }
-local BESIDE, WIDE, OVERSHOT = { top = 0.6 }, { side = -2.5 }, { text = 80, into = 30 }
+local BESIDE, WIDE = { top = 0.6 }, { side = -2.5 }
 -- How far a run laid over the text block takes of it, pt.
 local OVER = 40
 
@@ -54,9 +52,7 @@ local function check(tag, spec)
     block.y1 = under - OVER
   end
   if over_foot or over_top then limit.into = math.huge end
-  local narrow, wide = math.min(t.x0, W - t.x1), math.max(t.x0, W - t.x1)
-  if wide > 24.9 * MM then lay(WIDE) end
-  if narrow > 24.9 * MM and W < 500 then lay(OVERSHOT) end
+  if math.max(t.x0, W - t.x1) > 24.9 * MM then lay(WIDE) end
   local pt, stem = S.page(spec)
   local ink = S.ink(spec, pt, block)
   if verbose then

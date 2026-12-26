@@ -319,6 +319,7 @@ local function surround_plant(spec, i)
     end
   end
   if f then
+    f.spec.bend_fits = true
     local ft = f.spec.text
     f.spec.closed = {
       { ft.x1, ft.y0 - 6, W, H },  -- the other plant's margin
