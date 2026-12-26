@@ -902,7 +902,8 @@ end
 -- block, not on the lines, so the layout depends on everything in the spec
 -- but its lines, and pages that differ only in their lines can share one.
 -- Where the frames follow the lines (Frames.follows_lines: flank's column,
--- the bouquet's and the crowns' title block), the layout is built from
+-- the bouquet's and the crowns' title block, and surround's running head
+-- where only the lines tell of one), the layout is built from
 -- spec.lines, as the page's frames are: `lines` then set only the marks'
 -- floors, and a layout is shared only by pages whose spec.lines are alike.
 --
@@ -922,12 +923,12 @@ MarkLayout.__index = MarkLayout
 
 function C.mark_layout(spec)
   local s = deep_copy(spec)
-  if not Frames.follows_lines(s) then s.lines = nil end
   s._placing = true  -- the frames are for placing marks, not painting (frames.lua)
   local frames = {}
   -- A page filled with a pattern grows no plant, so it has no mark.
   if s.pattern and require("flora.pattern").applies(s) then return setmetatable({ frames = frames }, MarkLayout) end
   Tune._with(s.tune, function()
+    if not Frames.follows_lines(s) then s.lines = nil end
     local held = marks_held(s)
     for k, f in ipairs(page_frames(s)) do
       local fs = f.spec

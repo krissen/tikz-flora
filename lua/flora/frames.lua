@@ -59,11 +59,20 @@ M.about = {
 -- The layouts whose frames follow the page's measured lines: the title
 -- block a crown, an oval or a bouquet is laid round (top_block), the
 -- column flank's plants stand beside, and the lines a bouquet or an oval
--- stops short of. The other layouts' frames depend on the text block only.
+-- stops short of. The other layouts' frames depend on the text block only,
+-- save surround's where its lines tell of a running head (lines_tell).
 M.follow_lines = { title = true, flank = true, wreath = true, bouquet = true, scrollwork = true }
 
--- Whether spec's frames follow its measured lines (M.follow_lines).
+-- Whether surround asks spec's lines for a running head (has_head): the
+-- header clip is on, and the page does not say.
+local function lines_tell(spec)
+  return spec.running_head == nil and M.header_clip_y(spec) ~= nil and not (spec.header == "body" and spec.body_top)
+end
+
+-- Whether spec's frames follow its measured lines (M.follow_lines), under
+-- the page's own tune.
 function M.follows_lines(spec)
+  if spec.layout == "surround" then return lines_tell(spec) end
   return M.follow_lines[spec.layout or "left"] == true
 end
 
@@ -400,7 +409,7 @@ local function has_head(spec, inset)
   if spec.running_head ~= nil then return spec.running_head end
   local y1 = spec.text.y1
   if spec.header_y > y1 + 1 and y1 < spec.height - inset - 0.01 then return true end
-  for _, l in ipairs(spec.lines or {}) do
+  for _, l in ipairs(lines_tell(spec) and spec.lines or {}) do
     if l.y0 >= spec.header_y - 1 then return true end
   end
   return false
