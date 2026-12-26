@@ -71,6 +71,9 @@
   let canvas, frame;
   const specs = new Map();
   let timer, again = false;
+  // The e2e tests read here how many pages have been asked for (the first
+  // by the start), and which of them the sheet shows (tests/regrown.mjs).
+  const grows = (globalThis.__floraMixer = { asked: 1, shown: 0 });
 
   const label = (k) => meta?.kinds.find((x) => x[0] === k)?.[1] ?? k;
   const hint = (k) => meta?.kinds.find((x) => x[0] === k)?.[2] ?? "";
@@ -201,6 +204,7 @@
     if (!meta) return;
     if (busy) { again = true; return; }
     busy = true;
+    const nth = grows.asked;
     const pg = pages[layout];
     status = "Growing…";
     progress = 0;
@@ -209,6 +213,7 @@
       const out = await render(job, (f) => { progress = Math.max(progress, f); });
       await show(out, canvas, frame.clientWidth);
       progress = 1;
+      grows.shown = nth;
       status = `Grown in ${(out.ms / 1000).toFixed(1)} s (${drawnBy(out)})`;
     } catch (e) {
       status = `Something went wrong: ${e.message}`;
@@ -218,6 +223,7 @@
   }
 
   function changed() {
+    grows.asked += 1;
     clearTimeout(timer);
     timer = setTimeout(grow, 500);
   }
