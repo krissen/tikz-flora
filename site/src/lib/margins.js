@@ -360,12 +360,16 @@ export function startMargins({ doc = document, win = window } = {}) {
     if (!raf && !stopped) raf = win.requestAnimationFrame(frame);
   }
 
+  // Set when the wait below is over: until then a resize lays out nothing
+  // (the ResizeObserver reports once as soon as it observes).
+  let laid = false;
   // A new width, margin or band lays the garden out afresh; a taller page
   // (fonts and images arriving) adds plants below, keeping what has grown.
   let resizeTimer = 0;
   function onResize() {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
+      if (!laid) return;
       const g = measure();
       if (keyOf(g) !== layoutKey || !layer) return build();
       if (g.docH < parseFloat(layer.style.height) - 2) return build();
@@ -385,22 +389,22 @@ export function startMargins({ doc = document, win = window } = {}) {
   // Laid out once the fonts have set the page's height and the page's own
   // data (contentPending in content.js) has come: content fetched after
   // load changes the height later, and laying out before it would plant a
-  // second run under the first. The wait is bounded, so a fetch that fails
-  // or hangs still gets a garden.
+  // second run under the first. One bound covers both waits, so a font or a
+  // fetch that fails or hangs still gets a garden.
   const MOST_MS = 3000;
+  let fonts = false;
+  Promise.resolve(doc.fonts?.ready).then(() => { fonts = true; });
   function whenContent(done) {
     const started = performance.now();
     const tick = () => {
       if (stopped) return;
-      const pending = doc.documentElement.dataset.floraContent === "pending";
+      const pending = !fonts || doc.documentElement.dataset.floraContent === "pending";
       if (!pending || performance.now() - started >= MOST_MS) return done();
       win.setTimeout(tick, 50);
     };
     tick();
   }
-  Promise.resolve(doc.fonts?.ready).then(() => {
-    if (!stopped) whenContent(() => { if (!stopped) build(); });
-  });
+  whenContent(() => { laid = true; build(); });
 
   const api = {
     // Change how the garden grows (TUNE's keys). New inks grow it afresh;
