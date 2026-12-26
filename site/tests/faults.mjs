@@ -46,6 +46,7 @@ const FAULTS = {
   together: { test: "margins-e2e", edits: [[MARGINS, "const TOGETHER_MS = 1200;", "const TOGETHER_MS = 0;"]], expect: /a margin grows while the other/ },
   apart: { test: "margins-e2e", edits: [[MARGINS, "      together = true;\n    }", "      together = true;\n    }\n    if (runs.some((r) => !r.side.mirror && r.u > 0) === false) runs = runs.filter((r) => !r.side.mirror);"]], expect: /do not start growing together/ },
   slowworker: { test: "margins-e2e", edits: [["src/lib/margins.worker.js", "    tileFor(e.data).then(", "    if (e.data.mirror && e.data.rows) for (const t = performance.now(); performance.now() - t < 1500;);\n    tileFor(e.data).then("]] },
+  slowgrowth: { test: "margins-e2e", edits: [[MARGINS, "slow: 200, catch: 2, top: 900,", "slow: 20, catch: 2, top: 20,"]], expect: /the top corners are bare after 4 s/ },
   narrow: { test: "margins-e2e", edits: [["src/lib/Shell.svelte", "@media (min-width: 1200px)", "@media (min-width: 1000px)"], late(1200)], expect: /too narrow to inset the tool/ },
   phone: { test: "margins-e2e", edits: [[MARGINS, "      if (m < MIN_MARGIN) continue;", "      if (m < 1) continue;"], late(400)], expect: /phone: margins under/ },
   dials: { test: "margins-e2e", edits: [["src/lib/dials.js", `  root.element.dataset.floraUi = "";`, ""]], expect: /dials: the margins with the panel open/ },
