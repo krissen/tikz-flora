@@ -14,8 +14,8 @@
 -- kikko band), vineroot (its root and meeting corners enlarged),
 -- vinewidth (the narrowest bands), alts, widths, papers, band, margins,
 -- cfix and choice (the vine beside the prototypes), surround-margins,
--- surround-top, surround-theme and surround-choice (surround beside
--- prototypes of how it could follow a narrow margin and a frame title) and
+-- surround-top, surround-theme and surround-cases (surround in even
+-- margins, under a title, on a theme's slide and in a few of each) and
 -- surround-class (the other margin layouts). SEEDS (default 11) is
 -- a comma-separated list of seeds. Writes OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
@@ -39,7 +39,6 @@ local B = dofile("tests/pattern_perimeter.lua")
 local Band = require("flora.band")
 local Compose = require("flora.compose")
 local Frames = require("flora.frames")
-local G = require("flora.geom")
 local Paint = require("flora.paint")
 local Pdf = require("flora.pdfout")
 
@@ -311,156 +310,6 @@ local function paint_alt(spec, kind)
   if finish then finish(pt) end
   if opts.clip == "1" then cut_to_band(pt, W, H, I, false) end
   return pt, w
-end
-
--- ------------------------------------------------------------------
--- Surround fitted to its margins (issue 51): prototypes of how its plants
--- could follow a margin narrower than FIT, the widest at which the engine's
--- fixed measures (edge 16, gutter 9, the foot run 26 pt up, plant.bend_radius,
--- compose.hero_min) still hold, and of where its top could lie under a frame
--- title. Kinds "surround:KEY=VALUE,...":
---   margin=scale  each plant grown in a page 1/k as large and scaled by k =
---                 its narrower margin / FIT, stems, leaves and blooms alike
---   margin=adapt  the measures alone times k; leaves and sprays full size
---   top=beside    the upper plant's foot lowered under the header clip, so
---                 it runs beside the title
---   top=above     its foot in the room between the top inset and the title,
---                 and the clip raised to the inset; beside where that room
---                 is under TOP_LEAST
---   even=1        the foot run and the side stem kept equally far from the
---                 paper, and the side stem out of the text block, on the
---                 plants margin= changes; even=all on all
--- k is at least K_LEAST. A foot under FOOT_LEAST or a top under TOP_LEAST
--- holds no stem and does not set k: a slide's text block runs down to the
--- paper's foot, and the foot is laid over it as today, and top=above then
--- lays the top beside the title. A plant whose margins are at least FIT is the engine's own.
-
-local FIT, K_LEAST, FOOT_LEAST, TOP_LEAST = 70, 0.4, 6 * MM, 4 * MM
--- How far even= keeps the stems' edge from the paper, pt at k = 1.
-local EVEN = 12
-
--- `spec` measured in units of k pt: the page a plant scaled by k grows in.
-local function shrink(spec, k)
-  local s = copy(spec)
-  local function boxes(list)
-    local out = {}
-    for i, b in ipairs(list or {}) do
-      out[i] = b.x0 and { x0 = b.x0 / k, y0 = b.y0 / k, x1 = b.x1 / k, y1 = b.y1 / k } or { b[1] / k, b[2] / k, b[3] / k, b[4] / k }
-    end
-    return out
-  end
-  for _, key in ipairs({ "width", "height", "header_y", "header_right", "frametitle_height", "body_top", "top_inset" }) do
-    s[key] = spec[key] and spec[key] / k
-  end
-  s.text = boxes({ spec.text })[1]
-  s.lines, s.reserve = spec.lines and boxes(spec.lines), boxes(spec.reserve)
-  return s
-end
-
--- Tune `t` with `add` ({ section = { key = value } }) laid over it.
-local function tuned(t, add)
-  local out = copy(t or {})
-  for sec, keys in pairs(add) do
-    out[sec] = copy(out[sec] or {})
-    for key, v in pairs(keys) do out[sec][key] = v end
-  end
-  return out
-end
-
--- The two frames of `spec` (as compose.lua hands it to Frames.of) under
--- `opts`; `of` is the engine's Frames.of.
-local function fit_frames(spec, opts, of)
-  local T = require("flora.tune")
-  local H, t = spec.height, spec.text
-  local inset = spec.top_inset or 0
-  local clip_y = spec.frametitle and spec.header_y and spec.header_y - T.gesture.header_gap
-  local out = {}
-  for i = 1, 2 do
-    local col = i == 1 and t.x0 or spec.width - t.x1
-    local foot = i == 1 and t.y0 or H - inset - t.y1
-    local k = 1
-    if opts.margin then
-      k = math.min(k, col / FIT)
-      if foot >= (i == 1 and FOOT_LEAST or TOP_LEAST) then k = math.min(k, foot / FIT) end
-      k = math.max(k, K_LEAST)
-    end
-    local s, zoom = copy(spec), opts.margin == "scale" and k or 1
-    local even = opts.even and (k < 1 or opts.even == "all") and EVEN * (zoom == 1 and k or 1)
-    -- The clip cuts the upper plant's foot unless it runs under it: 18 pt,
-    -- as on the presentation theme's own pages. `depth` is how far under
-    -- its frame's edge the foot runs (plant.foot_run).
-    if i == 2 and clip_y and (opts.top == "beside" or opts.top == "above" and foot < TOP_LEAST) then
-      local depth = even and even + T.plant.root_width / 2 + 4 or 16 * (zoom == 1 and k or 1) + 10
-      s.top_inset = math.max(inset, H - clip_y + 18 - depth * zoom)
-    end
-    if zoom < 1 then s = shrink(s, zoom) end
-    if k < 1 and zoom == 1 then
-      s.edge, s.gutter = 16 * k, 9 * k
-      s.tune = tuned(s.tune, { compose = { hero_min = 28 * k, hero_max = 80 * k },
-        plant = { bend_radius = T.plant.bend_radius * k, lookahead = T.plant.lookahead * k, bend_ease = T.plant.bend_ease * k } })
-    end
-    if zoom < 1 then s.tune = tuned(s.tune, { gesture = { header_gap = T.gesture.header_gap / zoom } }) end
-    local f = of(s)[i]
-    if f then
-      if not f.spec.tune then f.spec.tune = s.tune end
-      f.spec.even = even or nil
-      local m = f.map
-      f.map = { m[1] * zoom, m[2] * zoom, m[3] * zoom, m[4] * zoom, m[5] * zoom, m[6] * zoom }
-      f.fn = function(x, y) return Frames.apply(f.map, x, y) end
-      out[#out + 1] = f
-    end
-  end
-  return out
-end
-
--- Paints `spec` as surround under the options in `kind` (after "surround:").
-local function paint_fit(spec, kind)
-  local _, opts = parse_alt("fit:" .. kind)
-  spec.layout = "surround"
-  if opts.top == "above" and spec.header_y and spec.height - spec.top_inset - spec.text.y1 >= TOP_LEAST then
-    spec.tune = tuned(spec.tune, { gesture = { header_gap = spec.header_y - (spec.height - spec.top_inset) } })
-  end
-  local Layout, Plant, T = require("flora.layout"), require("flora.plant"), require("flora.tune")
-  local of, margins, main, runners = Frames.of, Layout.margins, Plant.main, Layout.runners
-  swap(Frames, "of", function(s) return fit_frames(s, opts, of) end)
-  -- The foot run's lower edge lies 1 pt over m.y0 less half the stem's
-  -- width; plant.main's soft limit holds the side stem's centre 3 pt or
-  -- more over paper_pad.
-  swap(Layout, "margins", function(s)
-    local m = margins(s)
-    if s.even then
-      local half = T.plant.root_width / 2
-      m.y0, m.paper_pad, m.text_pad = s.even + half - 2, s.even + half - 3, s.text.x0 - half - 1
-    end
-    return m
-  end)
-  -- The same soft limit on the text's side, above the foot; where the text
-  -- block leaves no foot it eases in over the corner, which lies over the
-  -- block.
-  swap(Plant, "main", function(rng, m, ...)
-    local st, corner, cap = main(rng, m, ...)
-    if m.text_pad then
-      for _, q in ipairs(st.pts) do
-        local d = m.text_pad - q[1]
-        local on = m.foot > m.y0 and (q[2] > m.foot and 1 or 0) or G.smoothstep(m.y0 + 14, m.y0 + 100, q[2])
-        q[1] = q[1] + (m.text_pad - 0.5 * (d + math.sqrt(d * d + 36)) - q[1]) * on
-      end
-      local again = Plant.stem(st.pts, st.w0, st.w1)
-      st.cum, st.len = again.cum, again.len
-    end
-    return st, corner, cap
-  end)
-  swap(Layout, "runners", function(rng, m, ...)
-    local list = runners(rng, m, ...)
-    if m.text_pad then
-      for _, st in ipairs(list) do for _, q in ipairs(st.pts) do q[2] = math.max(q[2], m.y0) end end
-    end
-    return list
-  end)
-  local ok, pt = pcall(Compose.page, spec)
-  Frames.of, Layout.margins, Plant.main, Layout.runners = of, margins, main, runners
-  if not ok then error(pt, 0) end
-  return pt
 end
 
 -- ------------------------------------------------------------------
@@ -788,11 +637,6 @@ end
 SETS.formwidth = form_width({ "pinwheel", "corners" })
 SETS["formwidth-pinwheel"], SETS["formwidth-corners"] = form_width({ "pinwheel" }), form_width({ "corners" })
 
--- Surround today and under the prototypes above: the columns of the sheets
--- of the margins' rules and of the top's.
-local MARGIN_RULES = { { "today", "surround" }, { "scale", "surround:margin=scale,even=1" }, { "adapt", "surround:margin=adapt,even=1" } }
-local TOP_RULES = { { "today", "surround" }, { "beside", "surround:top=beside" }, { "above", "surround:margin=scale,even=1,top=above" } }
-
 -- A slide's measured page, its title and lines (tests/fixtures/slides).
 local function slide(name)
   return function()
@@ -824,32 +668,24 @@ local function theme_slide(titled, right)
   end
 end
 
--- The theme's slide under each rule, titled or not, with its own right
--- margin of 10 mm and with one as wide as the left: which pages the rules
--- leave as they are (pages.tsv's md5).
+-- The theme's slide, titled or not, with its own right margin of 10 mm and
+-- with one as wide as the left.
 SETS["surround-theme"] = function()
   local out = {}
   for _, right in ipairs({ 10, 25.1 }) do
     for _, titled in ipairs({ true, false }) do
-      for _, c in ipairs({ { "today", "surround" }, { "A", "surround:margin=scale,even=1,top=above" }, { "B", "surround:margin=adapt,even=1,top=beside" } }) do
-        local it = item(string.format("25/%g mm%s", right, titled and ", title" or ""), c[1], "16:9", right, titled, c[2])
-        it.slide, it.unbanded = theme_slide(titled, right), true
-        out[#out + 1] = it
-      end
+      local it = item(string.format("25/%g mm", right), titled and "title" or "no title", "16:9", right, titled, "surround")
+      it.slide, it.unbanded = theme_slide(titled, right), true
+      out[#out + 1] = it
     end
   end
   return out
 end
 
--- What to choose between: the margins' and the top's rules together, on
--- the pages that go wrong today and on a theme's.
-SETS["surround-choice"] = function()
+-- Surround in narrow and uneven margins and under a title, and on a
+-- theme's slide.
+SETS["surround-cases"] = function()
   local out = {}
-  local cols = {
-    { "I dag", "surround" },
-    { "A: hela plantan skalas, topp över rubriken", "surround:margin=scale,even=1,top=above" },
-    { "B: bara måtten anpassas, topp bredvid", "surround:margin=adapt,even=1,top=beside" },
-  }
   for _, r in ipairs({
     { "16:9, rubrik, 12 mm", "16:9", 12, true, nil, slide("m12_t1_169") },
     { "16:9, temat (25/10 mm), rubrik", "16:9", 10, true, nil, theme_slide(true, 10) },
@@ -858,40 +694,27 @@ SETS["surround-choice"] = function()
     { "A4, rubrik, 16 mm", "A4", 16, true, { 16, 16, 16, 16 } },
     { "A4, 12 mm", "A4", 12, false, { 12, 12, 12, 12 } },
   }) do
-    for _, c in ipairs(cols) do
-      local it = item(r[1], c[1], r[2], r[3], r[4], c[2], r[5])
-      it.slide, it.unbanded = r[6], true
-      out[#out + 1] = it
-    end
+    local it = item(r[1], "surround", r[2], r[3], r[4], "surround", r[5])
+    it.slide, it.unbanded = r[6], true
+    out[#out + 1] = it
   end
   return out
 end
 
--- The margins' rules over even margins of 5 to 30 mm, without a title.
-SETS["surround-margins"] = function()
-  local out = {}
-  for _, p in ipairs({ "16:9", "4:3", "A4" }) do
-    for _, mm in ipairs({ 5, 6, 8, 10, 12, 16, 20, 25, 30 }) do
-      for _, r in ipairs(MARGIN_RULES) do
-        out[#out + 1] = item(p .. ", margins " .. mm .. " mm", r[1], p, mm, false, r[2], { mm, mm, mm, mm })
+-- Surround in even margins `widths` (mm), a row a paper.
+local function surround_in(widths, titled)
+  return function()
+    local out = {}
+    for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+      for _, mm in ipairs(widths) do
+        out[#out + 1] = item(p .. (titled and ", title" or ""), mm .. " mm", p, mm, titled, "surround", { mm, mm, mm, mm })
       end
     end
+    return out
   end
-  return out
 end
-
--- The top's rules under a frame title, at margins of 12 to 30 mm.
-SETS["surround-top"] = function()
-  local out = {}
-  for _, p in ipairs({ "16:9", "4:3", "A4" }) do
-    for _, mm in ipairs({ 12, 16, 22, 30 }) do
-      for _, r in ipairs(TOP_RULES) do
-        out[#out + 1] = item(p .. ", title, margins " .. mm .. " mm", r[1], p, mm, true, r[2], { mm, mm, mm, mm })
-      end
-    end
-  end
-  return out
-end
+SETS["surround-margins"] = surround_in({ 5, 6, 8, 10, 12, 16, 20, 25, 30 }, false)
+SETS["surround-top"] = surround_in({ 12, 16, 22, 30 }, true)
 
 -- The other layouts that grow in a margin, at even margins of 12, 16 and
 -- 25 mm: whether the fixed measures cross the text there too.
@@ -925,7 +748,6 @@ local function stem_reach(spec, fn)
   local ok, pt = pcall(fn)
   Plant.main, spec.on_frame = main, on_frame
   if not ok then error(pt, 0) end
-  -- Read once the page is painted: a prototype moves the stem's points.
   local r = { side = math.huge, foot = math.huge, text = 0 }
   for _, s in ipairs(stems) do
     local st, m = s[1], s[2]
@@ -981,12 +803,8 @@ for _, it in ipairs(SETS[setname]()) do
     Paint.reset_resources()
     local pt, laid, stem
     local alt = it.kind:match("^alt:(.+)$")
-    local fit = it.kind:match("^surround:(.+)$")
     if alt then
       pt, laid = paint_alt(spec, alt)
-    elseif fit then
-      pt, stem = stem_reach(spec, function() return paint_fit(spec, fit) end)
-      laid = it.wmm * MM
     else
       local vopts = it.kind:match("^vine:(.+)$")
       if it.kind == "vine" or vopts then
