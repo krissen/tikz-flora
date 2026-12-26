@@ -220,7 +220,9 @@ else {
   const base = `${server.url}mixer/`;
   let browser;
   try {
-    browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+    // PATTERN_KEYS_WEBGL=0: the 2D canvas renderer, quicker without a GPU.
+    const args = process.env.PATTERN_KEYS_WEBGL === "0" ? ["--disable-gpu", "--disable-software-rasterizer"] : ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"];
+    browser = await chromium.launch({ channel: "chrome", headless: true, args });
     const sum = (page) => page.evaluate(() => {
       const c = document.querySelector(".sheet canvas");
       const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;

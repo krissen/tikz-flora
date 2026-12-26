@@ -296,7 +296,6 @@ renderers-bench *ARGS:
     cd site && npm ci --no-audit --no-fund --silent
     node site/tests/renderers-bench.mjs "$@"
 
-# Drives the built site in headless Chrome (site/tests/e2e.mjs).
 # The garden for other web pages: build/garden/ holds garden.js, its
 # worker and the Lua WebAssembly, to serve together (site/src/lib/garden.js).
 garden:
@@ -308,7 +307,17 @@ test-garden: garden
     node site/tests/garden.mjs
     cd site && node tests/garden-e2e.mjs
 
-test-site:
+# Builds the site and drives it in headless Chrome.
+# The four after test-site-light take minutes each, and have jobs of their
+# own in .github/workflows/site.yml (site/tests/workflow-test.mjs).
+test-site: test-site-light
+    node site/tests/pattern-keys.mjs
+    node site/tests/e2e.mjs
+    node site/tests/margins-e2e.mjs
+    node site/tests/margins-late.mjs
+
+# The build and the site's tests that take seconds.
+test-site-light:
     cd site && npm ci --no-audit --no-fund --silent && npm run build --silent
     node site/tests/base-sweep.mjs
     cd site && npx vite build --base=/prov/ --outDir ../build/prov-site --emptyOutDir --logLevel warn
@@ -317,14 +326,12 @@ test-site:
     node site/tests/request-failure-test.mjs
     node site/tests/fetch-read-test.mjs
     node site/tests/serve-test.mjs
+    node site/tests/workflow-test.mjs
+    node site/tests/pictures.mjs
     node site/tests/publish.mjs
-    node site/tests/pattern-keys.mjs
     node site/tests/state-matrix.mjs
     node site/tests/link.mjs
     node site/tests/panel-visibility.mjs
-    node site/tests/e2e.mjs
-    node site/tests/margins-e2e.mjs
-    node site/tests/margins-late.mjs
 
 # The push cases of the publish script (site/tests/publish-push.mjs): it
 # creates a bare origin of its own and pushes to it. Not part of test-site,
