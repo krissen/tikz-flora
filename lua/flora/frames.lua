@@ -342,7 +342,7 @@ local FIT, SCALE_LEAST = 70, 0.4
 -- block goes down to the paper's foot, and the foot run lies over it. It
 -- then counts for less in the scale, and from half of this down not at all.
 local FOOT_LEAST, TOP_LEAST = 6 * MM, 4 * MM
-local UNDER_CLIP = 18
+local UNDER_CLIP, HEAD_CLEAR = 18, 6
 -- How far from the paper a scaled plant's stems keep, in its own units
 -- (layout.margins' spec.stem_edge).
 local STEM_EDGE = 12
@@ -393,21 +393,40 @@ function M.header_clip_y(spec)
   end
 end
 
+-- Whether a running head stands over the text block: as the page says
+-- (spec.running_head), or else as its head's place and its lines show. The
+-- place says nothing where the block has been cut at the top inset.
+local function has_head(spec, inset)
+  if spec.running_head ~= nil then return spec.running_head end
+  local y1 = spec.text.y1
+  if spec.header_y > y1 + 1 and y1 < spec.height - inset - 0.01 then return true end
+  for _, l in ipairs(spec.lines or {}) do
+    if l.y0 >= spec.header_y - 1 then return true end
+  end
+  return false
+end
+
 -- Surround's plants, each scaled to its own margin, and the header clip's
--- line for them (clip_y). Under a frame title the upper plant's foot runs
--- between the top inset and the text block, and the clip is raised to the
--- inset; with less than TOP_LEAST there it runs beside the title, UNDER_CLIP
--- pt under the clip, or level with the title's middle, the clip raised,
--- where that would be under a low title's foot.
+-- line for them (clip_y). The line stays under a running head; where none
+-- stands it is raised to the top inset. Under a frame title the upper
+-- plant's foot runs between that line and the text block. With less than
+-- TOP_LEAST there it runs beside the title, UNDER_CLIP pt under the unraised
+-- line, or, where that would be under a low title's foot, level with the
+-- title's middle, or as near it as a running head leaves room for.
 local function surround(spec)
   local W, H, t = spec.width, spec.height, spec.text
   local inset = spec.top_inset or Tune.gesture.top_inset or 0
-  local head = H - inset - t.y1
   local clip_y = not (spec.header == "body" and spec.body_top) and M.header_clip_y(spec) or nil
+  local held = clip_y and has_head(spec, inset)
+  local ceil = held and math.min(H - inset, clip_y) or H - inset
+  local head = ceil - t.y1
   local beside = clip_y and head < TOP_LEAST and clip_y - UNDER_CLIP
   local title = spec.frametitle_height or 0
-  if beside and title > 0 and beside < t.y1 - title + 8 then beside, clip_y = t.y1 - title / 2, H - inset end
-  if clip_y and not beside then clip_y = math.max(clip_y, H - inset) end
+  if beside and title > 0 and beside < t.y1 - title + 8 then
+    beside = t.y1 - title / 2
+    if held then beside = math.min(beside, clip_y - HEAD_CLEAR) else clip_y = H - inset end
+  end
+  if clip_y and not beside and not held then clip_y = math.max(clip_y, H - inset) end
   local plants = {}
   for i = 1, 2 do
     local k = i == 1 and fit_scale(t.x0, t.y0, FOOT_LEAST) or fit_scale(W - t.x1, head, TOP_LEAST)
@@ -415,6 +434,7 @@ local function surround(spec)
     for key, v in pairs(spec) do s[key] = v end
     -- Told, not left to gesture.top_inset, which is not scaled with the page.
     s.top_inset, s.clip_y = inset, clip_y
+    if i == 2 then s.top_inset = H - ceil end
     if i == 2 and beside then
       -- How far under its frame's edge the foot runs (plant.foot_run).
       local depth = k < 1 and STEM_EDGE + Tune.plant.root_width / 2 + 4 or (spec.edge or 16) + 10

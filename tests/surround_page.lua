@@ -22,6 +22,8 @@ function M.spec(paper, margins, titled, seed)
   local m = type(margins) == "table" and margins or { margins, margins, margins, margins }
   local spec = Flora.spec(12, paper, titled, "light", seed, false, m)
   spec.layout = "surround"
+  -- The title's box is the page's first line, and its end the head's.
+  if titled then spec.header_right = spec.lines[1].x1 end
   return spec
 end
 
@@ -84,7 +86,7 @@ end
 -- from the ends of its paths, the page's own clips applied: `text`, how many
 -- squares of 1 mm in the text block hold any; and `top`, the share of the
 -- band over the block that does, in stretches of 5 mm from where the upper
--- plant's foot may start. `block`, when given, stands in for the text block.
+-- plant's foot may start (nil where a title leaves none). `block`, when given, stands in for the text block.
 function M.ink(spec, pt, block)
   local W, H, t = spec.width, spec.height, block or spec.text
   local ceil = math.min(H - M.inset(spec), pt.header_clip or H)
@@ -107,7 +109,7 @@ function M.ink(spec, pt, block)
     if x > t.x0 and x < t.x1 and y > t.y0 and y < t.y1 then
       local key = math.floor(x / MM) * 1000 + math.floor(y / MM)
       if not cells[key] then cells[key], text = true, text + 1 end
-    elseif y >= t.y1 and x > from then
+    elseif y >= t.y1 and x > from and x < t.x1 then
       local i = math.floor((x - from) / (5 * MM))
       if not stretch[i] then stretch[i], top = true, top + 1 end
     end
@@ -132,7 +134,8 @@ function M.ink(spec, pt, block)
     end
   end
   assert(#open == 0, "a clip is left open")
-  return { text = text, top = top / math.ceil((W - from) / (5 * MM)) }
+  local n = math.ceil((t.x1 - from) / (5 * MM))
+  return { text = text, top = n > 0 and top / n or nil }
 end
 
 return M

@@ -58,7 +58,7 @@ jobs:
           - bake cache_key catalog compose core floret_passes grow headpiece letters lint mix page_cache pattern_reads pdf_form_cache prepare_spec preview relief render_page reserve settings stem_taper
           - inline leaf pattern pattern_tiles progression_frame_resources visitor
           # Added after the dealing above: 170 s of CPU here together.
-          - surround_1 surround_2
+          - surround_1 surround_2 surround_3
     steps:
       - uses: actions/checkout@v4
       - name: texlua
