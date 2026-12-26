@@ -670,6 +670,7 @@ SETS["surround-cases"] = function()
   local out = {}
   for _, r in ipairs({
     { "16:9, rubrik, 12 mm", "16:9", 12, true, nil, slide("m12_t1_169") },
+    { "16:9, rubrik, 30 mm", "16:9", 30, true, { 30, 30, 30, 30 } },
     { "16:9, temat (25/10 mm), rubrik", "16:9", 10, true, nil, function() return Surround.theme(true, 10) end },
     { "16:9, 12 mm", "16:9", 12, false, { 12, 12, 12, 12 } },
     { "16:9, 25/10/8/12 mm", "16:9", 8, false, { 25, 10, 8, 12 } },
