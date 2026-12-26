@@ -268,6 +268,36 @@ do
     "a margin wide enough, another layout or a pattern is told of")
 end
 
+-- Beside a title that takes the text block's whole width surround has no
+-- top, and the log says so: once a document, whoever paints the page.
+do
+  local function told(right, layout, header, pattern)
+    return Frames.topless({ width = 400, height = 300, text = { x0 = 60, y0 = 40, x1 = 360, y1 = 260 }, header = header or "body",
+      header_right = right, layout = layout or "surround", pattern = pattern })
+  end
+  H.check(told(400) ~= nil and told(360) ~= nil, "a title across the page is not told of")
+  H.check(told(340) == nil and told(nil) == nil and told(400, "left") == nil and told(400, "surround", nil, "kikko") == nil,
+    "a title that leaves room, another layout or a pattern is told of")
+
+  local Flora = require("flora.init")
+  local log, tex_was, texio_was, paint = {}, _G.tex, _G.texio, Compose.page
+  _G.tex = { sprint = function() end, error = function(m) error(m) end }
+  _G.texio = { write_nl = function(_, s) log[#log + 1] = s end }
+  Compose.page = function() return { defs = {}, out = {} } end
+  Flora.setup("layout=surround, header=body")
+  local painted = {}
+  for page = 1, 3 do
+    Flora.page({ width = "364pt", height = "273pt", text_x0 = "71pt", text_x1 = "336pt", text_y0 = "20pt", text_y1 = "273pt", seed = "3", page = page,
+      prepare_spec = function(spec) spec.frametitle, spec.header_right = page > 1, page > 1 and 364 or nil end,
+      render_page = function(spec) painted[page] = spec.header_right or 0; return true end })
+  end
+  _G.tex, _G.texio, Compose.page = tex_was, texio_was, paint
+  local n = {}
+  for _, l in ipairs(log) do if l:find("without its top", 1, true) then n[#n + 1] = l end end
+  H.check(painted[1] == 0 and painted[3] == 364, "the log's pages have other titles than asked")
+  H.check(#n == 1 and n[1]:find("flora: page 2 ", 1, true) == 1, "the missing top is not told of once, on its first page: " .. table.concat(n, "; "))
+end
+
 -- gesture.header_clip clips margin-mode plants at the running head, and
 -- title furniture follows the clip.
 do

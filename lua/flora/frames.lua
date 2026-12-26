@@ -276,6 +276,8 @@ local function patterned(spec)
   return spec.pattern and require("flora.pattern").applies(spec)
 end
 
+local TITLE_GAP = 8  -- from the title's end to the upper plant's top run
+
 -- One of surround's two plants. Each keeps to its own margin and its own
 -- end band, so the two meet in a pinwheel: the first owns the left margin
 -- up to the text's top and the whole foot; the second, turned 180 degrees,
@@ -301,7 +303,7 @@ local function surround_plant(spec, i)
         G.clamp(mw * hero_frac, Tune.compose.hero_min or 28, Tune.compose.hero_max or 80),
         math.max(1, (hw - 4) * 0.5))
       local hx = math.max(math.min(edge + mw * 0.5, hw - HR - 2), HR + 2)
-      local start = math.max(spec.header_right or 0, hx + HR) + 8
+      local start = math.max(spec.header_right or 0, hx + HR) + TITLE_GAP
       local configured = (spec.tune and spec.tune.plant and spec.tune.plant.root) or Tune.plant.root
       local root = configured
       if W - W * configured < start then
@@ -439,6 +441,15 @@ function M.narrow(spec)
   if side >= NARROW then return nil end
   return string.format("layout=surround in a side margin of %s mm: under %s mm the border may reach the text",
     require("flora.pattern").pair(side / MM, NARROW / MM, "under"))
+end
+
+-- What the log says of a page whose title reaches so far to the right that
+-- surround's top, which starts beside it, has no room over the text block;
+-- nil for any other page.
+function M.topless(spec)
+  if spec.layout ~= "surround" or patterned(spec) then return nil end
+  if not spec.header or (spec.header_right or 0) + TITLE_GAP < spec.text.x1 then return nil end
+  return "layout=surround without its top: the title takes the whole width of the text block"
 end
 
 -- The frames for a page. With the default layout this is the page itself,
