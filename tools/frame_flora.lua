@@ -422,22 +422,22 @@ local function paint_fit(spec, kind)
   end
   local Layout, Plant, T = require("flora.layout"), require("flora.plant"), require("flora.tune")
   local of, margins, main, runners = Frames.of, Layout.margins, Plant.main, Layout.runners
-  Frames.of = function(s) return fit_frames(s, opts, of) end
+  swap(Frames, "of", function(s) return fit_frames(s, opts, of) end)
   -- The foot run's lower edge lies 1 pt over m.y0 less half the stem's
   -- width; plant.main's soft limit holds the side stem's centre 3 pt or
   -- more over paper_pad.
-  Layout.margins = function(s)
+  swap(Layout, "margins", function(s)
     local m = margins(s)
     if s.even then
       local half = T.plant.root_width / 2
       m.y0, m.paper_pad, m.text_pad = s.even + half - 2, s.even + half - 3, s.text.x0 - half - 1
     end
     return m
-  end
+  end)
   -- The same soft limit on the text's side, above the foot; where the text
   -- block leaves no foot it eases in over the corner, which lies over the
   -- block.
-  Plant.main = function(rng, m, ...)
+  swap(Plant, "main", function(rng, m, ...)
     local st, corner, cap = main(rng, m, ...)
     if m.text_pad then
       for _, q in ipairs(st.pts) do
@@ -449,14 +449,14 @@ local function paint_fit(spec, kind)
       st.cum, st.len = again.cum, again.len
     end
     return st, corner, cap
-  end
-  Layout.runners = function(rng, m, ...)
+  end)
+  swap(Layout, "runners", function(rng, m, ...)
     local list = runners(rng, m, ...)
     if m.text_pad then
       for _, st in ipairs(list) do for _, q in ipairs(st.pts) do q[2] = math.max(q[2], m.y0) end end
     end
     return list
-  end
+  end)
   local ok, pt = pcall(Compose.page, spec)
   Frames.of, Layout.margins, Plant.main, Layout.runners = of, margins, main, runners
   if not ok then error(pt, 0) end
@@ -917,11 +917,11 @@ local function stem_reach(spec, fn)
   local W, H, t = spec.width, spec.height, copy(spec.text)
   local frame, stems = nil, {}
   spec.on_frame = function(f) frame = f end
-  Plant.main = function(...)
+  swap(Plant, "main", function(...)
     local st, corner, cap = main(...)
     if frame and frame.map then stems[#stems + 1] = { st, frame.map } end
     return st, corner, cap
-  end
+  end)
   local ok, pt = pcall(fn)
   Plant.main, spec.on_frame = main, on_frame
   if not ok then error(pt, 0) end
