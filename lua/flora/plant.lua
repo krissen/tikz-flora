@@ -157,24 +157,32 @@ end
 -- a bend has to fit: each this share of the last, none under the least.
 local ARRIVED, BEND_STEP, BEND_LEAST = 14, 0.9, 30
 
+-- Steer the main stem along `guide_pts` to its cap. Where the hero sits low
+-- for the tightest bend, the stem swings past the cap and never reaches it;
+-- with `fits` it then takes the widest bend that arrives.
+local function steer(guide_pts, cap, fits, cfg, avoid)
+  local len, heading = G.length(guide_pts) * 1.3, G.angle(guide_pts[1], guide_pts[2])
+  local function along(radius)
+    return G.pursue(guide_pts[1], heading, avoiding(G.follow(guide_pts, cfg.lookahead, ARRIVED), avoid), {
+      len = len, kmax = 1 / radius, dk = 1 / radius / cfg.bend_ease, step = 2,
+    })
+  end
+  local radius = cfg.bend_radius
+  local pts = along(radius)
+  while fits and G.dist(pts[#pts], cap) >= ARRIVED and radius * BEND_STEP >= BEND_LEAST do
+    radius = radius * BEND_STEP
+    pts = along(radius)
+  end
+  return pts
+end
+
 -- Grow the main stem, around rectangle `avoid` if given. Returns the
 -- stem, the corner point (where the rise begins) and the cap under the
 -- hero.
 function P.main(rng, m, hero, W, gest, avoid)
   local cfg = Tune.plant
   local gpts, corner, cap = guide(rng, m, hero, W, gest, cfg, avoid)
-  -- Where the hero sits low for the tightest bend, the stem swings past the
-  -- cap and never reaches it. A plant told to fit (m.bend_fits) then takes
-  -- the widest bend that arrives.
-  local radius, pts = cfg.bend_radius, nil
-  while true do
-    local kmax = 1 / radius
-    pts = G.pursue(gpts[1], G.angle(gpts[1], gpts[2]), avoiding(G.follow(gpts, cfg.lookahead, ARRIVED), avoid), {
-      len = G.length(gpts) * 1.3, kmax = kmax, dk = kmax / cfg.bend_ease, step = 2,
-    })
-    if not m.bend_fits or G.dist(pts[#pts], cap) < ARRIVED or radius * BEND_STEP < BEND_LEAST then break end
-    radius = radius * BEND_STEP
-  end
+  local pts = steer(gpts, cap, m.bend_fits, cfg, avoid)
   -- The last stretch arrives at the cap heading for the bloom's centre, so
   -- the stem meets the hero from below whatever its heading was.
   local tail = pts[#pts]
