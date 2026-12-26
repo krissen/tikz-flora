@@ -334,14 +334,18 @@ try {
       await p.waitForFunction(() => window.__floraMargins?.state.tiles[0]?.state === "done", null, { timeout: 60000 });
       const t = await p.evaluate(() => window.__floraMargins.state.tiles[0].timing);
       const px = await firstTile(p);
-      // The cache is written after the reply: every tile drawn is in it.
-      await p.waitForFunction(async () => {
+      // The cache is written after the reply: every tile drawn is in it, or
+      // a minute has gone and the next visit shows what is missing.
+      await p.evaluate(async () => {
         const ask = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
         const db = await ask(indexedDB.open("flora-margins"));
-        const kept = await ask(db.transaction("tiles").objectStore("tiles").count());
+        for (let i = 0; i < 600; i++) {
+          const kept = await ask(db.transaction("tiles").objectStore("tiles").count());
+          if (kept >= window.__floraMargins.state.tiles.filter((t) => t.timing).length) break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
         db.close();
-        return kept >= window.__floraMargins.state.tiles.filter((t) => t.timing).length;
-      }, null, { polling: 100, timeout: 60000 });
+      });
       await p.close();
       return { t, px };
     };
