@@ -8,17 +8,17 @@
 //   just test-site      (bakes and builds first; needs Google Chrome)
 //   SITE_URL=https://krissen.github.io/tikz-flora/ node site/tests/e2e.mjs
 //                       (checks a deployed site instead of a local preview)
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { NUMERIC_FIELDS } from "../src/lib/state.js";
 import { fetchRead } from "./fetch-read.mjs";
+import { regrown } from "./regrown.mjs";
 import { requestFailure } from "./request-failure.mjs";
+import { serve } from "./serve.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = process.env.SITE_TEST_PORT || "4317";
 // The site's base, as Vite resolved it (vite.config.js): the local preview
 // is served under it, as on GitHub Pages. SITE_URL, when given, is the
 // published site's own root (which carries the base itself).
@@ -27,7 +27,8 @@ const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base +
 // The site's published address, from the same origin and base the pages are
 // filled from (vite.config.js).
 const SITE_URL = SITE_ORIGIN + BASE;
-const URL = process.env.SITE_URL ? (process.env.SITE_URL.endsWith("/") ? process.env.SITE_URL : process.env.SITE_URL + "/") : `http://127.0.0.1:${PORT}${BASE}`;
+const server = process.env.SITE_URL ? null : await serve({ port: process.env.SITE_TEST_PORT });
+const URL = server?.url ?? (process.env.SITE_URL.endsWith("/") ? process.env.SITE_URL : process.env.SITE_URL + "/");
 const PAGES = { home: "", mixer: "mixer/", ornaments: "ornaments/", guide: "guide/" };
 const MIXER = URL + PAGES.mixer;
 const ORNAMENTS = URL + PAGES.ornaments;
@@ -49,15 +50,8 @@ function check(cond, msg) {
   if (OPERATORS) check(JSON.stringify(OPERATORS) === JSON.stringify(ops), `flora reads ${JSON.stringify(OPERATORS)}; scene-ops.json lists ${JSON.stringify(ops)}`);
 }
 
-const server = process.env.SITE_URL ? null : spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], {
-  cwd: SITE, stdio: ["ignore", "ignore", "pipe"],
-});
 let browser;
 try {
-  for (let i = 0; i < 100; i++) {
-    try { if ((await fetchRead(URL)).ok) break; } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 150));
-  }
   // The preview is served under the base, as on Pages: anything outside it
   // is a 404, so an address built without the base cannot pass unnoticed.
   if (!process.env.SITE_URL) {
@@ -136,10 +130,7 @@ try {
   });
   await page.goto(MIXER);
   const code = () => page.locator(".controls pre code").textContent();
-  const grown = async () => {
-    await page.locator(".status", { hasText: "Growing" }).waitFor({ timeout: 10000 });
-    await page.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
-  };
+  const grown = (step) => regrown(page, step);
   // Inked samples of the canvas, and how many of them are blue.
   const inked = () => page.evaluate(() => {
     const c = document.querySelector(".sheet canvas");
@@ -327,9 +318,6 @@ try {
   // A pattern fills the page instead of flora: it reaches the line with
   // only the settings that differ, and the picture changes; Flora again
   // clears it.
-  // A pattern grows so fast the "Growing" status may pass unseen: wait out
-  // the debounce, then for the finished status.
-  const settled = async () => { await page.waitForTimeout(800); await page.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); };
   const sheetSum = () => page.evaluate(() => {
     const c = document.querySelector(".sheet canvas");
     const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
@@ -343,32 +331,32 @@ try {
   const pat = page.locator("details.pattern");
   await pat.evaluate((d) => { d.open = true; });
   await pat.locator("select").selectOption("asanoha");
-  await settled();
+  await grown();
   check(/pattern=asanoha/.test(await code()) && !/edge=|outer=|scale=/.test(await code()), `the pattern is not alone in the line: ${await code()}`);
   check(await sheetSum() !== floraSum, "the pattern does not change the page");
   await pat.getByRole("button", { name: "cell", exact: true }).click();
   await pat.getByRole("button", { name: "margin", exact: true }).click();
   await pat.locator('[data-pattern-key="scale"] input[type="range"]').fill("1.5");
-  await settled();
+  await grown();
   check(/pattern=asanoha, edge=cell, outer=margin, scale=1.5/.test(await code()), `pattern keys not in the line: ${await code()}`);
   // The hero is a pattern key of its own: it reaches the line and the picture,
   // and "none" takes it out again.
   const noHero = await sheetSum();
   const hero = pat.locator('[data-pattern-key="hero"]');
   await hero.getByRole("button", { name: "rosette", exact: true }).click();
-  await settled();
+  await grown();
   check(/pattern=asanoha, edge=cell, hero=rosette, outer=margin, scale=1.5/.test(await code()), `hero is not in the line: ${await code()}`);
   check(await sheetSum() !== noHero, "the hero does not change the page");
   await hero.getByRole("button", { name: "none", exact: true }).click();
-  await settled();
+  await grown();
   check(!/hero=/.test(await code()) && await sheetSum() === noHero, `hero=none does not restore the page: ${await code()}`);
   await pat.locator("select").selectOption("japanese");
-  await settled();
+  await grown();
   check(/pattern=japanese, edge=cell/.test(await code()), `a group is not in the line: ${await code()}`);
   check(await pat.locator("select option[value='']").count() === 0, "the pattern pick still offers Flora");
   // Back to Flora for the panel's remaining controls.
   await page.getByRole("button", { name: "Flora", exact: true }).click();
-  await settled();
+  await grown("back to Flora");
   check(!/pattern=|edge=|outer=|scale=/.test(await code()), `flora still has pattern keys in the line: ${await code()}`);
 
   // A ?pattern= that names nothing is ignored: the mixer starts on flora.
@@ -459,18 +447,23 @@ try {
     const box = await img.boundingBox();
     const at = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.35 };
     await home.mouse.click(at.x, at.y);
-    await home.waitForTimeout(400);
+    // The page is at its full size, and the frame that scrolls it to the
+    // point clicked has run.
+    await home.waitForFunction((w) => Math.abs(document.querySelector("dialog.lightbox[open] img").getBoundingClientRect().width - w) < 2, fit.natural, { timeout: 5000 }).catch(() => {});
+    await home.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const z = await img.boundingBox();
     check(Math.abs(z.width - fit.natural) < 2, `a click does not zoom to full size (${z.width} px)`);
     check(Math.abs((at.x - z.x) / z.width - 0.6) < 0.02 && Math.abs((at.y - z.y) / z.height - 0.35) < 0.02, `the zoom does not keep the clicked point under the pointer (${JSON.stringify(z)})`);
     // A window resized while the viewer is open lays the garden out again,
     // and the viewer's caption and buttons near the edges are not content.
+    const laidOut = (as, is) => home.waitForFunction(([as, is]) => (JSON.stringify(window.__floraMargins?.state?.sides) === as) === is, [as, is], { timeout: 60000 })
+      .catch(() => check(false, `the margin garden is not laid out again at ${home.viewportSize().width} px under the viewer`));
     await home.setViewportSize({ width: 1400, height: 900 });
-    await home.waitForTimeout(1500);
+    await laidOut(before, false);
     const open = await home.evaluate(() => window.__floraMargins?.state?.sides?.map((sd) => sd.m) ?? []);
     check(open.length === 2 && open.every((m) => m >= 110), `the open viewer is taken for page content: margins ${JSON.stringify(open)}`);
     await home.setViewportSize({ width: 1440, height: 900 });
-    await home.waitForTimeout(1500);
+    await laidOut(before, true);
     await home.keyboard.press("ArrowRight");
     await home.waitForFunction(() => document.querySelector("dialog.lightbox[open] img")?.src.includes("page-3.jpg"), null, { timeout: 5000 }).catch(() => {});
     check((await img.getAttribute("src")).includes("page-3.jpg"), `the right arrow does not step to the next page: ${await img.getAttribute("src")}`);
@@ -516,13 +509,12 @@ try {
     // The stage rides with the layout: right puts the floated page in the
     // staged bake and stage=right in the line, at standard measures.
     await m.getByRole("button", { name: "Right", exact: true }).click();
-    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
+    await regrown(m);
     check((await m.locator(".sheet img").getAttribute("src")).includes("text-23"), "stage right is not on the staged page");
     check(/stage=right/.test(await m.locator(".controls pre code").textContent()), "the line lacks stage=right");
     check(await m.getByRole("button", { name: "Copy complete document" }).count() === 0, "Beamer offers a complete document");
     await m.locator("details.growth summary").click();
     await m.getByRole("button", { name: "Timed", exact: true }).click();
-    await m.waitForTimeout(800);
     const l = await m.locator(".controls pre code").textContent();
     check(l.includes("growth=timed") && l.includes("growth duration=") && l.includes("growth fps="), `the beamer line lacks growth: ${l}`);
     // The title layouts are offered on the title slide, at 16:9.
@@ -627,18 +619,17 @@ try {
     });
     const openAll = () => m.locator(".controls details").evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));
     const codeOn = () => m.locator(".controls pre code").textContent();
-    const settledOn = async () => { await m.waitForTimeout(800); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); };
     await m.goto(`${MIXER}?project=article&expression=flora&layout=left`);
     await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 180000 });
     await openAll();
     await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).locator('input[type="range"]').fill("0");
-    await settledOn();
+    await regrown(m);
     check(/mix=\{[^}]*leaves=0/.test(await codeOn()), `the flora weights are not in the line: ${await codeOn()}`);
     let job = await lastJob();
     check(job.pattern === "" && job.mix.leaves === 0, `the flora job does not carry the weights: ${JSON.stringify(job.pattern)}`);
     const floraSum = await sheetSumOn();
     await m.getByRole("button", { name: "Geometry", exact: true }).click();
-    await settledOn();
+    await regrown(m);
     job = await lastJob();
     check(/^pattern=kikko/.test(job.pattern ?? ""), `geometry from flora does not paint kikko first: ${job.pattern}`);
     check(/pattern=kikko/.test(await codeOn()) && !/mix=\{/.test(await codeOn()), `geometry's line is not the pattern's: ${await codeOn()}`);
@@ -647,7 +638,7 @@ try {
     check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 0,
       "geometry shows the flora shapes");
     await m.getByRole("button", { name: "Flora", exact: true }).click();
-    await settledOn();
+    await regrown(m, "Flora with a retained pattern");
     job = await lastJob();
     check(job.pattern === "" && !/pattern=/.test(await codeOn()), `flora with a retained pattern paints or writes the pattern: ${job.pattern} / ${await codeOn()}`);
     check(/mix=\{[^}]*leaves=0/.test(await codeOn()), `flora with a retained pattern lost the flora weights: ${await codeOn()}`);
@@ -656,7 +647,7 @@ try {
     check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 1,
       "flora with a retained pattern hides the shapes");
     await m.getByRole("button", { name: "Geometry", exact: true }).click();
-    await settledOn();
+    await regrown(m);
     job = await lastJob();
     check(/^pattern=kikko/.test(job.pattern ?? "") && /pattern=kikko/.test(await codeOn())
       && await m.locator("details.pattern select").inputValue() === "kikko",
@@ -667,7 +658,7 @@ try {
     await openAll();
     const unstaged = await sheetSumOn();
     await m.getByRole("button", { name: "Right", exact: true }).click();
-    await settledOn();
+    await regrown(m);
     job = await lastJob();
     check(job.layout === "right", `the staged job does not paint the side layout: ${job.layout}`);
     const stagedLine = await codeOn();
@@ -687,12 +678,12 @@ try {
     // worker dropped would still be caught, by exactly nothing changing.
     const widthCtl = m.locator(".controls .row", { hasText: "Perimeter width" }).locator('input[type="range"]');
     await widthCtl.fill("13");
-    await settledOn();
+    await regrown(m);
     await widthCtl.fill("12");
-    await settledOn();
+    await regrown(m);
     const narrow = await pixels(m);
     await widthCtl.fill("28");
-    await settledOn();
+    await regrown(m);
     job = await lastJob();
     check(job.band.width === 28, `the job does not carry the band width: ${JSON.stringify(job.band)}`);
     check(/perimeterwidth=28/.test(await codeOn()), `the line does not carry the band width: ${await codeOn()}`);
@@ -700,7 +691,7 @@ try {
     const wide = compare(narrow, widePixels);
     check(wide.differ > wide.ink * 0.01, `the band width did not repaint the page (${wide.differ} of ${wide.ink} inked samples differ; the worker drops it)`);
     await m.getByRole("button", { name: "pinwheel", exact: true }).click();
-    await settledOn();
+    await regrown(m);
     job = await lastJob();
     check(job.band.flora === "pinwheel", `the job does not carry the band flora: ${JSON.stringify(job.band)}`);
     check(/perimeterflora=pinwheel/.test(await codeOn()), `the line does not carry the band flora: ${await codeOn()}`);
@@ -792,8 +783,7 @@ try {
     await m.getByRole("button", { name: "Right", exact: true }).click();
     await m.locator("details.growth").evaluate((d) => { d.open = true; });
     await m.locator("details.growth").getByRole("button", { name: "Timed", exact: true }).click();
-    await m.waitForTimeout(800);
-    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
+    await regrown(m);
     const line = () => m.locator(".controls pre code").textContent();
     const lastJob = () => m.evaluate(() => window.__jobs.at(-1));
     const numInput = (label) => m.locator(".controls .row", { has: m.locator("span", { hasText: label }) }).locator('input[type="number"]');
@@ -820,7 +810,7 @@ try {
       await m.keyboard.press("Tab");
       check((await shown()) === startVal, `${label}: typing past the maximum left ${await input.inputValue()}, want its focus value ${startVal}`);
       check(!badLine.test(await line()), `${label}: typing past the maximum put a bad value on the line: ${await line()}`);
-      if (field === "seed") { await m.waitForTimeout(900); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); check((await lastJob()).seed === startVal, `seed: the job seed is ${(await lastJob()).seed}, want ${startVal}`); }
+      if (field === "seed") { await regrown(m); check((await lastJob()).seed === startVal, `seed: the job seed is ${(await lastJob()).seed}, want ${startVal}`); }
       // Empty, zero and negative revert to the focus value.
       for (const bad of ["", "0", "-5"]) {
         await input.click();
@@ -848,7 +838,7 @@ try {
       await m.keyboard.press("Tab");
       check((await shown()) === Number(target), `${label} typed ${target} shows ${await input.inputValue()}, want ${target}`);
       check((await line()).includes(lineFor(target)), `${label} typed ${target} is not on the line: ${await line()}`);
-      if (field === "seed") { await m.waitForTimeout(900); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); check((await lastJob()).seed === Number(target), `seed typed ${target}: the job seed is ${(await lastJob()).seed}`); }
+      if (field === "seed") { await regrown(m, "seed typed"); check((await lastJob()).seed === Number(target), `seed typed ${target}: the job seed is ${(await lastJob()).seed}`); }
       // A value confirmed with Enter becomes the value an invalid next
       // entry falls back to (not the older focus value).
       const confirmed = field === "seed" ? "42" : field === "growthFps" ? "30" : field === "stageMargin" ? "20" : field === "growthDuration" ? "10" : "50";
@@ -860,7 +850,7 @@ try {
       await m.keyboard.press("Tab");
       check((await shown()) === Number(confirmed), `${label}: invalid entry after Enter-confirm shows ${await input.inputValue()}, want the confirmed ${confirmed}`);
       check((await line()).includes(lineFor(confirmed)), `${label}: the confirmed ${confirmed} is not on the line after the invalid entry: ${await line()}`);
-      if (field === "seed") { await m.waitForTimeout(900); await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); check((await lastJob()).seed === Number(confirmed), `seed: the job seed is ${(await lastJob()).seed}, want the confirmed ${confirmed}`); }
+      if (field === "seed") { await regrown(m); check((await lastJob()).seed === Number(confirmed), `seed: the job seed is ${(await lastJob()).seed}, want the confirmed ${confirmed}`); }
     }
     await m.close();
   }
@@ -924,8 +914,7 @@ try {
     r = await go("?way=summer");
     check(r.marked.includes("Summer") && /colourway=summer/.test(r.line), `?way=summer: marked "${r.marked}"`);
     await m.getByRole("button", { name: "Winter" }).click();
-    await m.waitForTimeout(800);
-    await m.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
+    await regrown(m, "Winter");
     const marked = (await m.locator(".ways button[aria-pressed='true']").first().textContent()).trim();
     check(marked.includes("Winter") && /colourway=winter/.test(await m.locator(".controls pre code").textContent()),
       `after clicking Winter: marked "${marked}"`);
@@ -965,6 +954,8 @@ try {
       }
       if (to) location.href = to; else location.reload();
     }, [names, then]);
+    // Past the 400ms between two writes, so that the first change is
+    // written at once: a least time, which a slow machine only lengthens.
     await m.waitForTimeout(600);
     await Promise.all([m.waitForEvent("load"), picks(["Winter"])]);
     await ready();
@@ -1109,7 +1100,7 @@ try {
   check(errors.length === 0, "page errors: " + errors.join("; "));
 } finally {
   if (browser) await browser.close();
-  server?.kill();
+  await server?.close();
 }
 if (failures) {
   console.error(`site: ${failures} failure(s)`);

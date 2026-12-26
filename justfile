@@ -304,6 +304,7 @@ test-site:
     node site/tests/base-sweep-test.mjs
     node site/tests/request-failure-test.mjs
     node site/tests/fetch-read-test.mjs
+    node site/tests/serve-test.mjs
     node site/tests/publish.mjs
     node site/tests/pattern-keys.mjs
     node site/tests/state-matrix.mjs

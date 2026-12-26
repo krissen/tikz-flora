@@ -11,20 +11,18 @@
 // does) in Chrome: for each key a control exists, using it writes the key to
 // the line and changes the sheet (so the worker passes it on), and ?key=value
 // opens on it.
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { patternDefaults, patternParts, patternFromQuery, colourParts, documentFor, finishesFor, setupLine } from "../src/lib/setup.js";
 import { effectiveState } from "../src/lib/state.js";
+import { regrown } from "./regrown.mjs";
 import { requestFailure } from "./request-failure.mjs";
+import { serve } from "./serve.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
-// The site's base, as Vite resolved it: the preview serves the mixer only
-// under it, as on GitHub Pages.
-const { default: viteConfig } = await import("../vite.config.js");
-const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
 const catalog = JSON.parse(readFileSync(process.argv[2] ?? join(SITE, "public/bake/catalog.json"), "utf8"));
 const meta = { catalog };
 let failures = 0;
@@ -218,12 +216,10 @@ for (const [k, v] of Object.entries(VALUE))
   check(String(v) !== String(pat.defaults[k]), `${k}=${v} is the default (${pat.defaults[k]}), so it cannot show an effect`);
 if (!existsSync(join(SITE, "dist/mixer/index.html"))) check(false, "site/dist is not built (npm run build in site/)");
 else {
-  const PORT = process.env.PATTERN_KEYS_PORT || "4318";
-  const base = `http://127.0.0.1:${PORT}${BASE}mixer/`;
-  const server = spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], { cwd: SITE, stdio: "ignore" });
+  const server = await serve({ port: process.env.PATTERN_KEYS_PORT });
+  const base = `${server.url}mixer/`;
   let browser;
   try {
-    await new Promise((r) => setTimeout(r, 3000));
     browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
     const sum = (page) => page.evaluate(() => {
       const c = document.querySelector(".sheet canvas");
@@ -232,7 +228,7 @@ else {
       for (let i = 0; i < d.length; i += 4 * 5) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 3]) | 0;
       return h;
     });
-    const settled = async (page) => { await page.waitForTimeout(800); await page.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 }); };
+    const opened = (page) => page.locator(".status", { hasText: "Grown in" }).waitFor({ timeout: 120000 });
     // A page error, a console error, a failed request or a 4xx/5xx response
     // fails the test, so no 404 passes here either.
     const watch = (p) => {
@@ -250,7 +246,7 @@ else {
       const pageURL = `?layout=left&pattern=${name}${QUERY[k] ? "&" + QUERY[k] : ""}`;
       if (pageURL !== shown) {
         await page.goto(base + pageURL);
-        await settled(page);
+        await opened(page);
         before = await sum(page);
         shown = pageURL;
       }
@@ -262,29 +258,29 @@ else {
       // absence on the way back).
       if (pat.choices[k]) await ctl.getByRole("button", { name: String(pat.defaults[k]), exact: true }).click();
       else await ctl.locator('input[type="range"]').fill(String(pat.defaults[k]));
-      await settled(page);
+      await regrown(page, `${k} at its default`);
       before = await sum(page);
       const v = VALUE[k] ?? (pat.choices[k] ? pat.choices[k].find((x) => x !== String(pat.defaults[k])) : String(pat.range[k][1]));
       if (pat.choices[k]) await ctl.getByRole("button", { name: v, exact: true }).click();
       else await ctl.locator('input[type="range"]').fill(v);
-      await settled(page);
+      await regrown(page);
       check(new RegExp(`pattern=${name}(, \\w+=[^,}]+)*, ${k}=${v}`).test(await code()), `${k}=${v} set by the control is not in the line: ${await code()}`);
       check(await sum(page) !== before, `${k}=${v} set by the control does not change the sheet (the worker drops it?)`);
       // Back to the default, for the next key to be compared with the same page.
       if (pat.choices[k]) await ctl.getByRole("button", { name: String(pat.defaults[k]), exact: true }).click();
       else await ctl.locator('input[type="range"]').fill(String(pat.defaults[k]));
-      await settled(page);
+      await regrown(page);
       check(await sum(page) === before, `${k} back at its default does not restore the sheet`);
       const url = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
       watch(url);
       await url.goto(`${base}?layout=left&pattern=${name}${QUERY[k] ? "&" + QUERY[k] : ""}&${k}=${v}`);
-      await settled(url);
+      await opened(url);
       check(new RegExp(`${k}=${v}`).test(await url.locator(".controls pre code").textContent()), `?${k}=${v} does not open the mixer on it`);
       await url.close();
     }
   } finally {
     if (browser) await browser.close();
-    server.kill();
+    await server.close();
   }
 }
 

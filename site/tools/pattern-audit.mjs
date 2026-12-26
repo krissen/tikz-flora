@@ -11,35 +11,25 @@
 // (the sheet as the visitor sees it, the text laid over). OUTDIR/mixer.tsv
 // lists each pattern, the renderer, the canvas size, the setup line the
 // mixer offers and any page error. Needs Google Chrome.
-import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { serve } from "../tests/serve.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2];
 if (!out) throw new Error("usage: node site/tools/pattern-audit.mjs OUTDIR [backdrop=dark] [patterns=a,b]");
 const opts = Object.fromEntries(process.argv.slice(3).map((a) => a.split("=")));
 mkdirSync(out, { recursive: true });
-const PORT = process.env.PATTERN_AUDIT_PORT || "5179";
-// The site's base, as Vite resolved it: the dev server serves the mixer
-// only under it, as on GitHub Pages.
-const { default: viteConfig } = await import("../vite.config.js");
-const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
-const URL = `http://127.0.0.1:${PORT}${BASE}mixer/`;
 
 const catalog = JSON.parse(readFileSync(join(SITE, "public/bake/catalog.json"), "utf8"));
 const names = opts.patterns ? opts.patterns.split(",") : catalog.patterns.map((p) => p.name);
 
-const server = spawn("npx", ["vite", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], { cwd: SITE, stdio: ["ignore", "ignore", "pipe"] });
+const server = await serve({ port: process.env.PATTERN_AUDIT_PORT, dev: true });
 let browser;
 const rows = ["pattern\trenderer\tcanvas\tsetup\terror"];
 try {
-  for (let i = 0; i < 200; i++) {
-    try { if ((await fetch(URL)).ok) break; } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 150));
-  }
   browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
   for (const name of names) {
@@ -48,7 +38,7 @@ try {
     page.on("pageerror", (e) => errors.push(String(e)));
     const q = new URLSearchParams({ pattern: name });
     if (opts.backdrop) q.set("backdrop", opts.backdrop);
-    await page.goto(`${URL}?${q}`);
+    await page.goto(`${server.url}mixer/?${q}`);
     let status = "";
     try {
       await page.locator(".status", { hasText: /Grown in|went wrong|could not/ }).waitFor({ timeout: 180000 });
@@ -70,5 +60,5 @@ try {
 } finally {
   writeFileSync(join(out, "mixer.tsv"), rows.join("\n") + "\n");
   await browser?.close();
-  server.kill();
+  await server.close();
 }
