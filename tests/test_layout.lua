@@ -30,8 +30,11 @@ do
               math.min(f.spec.width,math.max(a,c)), math.min(f.spec.height,math.max(b,d)) }
             if q[1]<q[3] and q[2]<q[4] then expected[#expected+1]=q end
           end
-          H.check(Serial.encode(f.spec.reserve)==Serial.encode(expected), name .. ': reservation not mapped/clipped')
-          if f.map[4] ~= 1 then
+          -- To a hair: a scaled frame (surround's) divides where this multiplies.
+          local off = #f.spec.reserve == #expected and 0 or math.huge
+          for i, q in ipairs(expected) do for j = 1, 4 do off = math.max(off, math.abs((f.spec.reserve[i] or q)[j] - q[j])) end end
+          H.check(off < 1e-9, name .. ': reservation not mapped/clipped')
+          if f.map[4] <= 0 then
             local _,m = Layout.region(f.spec)
             H.check(f.spec.top_inset==0 and m.y1==f.spec.height-(f.spec.edge or 16)-6,
               name .. ': page inset leaked into a turned frame')
@@ -252,6 +255,17 @@ do
   H.check(lowered < top - 47.5, string.format("upper crown ignores the inset: %.1f", lowered))
   H.check(math.abs((plain - lowered) - 48) < 2,
     string.format("inset moves the crown by %.1f pt, not 48", plain - lowered))
+end
+
+-- Surround in a side margin under 8 mm is drawn, and told of in the log;
+-- in a wider one, in another layout or under a pattern it is not.
+do
+  local function told(x0, layout, pattern)
+    return Frames.narrow({ width = 400, height = 300, text = { x0 = x0, y0 = 40, x1 = 360, y1 = 260 }, layout = layout, pattern = pattern })
+  end
+  H.check((told(22.5, "surround") or ""):find("side margin of 7.9 mm: under 8 mm", 1, true) ~= nil, "a 7.94 mm margin is not told: " .. tostring(told(22.5, "surround")))
+  H.check(told(22.8, "surround") == nil and told(20, "left") == nil and told(20, nil) == nil and told(20, "surround", "kikko") == nil,
+    "a margin wide enough, another layout or a pattern is told of")
 end
 
 -- gesture.header_clip clips margin-mode plants at the running head, and

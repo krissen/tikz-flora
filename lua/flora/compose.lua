@@ -132,9 +132,17 @@ function C.bloom_extent()
 end
 local function bloom_oval(spec)
   local x, y, R = table.unpack(hero_at(spec, Layout.margins(spec), Tune.compose))
+  local k = spec.scale or 1
+  x, y, R = x * k, y * k, R * k
   local side, down, up = C.bloom_extent()
   return { x = x, y = y, side = side * R, down = down * R, up = up * R }
 end
+
+-- The spec a plant's running-head mark is placed and painted by. The mark
+-- belongs to the page's head: when the plant is scaled (frames.lua's
+-- surround), that is the plant's frame at the page's own size, and the
+-- mark is measured in the page's pt.
+local function at_size(spec) return spec.at_size or spec end
 
 -- What a plant spec's mark must keep clear of besides its band: the
 -- reserved boxes, which clip the page (C.frames), and the forbidden corner
@@ -144,12 +152,12 @@ end
 -- a mark a reserve has pushed onto the bloom; gesture.mark_over_bloom
 -- turns that off.
 local function mark_obstacles(spec)
-  local out = {}
-  for _, r in ipairs(spec.reserve or {}) do out[#out + 1] = { r[1], r[2], r[3], r[4] } end
+  local out, page = {}, at_size(spec)
+  for _, r in ipairs(page.reserve or {}) do out[#out + 1] = { r[1], r[2], r[3], r[4] } end
   local reserved = #out > 0 and (Tune.gesture.mark_over_bloom or 0) <= 0
   if reserved then out.unreserved, out.bloom = {}, bloom_oval(spec) end
-  if spec.clip_x1 then
-    out[#out + 1] = { spec.clip_x1, 0, spec.width, spec.clip_y1 or spec.height }
+  if page.clip_x1 then
+    out[#out + 1] = { page.clip_x1, 0, page.width, page.clip_y1 or page.height }
     if reserved then out.unreserved[1] = out[#out] end
   end
   return out
@@ -308,8 +316,9 @@ end
 -- push onto the corner bloom is left out too, and "bloom" returned third,
 -- unless gesture.mark_over_bloom keeps it there.
 function C.header_mark(spec, inset, clip_y)
-  local ceil, x0, x1, hx = mark_bounds(spec, inset, clip_y)
-  return mark_at(spec.lines, spec.stem_runs, ceil, x0, x1, hx, Tune.gesture.mark_min,
+  local page = at_size(spec)
+  local ceil, x0, x1, hx = mark_bounds(page, inset, clip_y)
+  return mark_at(page.lines, page.stem_runs, ceil, x0, x1, hx, Tune.gesture.mark_min,
     mark_reach(), mark_obstacles(spec))
 end
 
@@ -318,21 +327,25 @@ end
 -- ends, against that clip.
 local function mark_place(spec, held)
   if not spec.header_y then return nil end
-  local inset = spec.top_inset or Tune.gesture.top_inset or 0
-  return C.header_mark(spec, inset, not held and Frames.header_clip_y(spec) or nil)
+  local page = at_size(spec)
+  local inset = page.top_inset or Tune.gesture.top_inset or 0
+  return C.header_mark(spec, inset, not held and Frames.header_clip_y(page) or nil)
 end
 
 -- The mark at `place` for a plant spec, as a function of a painter: its
 -- rule, then an ornament of the header slot, its kind and drawing taken
 -- from the plant's stream `rng`.
 local function mark_painter(spec, rng, place)
-  local hx, hy, r = spec.text.x0 - 6, place.y, place.size / 2
+  local hx, hy, r = at_size(spec).text.x0 - 6, place.y, place.size / 2
   local mark = Orn.pick(rng:fork("choose header"), "header", spec.ornaments)
   return function(pt)
+    local base, k = pt.frame_fn, spec.scale
+    if k then pt:frame(function(x, y) return base(x / k, y / k) end) end
     if place.rule then
       pt:stroke(G.polyline({ { place.rule[1], hy }, { place.rule[2], hy } }), pal.ink, 0.4, 0.9)
     end
     if mark then Orn.draw(mark, pt, rng:fork("header"), { hx - r, hy - r, hx + r, hy + r }) end
+    if k then pt:frame(base) end
   end
 end
 
@@ -367,6 +380,7 @@ function C.stem_runs(frames, spec)
       own[#own + 1] = { math.min(ax, bx), math.min(ay, by), math.max(ax, bx), math.max(ay, by) }
     end
     f.spec.stem_runs = own
+    if f.spec.at_size then f.spec.at_size.stem_runs = page end
   end
 end
 
@@ -919,10 +933,11 @@ function C.mark_layout(spec)
       local fs = f.spec
       if fs.header_y then
         local function bounds()
-          local inset = fs.top_inset or Tune.gesture.top_inset or 0
-          local ceil, x0, x1, hx = mark_bounds(fs, inset, not held and Frames.header_clip_y(fs) or nil)
-          frames[#frames + 1] = { frame = k, inv = f.map and Frames.invert(f.map), w = fs.width, h = fs.height,
-            ceil = ceil, x0 = x0, x1 = x1, hx = hx, runs = fs.stem_runs, min = Tune.gesture.mark_min,
+          local page = at_size(fs)
+          local inset = page.top_inset or Tune.gesture.top_inset or 0
+          local ceil, x0, x1, hx = mark_bounds(page, inset, not held and Frames.header_clip_y(page) or nil)
+          frames[#frames + 1] = { frame = k, inv = page == fs and f.map and Frames.invert(f.map) or nil, w = page.width, h = page.height,
+            ceil = ceil, x0 = x0, x1 = x1, hx = hx, runs = page.stem_runs, min = Tune.gesture.mark_min,
             reach = math.max(MARK_SIZE, Tune.gesture.mark_min) + MARK_INK,
             kind_reach = mark_reach(), obstacles = mark_obstacles(fs) }
         end

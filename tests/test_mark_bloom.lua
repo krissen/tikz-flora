@@ -114,8 +114,10 @@ local function painted(spec)
   local none = function() end
   for _, k in ipairs({ "node_leaves", "tips", "holes", "details" }) do saved[k], Grow[k] = Grow[k], none end
   local draw, hero, header_mark = Orn.draw, Flower.hero, Compose.header_mark
-  -- The heroes as the plants place them, not painted.
-  Flower.hero = function(_, _, h) out.heroes[#out.heroes + 1] = h end
+  -- The heroes as the plants place them, not painted; a scaled plant's
+  -- (surround's in a narrow margin) in the page's pt, as its mark is.
+  local scale = 1
+  Flower.hero = function(_, _, h) out.heroes[#out.heroes + 1] = { h[1] * scale, h[2] * scale, h[3] * scale } end
   Compose.header_mark = function(fs, ...)
     local m, band, why = header_mark(fs, ...)
     if why == "bloom" then out.said = out.said + 1 end
@@ -127,7 +129,10 @@ local function painted(spec)
       out.boxes[#out.boxes + 1] = { size = box[3] - box[1], y = (box[2] + box[4]) / 2, x = (box[1] + box[3]) / 2 }
     end
   end
-  spec.on_frame = function(f) out.hx[#out.hx + 1] = f.spec.text.x0 - 6 end
+  spec.on_frame = function(f)
+    scale = f.spec.scale or 1
+    out.hx[#out.hx + 1] = (f.spec.at_size or f.spec).text.x0 - 6
+  end
   Paint.reset_resources()
   local ok, pt = pcall(Compose.page, spec)
   for k, fn in pairs(saved) do Grow[k] = fn end

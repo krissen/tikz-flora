@@ -72,6 +72,12 @@ function M.apply(m, x, y)
   return m[1] * x + m[3] * y + m[5], m[2] * x + m[4] * y + m[6]
 end
 
+-- Matrix m as a function of x and y. Every point painted goes through it.
+local function mapping(m)
+  local a, b, c, d, e, f = m[1], m[2], m[3], m[4], m[5], m[6]
+  return function(x, y) return a * x + c * y + e, b * x + d * y + f end
+end
+
 function M.invert(m)
   local det = m[1] * m[4] - m[2] * m[3]
   assert(math.abs(det) > 1e-9, "frame map is singular")
@@ -148,7 +154,7 @@ local function frame(spec, m, w, h, opts)
   s.frame_only = opts.frame_only
   s.layout = nil
   if opts.seed then s.seed = opts.seed end
-  return { spec = s, map = m, fn = function(x, y) return M.apply(m, x, y) end, label = opts.label }
+  return { spec = s, map = m, fn = mapping(m), label = opts.label }
 end
 
 -- The frame box round page box `bx` under a curved frame's inverse map,
@@ -327,12 +333,13 @@ end
 -- narrower margin the whole plant is scaled down instead, to no less than
 -- SCALE_LEAST: it grows in the page as it would measure in units of k pt
 -- (shrunk), and its frame's map brings it back (enlarged).
-local MM = 72.27 / 25.4
+local MM = 72 / 25.4
 local FIT, SCALE_LEAST = 70, 0.4
 -- A foot or a top lower than this holds no run of its own and does not set
 -- the scale. A slide's text block goes down to the paper's foot, and the
 -- foot run lies over it.
 local FOOT_LEAST, TOP_LEAST = 6 * MM, 4 * MM
+local UNDER_CLIP = 18
 -- How far from the paper a scaled plant's stems keep, in its own units
 -- (layout.margins' spec.stem_edge).
 local STEM_EDGE = 12
@@ -367,10 +374,9 @@ end
 
 -- Frame f of a shrunk page, its map brought back to the page's own size.
 local function enlarged(f, k)
-  if not f then return nil end
   local m = {}
   for i = 1, 6 do m[i] = f.map[i] * k end
-  f.map, f.fn = m, function(x, y) return M.apply(m, x, y) end
+  f.map, f.fn = m, mapping(m)
   return f
 end
 
@@ -385,14 +391,17 @@ end
 -- Surround's plants, each scaled to its own margin, and the header clip's
 -- line for them (clip_y). Under a frame title the upper plant's foot runs
 -- between the top inset and the text block, and the clip is raised to the
--- inset; with less than TOP_LEAST there it runs just under the clip,
--- beside the title.
+-- inset; with less than TOP_LEAST there it runs beside the title, UNDER_CLIP
+-- pt under the clip, or level with the title's middle, the clip raised,
+-- where that would be under a low title's foot.
 local function surround(spec)
   local W, H, t = spec.width, spec.height, spec.text
   local inset = spec.top_inset or Tune.gesture.top_inset or 0
   local head = H - inset - t.y1
   local clip_y = not (spec.header == "body" and spec.body_top) and M.header_clip_y(spec) or nil
-  local beside = clip_y and head < TOP_LEAST
+  local beside = clip_y and head < TOP_LEAST and clip_y - UNDER_CLIP
+  local title = spec.frametitle_height or 0
+  if beside and title > 0 and beside < t.y1 - title + 8 then beside, clip_y = t.y1 - title / 2, H - inset end
   if clip_y and not beside then clip_y = math.max(clip_y, H - inset) end
   local plants = {}
   for i = 1, 2 do
@@ -401,12 +410,19 @@ local function surround(spec)
     for key, v in pairs(spec) do s[key] = v end
     s.clip_y = clip_y
     if i == 2 and beside then
-      -- How far under its frame's edge the foot runs (plant.foot_run); the
-      -- run lies 18 pt under the clip.
+      -- How far under its frame's edge the foot runs (plant.foot_run).
       local depth = k < 1 and STEM_EDGE + Tune.plant.root_width / 2 + 4 or (spec.edge or 16) + 10
-      s.top_inset = math.max(inset, H - clip_y + 18 - depth * k)
+      s.top_inset = math.max(inset, H - beside - depth * k)
     end
-    if k < 1 then plants[i] = enlarged(surround_plant(shrunk(s, k), i), k) else plants[i] = surround_plant(s, i) end
+    local f = surround_plant(s, i)
+    if f and k < 1 then
+      -- The left plant's frame at the page's size is the page itself: the
+      -- running-head mark is placed by it (compose.lua's at_size).
+      local page = i == 1 and f.spec or nil
+      f = enlarged(surround_plant(shrunk(s, k), i), k)
+      f.spec.at_size, f.spec.scale = page, page and k
+    end
+    plants[i] = f
   end
   local fs = present(plants[1], plants[2])
   fs.clip_y = clip_y
@@ -800,7 +816,7 @@ function M.corners(spec, b)
     local mm = { m[1], m[2], m[3], m[4], m[3] * y0 + m[5], m[4] * y0 + m[6] }
     local inv = M.invert(mm)
     local fw = vb + 40 * u
-    local f = curved(spec, function(x, y) return M.apply(mm, x, y) end, function(x, y) return M.apply(inv, x, y) end,
+    local f = curved(spec, mapping(mm), mapping(inv),
       fw, (to - from) / k, { x0 = vb, y0 = 0, x1 = fw, y1 = (to - from) / k },
       { label = "side " .. i, seed = seed_of(spec, 10 + i), density = 0.5 })
     f.spec.edge, f.spec.gutter, f.spec.header, f.spec.tune = 6 * u, 4 * u, "margin", rail_tune
