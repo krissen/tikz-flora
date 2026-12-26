@@ -1,8 +1,9 @@
 // The margin garden and content that arrives after load. The guide fetches
 // its catalog after it is up, and the answer changes the page's height: the
 // garden must wait for it (with a bound) and lay out once, one plant a side,
-// not stack a second run under the first. Three cases: the catalog comes
-// late, does not come at all (404), and hangs past the wait's bound.
+// not stack a second run under the first. Four cases: the catalog comes
+// late, does not come at all (404), and hangs past the wait's bound, and the
+// fonts, which the same wait covers, never come.
 //
 //   node site/tests/margins-late.mjs   (just test-site runs it)
 import { spawn } from "node:child_process";
@@ -39,16 +40,18 @@ try {
 
   // The guide with its catalog answered as the case says, up to where the
   // garden waits for it: no time has passed on the page's clock.
-  async function guide(name, route) {
+  async function guide(name, route, { fonts = true } = {}) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     p.on("pageerror", (e) => errors.push(`${name}: ${e}`));
     await p.clock.install({ time: 0 });
     await p.clock.pauseAt(1000);
     await p.route("**/bake/catalog.json", route);
-    await p.goto(URL + "guide/");
+    // A font that never comes holds back the load event.
+    if (!fonts) await p.route(/\.(woff2?|otf|ttf)$/, () => { /* never answers */ });
+    await p.goto(URL + "guide/", { waitUntil: fonts ? "load" : "domcontentloaded" });
     // The garden has started, and its own wait for the fonts is over.
     await p.waitForFunction(() => window.__floraMargins, null, { polling: 100, timeout: 30000 });
-    await p.evaluate(() => document.fonts.ready.then(() => {}));
+    if (fonts) await p.evaluate(() => document.fonts.ready.then(() => {}));
     return p;
   }
 
@@ -102,6 +105,16 @@ try {
     r = await plants(p);
     check(oneASide(r), `hanging: plants ${shown(r)}`);
   }
+
+  // No fonts: the content comes, the fonts hang; the same bound holds.
+  p = await guide("fonts", (route) => route.continue(), { fonts: false });
+  await arrived(p);
+  await p.clock.runFor(MOST_MS - 100);
+  check(await p.evaluate(() => document.fonts.status) === "loading", "fonts: no font is on its way, so the case shows nothing");
+  check(!(await garden(p)), "fonts: a garden before the bound");
+  await p.clock.runFor(200);
+  check(await garden(p), "fonts: no garden past the bound");
+  await p.close();
 
   check(errors.length === 0, "page errors: " + errors.join("; "));
 } finally {
