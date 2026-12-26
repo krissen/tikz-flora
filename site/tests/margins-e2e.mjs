@@ -336,22 +336,24 @@ try {
       const px = await firstTile(p);
       // The cache is written after the reply: every tile drawn is in it, or
       // a minute has gone and the next visit shows what is missing.
-      await p.evaluate(async () => {
+      const kept = await p.evaluate(async () => {
         const ask = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
         const db = await ask(indexedDB.open("flora-margins"));
+        let kept = 0;
         for (let i = 0; i < 600; i++) {
-          const kept = await ask(db.transaction("tiles").objectStore("tiles").count());
+          kept = await ask(db.transaction("tiles").objectStore("tiles").count());
           if (kept >= window.__floraMargins.state.tiles.filter((t) => t.timing).length) break;
           await new Promise((r) => setTimeout(r, 100));
         }
         db.close();
+        return kept;
       });
       await p.close();
-      return { t, px };
+      return { t, px, kept };
     };
     const a = await visit(), b = await visit();
     check(!a.t?.cached && a.t?.compose > 0, `cache: the first visit did not grow its plant (${JSON.stringify(a.t)})`);
-    check(b.t?.cached === 1, `cache: the second visit grew its plant again (${JSON.stringify(b.t)})`);
+    check(b.t?.cached === 1, `cache: the second visit grew its plant again, with ${a.kept} tiles kept (${JSON.stringify(b.t)})`);
     let worst = 0;
     for (let i = 0; i < Math.min(a.px.length, b.px.length); i++) worst = Math.max(worst, Math.abs(a.px[i] - b.px[i]));
     check(a.px.length === b.px.length && worst <= 2, `cache: the cached tile differs from the drawn one by ${worst}/255`);

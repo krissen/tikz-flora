@@ -27,18 +27,21 @@ const dropped = (when) => [
 ];
 // The garden's first layout comes late in windows narrower than `width`.
 const late = (width) => [MARGINS, "whenContent(() => { laid = true; build(); });", `whenContent(() => win.setTimeout(() => { laid = true; build(); }, win.innerWidth < ${width} ? 3000 : 0));`];
-const waited = /the sheet does not show the last change/;
+// The wait named `step` ran out while the mixer said that it had grown its
+// page: on a page that is only slow it says "Growing…", or another wait runs
+// out first.
+const waited = (step) => new RegExp(`the sheet does not show the last change \\(${step}\\); the mixer says "Grown in`);
 
 const FAULTS = {
   // The mixer's sheet, e2e.mjs and pattern-keys.mjs.
-  flora: { test: "e2e", edits: [[MIXER, `pattern.name = "kikko"; changed(); }}`, `pattern.name = "kikko"; if (k === "geometry") changed(); }}`]], expect: waited },
-  retained: { test: "e2e", edits: dropped(`expression === "flora" && pattern.name && mix.leaves === 0 && mix.gyps !== 0`), expect: waited },
-  seed: { test: "e2e", edits: dropped("seed === 123"), expect: waited },
-  winter: { test: "e2e", edits: [[MIXER, "    spin = 0;\n    changed();", "    spin = 0;\n    if (COLOURWAYS[i]?.key !== \"winter\") changed();"]], expect: waited },
-  key: { test: "pattern-keys", edits: dropped(`grows.asked === 2 && pattern.name === "celtic_knot"`), expect: waited },
+  flora: { test: "e2e", edits: [[MIXER, `pattern.name = "kikko"; changed(); }}`, `pattern.name = "kikko"; if (k === "geometry") changed(); }}`]], expect: waited("back to Flora") },
+  retained: { test: "e2e", edits: dropped(`expression === "flora" && pattern.name && mix.leaves === 0 && mix.gyps !== 0`), expect: waited("Flora with a retained pattern") },
+  seed: { test: "e2e", edits: dropped("seed === 123"), expect: waited("seed typed") },
+  winter: { test: "e2e", edits: [[MIXER, "    spin = 0;\n    changed();", "    spin = 0;\n    if (COLOURWAYS[i]?.key !== \"winter\") changed();"]], expect: waited("Winter") },
+  key: { test: "pattern-keys", edits: dropped(`grows.asked === 2 && pattern.name === "celtic_knot"`), expect: waited("ends at its default") },
   // The home page's viewer, e2e.mjs.
   resize: { test: "e2e", edits: [[MARGINS, "      if (!laid) return;", "      if (!laid || doc.querySelector(\"dialog[open]\")) return;"]], expect: /not laid out again at 1400 px/ },
-  zoom: { test: "e2e", edits: [["src/lib/Lightbox.svelte", "scroller.scrollTop += z.top + fy * z.height - py;", ""]], expect: /does not keep the clicked point/ },
+  zoom: { test: "e2e", edits: [["src/lib/Lightbox.svelte", "scroller.scrollTop += z.top + fy * z.height - py;", ""]], expect: /^(?![^]*(show the large copy|zoom to full size))[^]*does not keep the clicked point/ },
   // The margin garden, margins-e2e.mjs.
   together: { test: "margins-e2e", edits: [[MARGINS, "const TOGETHER_MS = 1200;", "const TOGETHER_MS = 0;"]], expect: /a margin grows while the other/ },
   apart: { test: "margins-e2e", edits: [[MARGINS, "      together = true;\n    }", "      together = true;\n    }\n    if (runs.some((r) => !r.side.mirror && r.u > 0) === false) runs = runs.filter((r) => !r.side.mirror);"]], expect: /do not start growing together/ },
@@ -46,7 +49,7 @@ const FAULTS = {
   narrow: { test: "margins-e2e", edits: [["src/lib/Shell.svelte", "@media (min-width: 1200px)", "@media (min-width: 1000px)"], late(1200)], expect: /too narrow to inset the tool/ },
   phone: { test: "margins-e2e", edits: [[MARGINS, "      if (m < MIN_MARGIN) continue;", "      if (m < 1) continue;"], late(400)], expect: /phone: margins under/ },
   dials: { test: "margins-e2e", edits: [["src/lib/dials.js", `  root.element.dataset.floraUi = "";`, ""]], expect: /dials: the margins with the panel open/ },
-  uncached: { test: "margins-e2e", edits: [["src/lib/margins.worker.js", "store?.().catch(() => {});", ""]], expect: /the second visit grew its plant again/ },
+  uncached: { test: "margins-e2e", edits: [["src/lib/margins.worker.js", "store?.().catch(() => {});", ""]], expect: /grew its plant again, with 0 tiles kept/ },
   slowcache: { test: "margins-e2e", edits: [["src/lib/margins.worker.js", "store?.().catch(() => {});", "setTimeout(() => store?.().catch(() => {}), 3000);"]] },
 };
 

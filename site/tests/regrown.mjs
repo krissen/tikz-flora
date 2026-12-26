@@ -1,7 +1,8 @@
 // Waits until the mixer's sheet shows every change made to the panel so
-// far. A change has to have been made since the last wait on this page: a
-// control that asks for no new page fails here by timing out.
-export async function regrown(page) {
+// far. At least one of the changes made since the last wait on this page
+// has to ask for a new page, or the wait times out; that each of several
+// did is not checked. `step` names the wait in the error.
+export async function regrown(page, step) {
   try {
     await page.waitForFunction(() => {
       const g = window.__floraMixer;
@@ -10,6 +11,6 @@ export async function regrown(page) {
       return true;
     }, null, { timeout: 120000 });
   } catch (cause) {
-    throw new Error(`the sheet does not show the last change; the mixer says "${await page.locator(".status").textContent()}"`, { cause });
+    throw new Error(`the sheet does not show the last change${step ? ` (${step})` : ""}; the mixer says "${await page.locator(".status").textContent()}"`, { cause });
   }
 }

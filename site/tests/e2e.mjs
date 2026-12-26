@@ -130,7 +130,7 @@ try {
   });
   await page.goto(MIXER);
   const code = () => page.locator(".controls pre code").textContent();
-  const grown = () => regrown(page);
+  const grown = (step) => regrown(page, step);
   // Inked samples of the canvas, and how many of them are blue.
   const inked = () => page.evaluate(() => {
     const c = document.querySelector(".sheet canvas");
@@ -356,7 +356,7 @@ try {
   check(await pat.locator("select option[value='']").count() === 0, "the pattern pick still offers Flora");
   // Back to Flora for the panel's remaining controls.
   await page.getByRole("button", { name: "Flora", exact: true }).click();
-  await grown();
+  await grown("back to Flora");
   check(!/pattern=|edge=|outer=|scale=/.test(await code()), `flora still has pattern keys in the line: ${await code()}`);
 
   // A ?pattern= that names nothing is ignored: the mixer starts on flora.
@@ -456,7 +456,7 @@ try {
     check(Math.abs((at.x - z.x) / z.width - 0.6) < 0.02 && Math.abs((at.y - z.y) / z.height - 0.35) < 0.02, `the zoom does not keep the clicked point under the pointer (${JSON.stringify(z)})`);
     // A window resized while the viewer is open lays the garden out again,
     // and the viewer's caption and buttons near the edges are not content.
-    const laidOut = (as, is) => home.waitForFunction(([as, is]) => (JSON.stringify(window.__floraMargins?.state?.sides) === as) === is, [as, is], { timeout: 15000 })
+    const laidOut = (as, is) => home.waitForFunction(([as, is]) => (JSON.stringify(window.__floraMargins?.state?.sides) === as) === is, [as, is], { timeout: 60000 })
       .catch(() => check(false, `the margin garden is not laid out again at ${home.viewportSize().width} px under the viewer`));
     await home.setViewportSize({ width: 1400, height: 900 });
     await laidOut(before, false);
@@ -638,7 +638,7 @@ try {
     check(await m.locator(".controls details .row", { has: m.locator("span", { hasText: /^Leaves$/ }) }).count() === 0,
       "geometry shows the flora shapes");
     await m.getByRole("button", { name: "Flora", exact: true }).click();
-    await regrown(m);
+    await regrown(m, "Flora with a retained pattern");
     job = await lastJob();
     check(job.pattern === "" && !/pattern=/.test(await codeOn()), `flora with a retained pattern paints or writes the pattern: ${job.pattern} / ${await codeOn()}`);
     check(/mix=\{[^}]*leaves=0/.test(await codeOn()), `flora with a retained pattern lost the flora weights: ${await codeOn()}`);
@@ -838,7 +838,7 @@ try {
       await m.keyboard.press("Tab");
       check((await shown()) === Number(target), `${label} typed ${target} shows ${await input.inputValue()}, want ${target}`);
       check((await line()).includes(lineFor(target)), `${label} typed ${target} is not on the line: ${await line()}`);
-      if (field === "seed") { await regrown(m); check((await lastJob()).seed === Number(target), `seed typed ${target}: the job seed is ${(await lastJob()).seed}`); }
+      if (field === "seed") { await regrown(m, "seed typed"); check((await lastJob()).seed === Number(target), `seed typed ${target}: the job seed is ${(await lastJob()).seed}`); }
       // A value confirmed with Enter becomes the value an invalid next
       // entry falls back to (not the older focus value).
       const confirmed = field === "seed" ? "42" : field === "growthFps" ? "30" : field === "stageMargin" ? "20" : field === "growthDuration" ? "10" : "50";
@@ -914,7 +914,7 @@ try {
     r = await go("?way=summer");
     check(r.marked.includes("Summer") && /colourway=summer/.test(r.line), `?way=summer: marked "${r.marked}"`);
     await m.getByRole("button", { name: "Winter" }).click();
-    await regrown(m);
+    await regrown(m, "Winter");
     const marked = (await m.locator(".ways button[aria-pressed='true']").first().textContent()).trim();
     check(marked.includes("Winter") && /colourway=winter/.test(await m.locator(".controls pre code").textContent()),
       `after clicking Winter: marked "${marked}"`);

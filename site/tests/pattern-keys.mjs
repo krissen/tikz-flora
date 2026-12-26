@@ -258,7 +258,7 @@ else {
       // absence on the way back).
       if (pat.choices[k]) await ctl.getByRole("button", { name: String(pat.defaults[k]), exact: true }).click();
       else await ctl.locator('input[type="range"]').fill(String(pat.defaults[k]));
-      await regrown(page);
+      await regrown(page, `${k} at its default`);
       before = await sum(page);
       const v = VALUE[k] ?? (pat.choices[k] ? pat.choices[k].find((x) => x !== String(pat.defaults[k])) : String(pat.range[k][1]));
       if (pat.choices[k]) await ctl.getByRole("button", { name: v, exact: true }).click();
