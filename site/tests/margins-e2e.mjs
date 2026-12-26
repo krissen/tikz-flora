@@ -357,10 +357,29 @@ try {
     await ctx.close();
   }
 
+  // Once laid out, a taller page grows more plants below the ones it has,
+  // and a new width lays the garden out again.
+  {
+    const p = await open("");
+    await p.locator(".flora-margins").waitFor({ state: "attached", timeout: 30000 });
+    const before = await state(p);
+    await p.evaluate(() => { document.body.style.paddingBottom = "6000px"; });
+    await p.waitForFunction((n) => window.__floraMargins.state.runs.length > n, before.runs.length, { timeout: 30000 }).catch(() => {});
+    const taller = await state(p);
+    check(taller.runs.length > before.runs.length && taller.runs.some((r) => r.y > 0),
+      `taller page: plants ${JSON.stringify(taller.runs.map((r) => [r.mirror, r.y, r.h]))}`);
+    const margins = (s) => JSON.stringify(s.sides.map((sd) => sd.m));
+    await p.setViewportSize({ width: 1600, height: 800 });
+    await p.waitForFunction((m) => JSON.stringify(window.__floraMargins.state.sides.map((sd) => sd.m)) !== m, margins(before), { timeout: 30000 }).catch(() => {});
+    const wider = await state(p);
+    check(margins(wider) !== margins(before), `wider window: the margins stay ${margins(wider)}`);
+    await p.close();
+  }
+
   // Stopping removes the garden and its hook.
   {
     const p = await open("");
-    await p.waitForFunction(() => window.__floraMargins, null, { timeout: 30000 });
+    await p.locator(".flora-margins").waitFor({ state: "attached", timeout: 30000 });
     const gone = await p.evaluate(() => {
       window.__floraMargins.stop();
       return !document.querySelector(".flora-margins") && !window.__floraMargins;
