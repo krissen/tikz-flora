@@ -206,7 +206,7 @@ test-lua54:
 site-bake seed="3" CW="site/src/lib/colourways.json": (site-bake-data seed) (site-bake-pictures seed CW)
     printf '{"source":"%s","dirty":%s,"baked":"%s"}\n' "$(git rev-parse HEAD)" "$(git status --porcelain | grep -q . && echo true || echo false)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > site/public/bake/stamp.json
 
-# The half of site-bake the site's tests need, a few minutes: the zip and
+# The half of site-bake the site's tests need, about two minutes: the zip and
 # public/bake/ (what the mixer reads).
 site-bake-data seed="3":
     rm -rf site/public/bake build/site-bake
@@ -254,7 +254,7 @@ site-bake-data seed="3":
     printf '%s\n' '[{"layout":"left","page":4,"label":"Left","project":"article"},{"layout":"right","page":3,"label":"Right","project":"article"},{"layout":"centered","page":6,"label":"Centred","project":"article"},{"layout":"split","page":4,"label":"Split","project":"article"},{"layout":"title","page":1,"label":"Title","project":"article"},{"layout":"surround","page":2,"label":"Surround","project":"article"},{"layout":"perimeter","page":2,"label":"Perimeter","project":"article"},{"layout":"flank","page":11,"label":"Flank","project":"article"},{"layout":"wreath","page":12,"label":"Wreath","project":"article"},{"layout":"bouquet","page":13,"label":"Bouquet","project":"article"},{"layout":"scrollwork","page":14,"label":"Scrollwork","project":"article"},{"layout":"left","page":21,"label":"Left","project":"beamer"},{"layout":"right","page":21,"label":"Right","project":"beamer"},{"layout":"centered","page":21,"label":"Centred","project":"beamer"},{"layout":"split","page":21,"label":"Split","project":"beamer"},{"layout":"surround","page":21,"label":"Surround","project":"beamer"},{"layout":"perimeter","page":21,"label":"Perimeter","project":"beamer"},{"layout":"title","page":22,"label":"Title","project":"beamer"},{"layout":"flank","page":22,"label":"Flank","project":"beamer"},{"layout":"wreath","page":22,"label":"Wreath","project":"beamer"},{"layout":"bouquet","page":22,"label":"Bouquet","project":"beamer"},{"layout":"scrollwork","page":22,"label":"Scrollwork","project":"beamer"}]' > site/public/bake/manifest.json
     texlua tools/catalog.lua > site/public/bake/catalog.json
 
-# The other half, most of an hour: public/img/ and public/media/, made from
+# The other half, about six minutes: public/img/ and public/media/, made from
 # what site-bake-data left in build/site-bake and public/bake.
 site-bake-pictures seed="3" CW="site/src/lib/colourways.json":
     rm -rf site/public/img site/public/media site/public/bake/stamp.json

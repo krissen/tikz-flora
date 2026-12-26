@@ -4,8 +4,8 @@ name: site
 # engine. The bake job makes the data, builds the site, runs the tests that
 # take seconds and hands the build to the jobs with the long ones
 # (site/tests/workflow-test.mjs checks that every test has a job). The
-# pictures take most of an hour to bake and are taken from the published
-# site instead.
+# pictures take about three times as long to bake as the data, and are taken
+# from the published site instead.
 # e2e runs when site/ or this file changes, and when the workflow is started
 # by hand, as it is before the site is published (gh workflow run site.yml
 # --ref BRANCH); a change to the engine alone runs the rest.
