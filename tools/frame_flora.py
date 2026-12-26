@@ -80,6 +80,11 @@ TITLES = {
     "formwidth-pinwheel": "pinwheel at each density, 6 to 10 mm",
     "formwidth-corners": "corners at each density, 6 to 10 mm",
     "vinewidth": "perimeterflora=vine: 5 to 8 mm, and 12 mm in margins 25/10/8/12 (4.8 mm): none under 6 mm",
+    "surround-margins": "surround at even margins of 5 to 30 mm",
+    "surround-top": "surround under a frame title, even margins of 8 to 30 mm",
+    "surround-theme": "surround on a theme's slide, right margin 10 mm or as wide as the left",
+    "surround-class": "The other margin layouts at even margins of 12, 16 and 25 mm",
+    "surround-cases": "layout=surround: före och efter ändringen (samma frö; grått = textytan, mörkare = rubrik och textrader)",
     "cfix": "C corners and vine (prototype): as first drawn and fixed (no runners, vine into the arms)",
     "choice": "The vine as the engine draws it, and the prototypes A, C and D at their best (16:9, 12 mm)",
 }
@@ -244,6 +249,8 @@ def tile(out, r, width):
     tb = box(r["title"])
     if tb:
         rect(tb, fill="#3a4148" if dark else "#c9c6bf")
+    for ln in filter(None, (r.get("lines") or "").split(";")):
+        rect(box(ln), fill="#2c3238" if dark else "#d6d3cc")
     rb = box(r["reserve"])
     if rb:
         rect(rb, outline="#d08a8a")
@@ -251,7 +258,7 @@ def tile(out, r, width):
     dr = ImageDraw.Draw(base)
     # The band as laid (the asked width, or less where a margin is narrower), dashed.
     b = float(r["band_pt"])
-    pts = [(b, b), (W - b, b), (W - b, H - b), (b, H - b), (b, b)]
+    pts = [] if b == 0 else [(b, b), (W - b, b), (W - b, H - b), (b, H - b), (b, b)]
     for (x0, y0), (x1, y1) in pairwise(pts):
         n = max(1, int(max(abs(x1 - x0), abs(y1 - y0)) * k / 8))
         for i in range(0, n, 2):

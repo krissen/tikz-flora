@@ -97,13 +97,17 @@ for _,part in ipairs(actual.parts) do
   end
 end
 H.check(attached>1000,'seed3: regression no longer exercises dense sprays')
--- Turned frames no longer inherit the page's top inset as a local limit.
--- The titled frame's head mark is painted after its header clip ends, so
--- the 24 pt inset, not the clip, bounds it: its band grows from 12.02 pt
--- (a 12.02 pt mark, area 6256.48) to 16.00 pt, and the 16.00 pt mark adds
--- 139.60 instead of 104.00. Left out under the earlier 16 pt minimum the
--- area was 6152.48; placed as before #23, 6157.48.
-H.check(math.abs(actual.area-6292.08)<.01,'support metadata changed measured painted area')
+-- The parents given to the parts order their growth and nothing else: the
+-- same page planned without them measures the same painted area.
+local part=P.part
+P.part=function(pt,kind,anchor,birth,duration,fn,stem,support)
+  return part(pt,kind,anchor,birth,duration,fn,stem,support and {no_area=support.no_area,sweep=support.sweep})
+end
+Paint.reset_resources()
+local bare=P.plan(fixture)
+P.part=part
+for _,p in ipairs(bare.parts) do H.check(p.support==nil,'seed3: a part of the bare plan has a parent') end
+H.check(bare.area>0 and math.abs(actual.area-bare.area)<.01,'support metadata changed measured painted area')
 H.check(#P.stages(actual,4)==4,'seed3 overlay stages rejected')
 Paint.reset_resources()
 local ordinary=Compose.page(fixture)

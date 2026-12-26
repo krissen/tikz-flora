@@ -422,13 +422,15 @@ function Grow.details(g, rng, ctx)
   local reach = reach_map(g)
   for _, st in ipairs(ctx.stems) do reach.add(st, 4) end
   local f, nx, c = g.f, g.nx, g.c
+  -- No stem is added below, so the cells close to one stay the same.
+  local near = {}
+  for _, k in ipairs(reach.keys) do if reach.sd[k] < 22 then near[#near + 1] = k end end
   local rejected, made = {}, 0
   for iter = 1, 300 do
     if made >= cfg.sprays then break end
     local best, bi = -1, nil
-    local sdm = reach.sd
-    for _, k in ipairs(reach.keys) do
-      if f[k] > best and sdm[k] < 22 and not rejected[k] then best, bi = f[k], k end
+    for _, k in ipairs(near) do
+      if f[k] > best and not rejected[k] then best, bi = f[k], k end
     end
     if not bi or best < 3.5 then break end
     local x, y = (bi % nx + 0.5) * c, (bi // nx + 0.5) * c

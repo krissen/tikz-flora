@@ -853,6 +853,73 @@ do
   H.check(Serial.encode(a:place(sets[2])) == Serial.encode(b:place(sets[2])), "surround: one layout serves any lines")
 end
 
+-- Surround's frames follow the lines only where these tell of a running
+-- head: the header clip is on and the page does not say. The marks placed
+-- alone are the page's own either way, and where the lines tell nothing
+-- pages that differ in them share a layout.
+do
+  local MM, PW, PH = 72 / 25.4, 453.5, 255.1
+  local Grow, Paint, Serial = require("flora.grow"), require("flora.paint"), require("flora.serial")
+  local function page(c)
+    local x0, y1 = 12 * MM, PH - c.top * MM
+    return { width = PW, height = PH, layout = "surround", header = "margin", seed = 3, page = 1, ornaments = {}, reserve = {},
+      text = { x0 = x0, y0 = x0, x1 = PW - x0, y1 = y1 }, header_y = y1, header_right = x0 + 60,
+      frametitle = true, frametitle_height = c.title, body_top = y1 - c.title, running_head = c.head,
+      lines = { { x0 = x0, y0 = y1 - c.title + 3, x1 = x0 + 60, y1 = y1 - 3 },
+        c.above and { x0 = PW - x0 - 60, y0 = y1 + 18, x1 = PW - x0, y1 = y1 + 25 } or nil },
+      tune = { gesture = { header_clip = c.clip, header_gap = 12, top_inset = 0 } } }
+  end
+  local function listed(marks)
+    local out = {}
+    for i, m in ipairs(marks) do out[i] = { m.y, m.size, m.rule or false } end
+    return Serial.encode(out)
+  end
+  -- The marks C.page places, the plants' growth left out.
+  local function own(spec)
+    local saved, marks, header_mark = {}, {}, Compose.header_mark
+    for _, k in ipairs({ "node_leaves", "tips", "holes", "details" }) do saved[k], Grow[k] = Grow[k], function() end end
+    Compose.header_mark = function(...)
+      local m, band, why = header_mark(...)
+      if m then marks[#marks + 1] = m end
+      return m, band, why
+    end
+    Paint.reset_resources()
+    local ok, err = pcall(Compose.page, spec)
+    Compose.header_mark = header_mark
+    for k, fn in pairs(saved) do Grow[k] = fn end
+    assert(ok, err)
+    return marks
+  end
+  local told, n = 0, 0
+  for _, g in ipairs({ { 12, 50 }, { 16, 30 } }) do
+    for _, clip in ipairs({ 0, 1 }) do
+      for _, head in ipairs({ "true", "false", "unset" }) do
+        local at = {}
+        for _, above in ipairs({ false, true }) do
+          local c = { top = g[1], title = g[2], clip = clip, above = above }
+          if head ~= "unset" then c.head = head == "true" end
+          local tag = string.format("surround, top %d mm, clip %d, running_head %s, %s", g[1], clip, head, above and "a line above" or "no line above")
+          local marks = own(page(c))
+          H.check(listed(Compose.header_marks(page(c))) == listed(marks), tag .. ": the marks placed alone are not the page's")
+          at[#at + 1], n = page(c), n + #marks
+        end
+        local decide = clip == 1 and head == "unset"
+        H.check(Tune._with(at[1].tune, function() return Frames.follows_lines(at[1]) end) == decide,
+          string.format("surround, clip %d, running_head %s: follows the lines or not", clip, head))
+        local a = Compose.mark_layout(at[1]):place(at[2].lines)
+        local b = Compose.mark_layout(at[2]):place(at[2].lines)
+        if not decide then
+          H.check(listed(a) == listed(b), string.format("surround, clip %d, running_head %s: pages that differ in their lines share no layout", clip, head))
+        elseif listed(a) ~= listed(b) then
+          told = told + 1
+        end
+      end
+    end
+  end
+  H.check(n > 0 and told > 0, "no page's marks depend on the line above")
+  print(string.format("surround's marks by its lines: %d marks, %d pages told of a head", n, told))
+end
+
 -- Marks painted alone under the progression API (Progression.plan, render)
 -- and on a "watch it grow" frame (spec.grow): each mark is recorded as the
 -- full page records it, one ornaments part born with the unanchored

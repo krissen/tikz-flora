@@ -115,7 +115,8 @@ venv:
 
 # Flora round the paper's edge (tools/frame_flora.lua and .py): SET is
 # measure (today's layout=perimeter and surround, three papers, three band
-# widths, with and without a title) or a sheet of the band prototypes
+# widths, with and without a title), surround-cases and its kin (surround
+# in narrow margins and under a title) or a sheet of the band prototypes
 # (tools/frame_flora.lua lists the sets). Writes OUT/SET/: the pages,
 # measure.tsv and summary.md (where the ink lies on each side, in mm, how
 # much of it is solid, the seconds) and sheet.png. SEEDS is a

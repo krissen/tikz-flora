@@ -96,10 +96,7 @@ local function hero_at(spec, m, cfg)
   -- rule, so the bloom fills the top corner of the page up to the paper's
   -- edge (its projected top kept HERO_TOP pt inside it).
   local _, rh = F.tilt(0, 0, R, Tune.hero.tilt)
-  local clip_y
-  if (Tune.gesture.header_clip or 0) > 0 and spec.frametitle and spec.header_y then
-    clip_y = spec.header_y - (Tune.gesture.header_gap or 0)
-  end
+  local clip_y = Frames.header_clip_y(spec)
   local hy
   if spec.header == "body" and spec.body_top then
     -- The whole bloom sits below the measured title, not across it.
@@ -135,9 +132,17 @@ function C.bloom_extent()
 end
 local function bloom_oval(spec)
   local x, y, R = table.unpack(hero_at(spec, Layout.margins(spec), Tune.compose))
+  local k = spec.scale or 1
+  x, y, R = x * k, y * k, R * k
   local side, down, up = C.bloom_extent()
   return { x = x, y = y, side = side * R, down = down * R, up = up * R }
 end
+
+-- The spec a plant's running-head mark is placed and painted by. The mark
+-- belongs to the page's head: when the plant is scaled (frames.lua's
+-- surround), that is the plant's frame at the page's own size, and the
+-- mark is measured in the page's pt.
+local function at_size(spec) return spec.at_size or spec end
 
 -- What a plant spec's mark must keep clear of besides its band: the
 -- reserved boxes, which clip the page (C.frames), and the forbidden corner
@@ -147,12 +152,12 @@ end
 -- a mark a reserve has pushed onto the bloom; gesture.mark_over_bloom
 -- turns that off.
 local function mark_obstacles(spec)
-  local out = {}
-  for _, r in ipairs(spec.reserve or {}) do out[#out + 1] = { r[1], r[2], r[3], r[4] } end
+  local out, page = {}, at_size(spec)
+  for _, r in ipairs(page.reserve or {}) do out[#out + 1] = { r[1], r[2], r[3], r[4] } end
   local reserved = #out > 0 and (Tune.gesture.mark_over_bloom or 0) <= 0
   if reserved then out.unreserved, out.bloom = {}, bloom_oval(spec) end
-  if spec.clip_x1 then
-    out[#out + 1] = { spec.clip_x1, 0, spec.width, spec.clip_y1 or spec.height }
+  if page.clip_x1 then
+    out[#out + 1] = { page.clip_x1, 0, page.width, page.clip_y1 or page.height }
     if reserved then out.unreserved[1] = out[#out] end
   end
   return out
@@ -311,17 +316,10 @@ end
 -- push onto the corner bloom is left out too, and "bloom" returned third,
 -- unless gesture.mark_over_bloom keeps it there.
 function C.header_mark(spec, inset, clip_y)
-  local ceil, x0, x1, hx = mark_bounds(spec, inset, clip_y)
-  return mark_at(spec.lines, spec.stem_runs, ceil, x0, x1, hx, Tune.gesture.mark_min,
+  local page = at_size(spec)
+  local ceil, x0, x1, hx = mark_bounds(page, inset, clip_y)
+  return mark_at(page.lines, page.stem_runs, ceil, x0, x1, hx, Tune.gesture.mark_min,
     mark_reach(), mark_obstacles(spec))
-end
-
--- The margin-mode header clip's line (gesture.header_clip) for a plant
--- spec, or nil.
-local function header_clip_y(spec)
-  if (Tune.gesture.header_clip or 0) > 0 and spec.frametitle and spec.header_y then
-    return spec.header_y - (Tune.gesture.header_gap or 0)
-  end
 end
 
 -- Where a plant spec's mark goes (C.header_mark), or nil: against the page
@@ -329,21 +327,25 @@ end
 -- ends, against that clip.
 local function mark_place(spec, held)
   if not spec.header_y then return nil end
-  local inset = spec.top_inset or Tune.gesture.top_inset or 0
-  return C.header_mark(spec, inset, not held and header_clip_y(spec) or nil)
+  local page = at_size(spec)
+  local inset = page.top_inset or Tune.gesture.top_inset or 0
+  return C.header_mark(spec, inset, not held and Frames.header_clip_y(page) or nil)
 end
 
 -- The mark at `place` for a plant spec, as a function of a painter: its
 -- rule, then an ornament of the header slot, its kind and drawing taken
 -- from the plant's stream `rng`.
 local function mark_painter(spec, rng, place)
-  local hx, hy, r = spec.text.x0 - 6, place.y, place.size / 2
+  local hx, hy, r = at_size(spec).text.x0 - 6, place.y, place.size / 2
   local mark = Orn.pick(rng:fork("choose header"), "header", spec.ornaments)
   return function(pt)
+    local base, k = pt.frame_fn, spec.scale
+    if k then pt:frame(function(x, y) return base(x / k, y / k) end) end
     if place.rule then
       pt:stroke(G.polyline({ { place.rule[1], hy }, { place.rule[2], hy } }), pal.ink, 0.4, 0.9)
     end
     if mark then Orn.draw(mark, pt, rng:fork("header"), { hx - r, hy - r, hx + r, hy + r }) end
+    if k then pt:frame(base) end
   end
 end
 
@@ -378,6 +380,7 @@ function C.stem_runs(frames, spec)
       own[#own + 1] = { math.min(ax, bx), math.min(ay, by), math.max(ax, bx), math.max(ay, by) }
     end
     f.spec.stem_runs = own
+    if f.spec.at_size then f.spec.at_size.stem_runs = page end
   end
 end
 
@@ -805,13 +808,14 @@ end
 
 -- Clip plants at the header boundary: the measured body top in body mode,
 -- or the running head's bottom when gesture.header_clip is set. Title
--- furniture stays outside the margin-mode clip.
-local function header_clip(pt, spec)
+-- furniture stays outside the margin-mode clip. `line`, when given, is
+-- where the page's layout puts that clip (frames.lua).
+local function header_clip(pt, spec, line)
   local y, through
   if spec.header == "body" and spec.body_top then
     y, through = spec.body_top, true
-  elseif (Tune.gesture.header_clip or 0) > 0 and spec.header_y and spec.frametitle then
-    y, through = spec.header_y - (Tune.gesture.header_gap or 0), false
+  else
+    y, through = line or Frames.header_clip_y(spec), false
   end
   if not y then return nil end
   local w = spec.width
@@ -898,7 +902,8 @@ end
 -- block, not on the lines, so the layout depends on everything in the spec
 -- but its lines, and pages that differ only in their lines can share one.
 -- Where the frames follow the lines (Frames.follows_lines: flank's column,
--- the bouquet's and the crowns' title block), the layout is built from
+-- the bouquet's and the crowns' title block, and surround's running head
+-- where only the lines tell of one), the layout is built from
 -- spec.lines, as the page's frames are: `lines` then set only the marks'
 -- floors, and a layout is shared only by pages whose spec.lines are alike.
 --
@@ -918,21 +923,22 @@ MarkLayout.__index = MarkLayout
 
 function C.mark_layout(spec)
   local s = deep_copy(spec)
-  if not Frames.follows_lines(s) then s.lines = nil end
   s._placing = true  -- the frames are for placing marks, not painting (frames.lua)
   local frames = {}
   -- A page filled with a pattern grows no plant, so it has no mark.
   if s.pattern and require("flora.pattern").applies(s) then return setmetatable({ frames = frames }, MarkLayout) end
   Tune._with(s.tune, function()
+    if not Frames.follows_lines(s) then s.lines = nil end
     local held = marks_held(s)
     for k, f in ipairs(page_frames(s)) do
       local fs = f.spec
       if fs.header_y then
         local function bounds()
-          local inset = fs.top_inset or Tune.gesture.top_inset or 0
-          local ceil, x0, x1, hx = mark_bounds(fs, inset, not held and header_clip_y(fs) or nil)
-          frames[#frames + 1] = { frame = k, inv = f.map and Frames.invert(f.map), w = fs.width, h = fs.height,
-            ceil = ceil, x0 = x0, x1 = x1, hx = hx, runs = fs.stem_runs, min = Tune.gesture.mark_min,
+          local page = at_size(fs)
+          local inset = page.top_inset or Tune.gesture.top_inset or 0
+          local ceil, x0, x1, hx = mark_bounds(page, inset, not held and Frames.header_clip_y(page) or nil)
+          frames[#frames + 1] = { frame = k, inv = page == fs and f.map and Frames.invert(f.map) or nil, w = page.width, h = page.height,
+            ceil = ceil, x0 = x0, x1 = x1, hx = hx, runs = page.stem_runs, min = Tune.gesture.mark_min,
             reach = math.max(MARK_SIZE, Tune.gesture.mark_min) + MARK_INK,
             kind_reach = mark_reach(), obstacles = mark_obstacles(fs) }
         end
@@ -1113,7 +1119,7 @@ function C.frames(spec)
     })
   end
   -- A perimeter band runs to the paper's top, past the header clip.
-  local clip = not C.perimeter_page(spec) and header_clip(pt, spec) or nil
+  local clip = not C.perimeter_page(spec) and header_clip(pt, spec, frames.clip_y) or nil
   if spec.marks_only then
     paint_marks(pt, spec, frames, clip)
     for _ in ipairs(spec.reserve or {}) do pt:clip_end() end

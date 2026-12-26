@@ -153,17 +153,36 @@ local function guide(rng, m, hero, W, gest, cfg, avoid)
   return pts, { xr, rise_y }, cap
 end
 
+-- How near its cap the steered stem is there, pt, and the radii tried where
+-- a bend has to fit: each this share of the last, none under the least.
+local ARRIVED, BEND_STEP, BEND_LEAST = 14, 0.9, 30
+
+-- Steer the main stem along `guide_pts` to its cap. Where the hero sits low
+-- for the tightest bend, the stem swings past the cap and never reaches it;
+-- with `fits` it then takes the widest bend that arrives.
+local function steer(guide_pts, cap, fits, cfg, avoid)
+  local len, heading = G.length(guide_pts) * 1.3, G.angle(guide_pts[1], guide_pts[2])
+  local function along(radius)
+    return G.pursue(guide_pts[1], heading, avoiding(G.follow(guide_pts, cfg.lookahead, ARRIVED), avoid), {
+      len = len, kmax = 1 / radius, dk = 1 / radius / cfg.bend_ease, step = 2,
+    })
+  end
+  local radius = cfg.bend_radius
+  local pts = along(radius)
+  while fits and G.dist(pts[#pts], cap) >= ARRIVED and radius * BEND_STEP >= BEND_LEAST do
+    radius = radius * BEND_STEP
+    pts = along(radius)
+  end
+  return pts
+end
+
 -- Grow the main stem, around rectangle `avoid` if given. Returns the
 -- stem, the corner point (where the rise begins) and the cap under the
 -- hero.
 function P.main(rng, m, hero, W, gest, avoid)
   local cfg = Tune.plant
   local gpts, corner, cap = guide(rng, m, hero, W, gest, cfg, avoid)
-  local kmax = 1 / cfg.bend_radius
-  local target_at = avoiding(G.follow(gpts, cfg.lookahead, 14), avoid)
-  local pts = G.pursue(gpts[1], G.angle(gpts[1], gpts[2]), target_at, {
-    len = G.length(gpts) * 1.3, kmax = kmax, dk = kmax / cfg.bend_ease, step = 2,
-  })
+  local pts = steer(gpts, cap, m.bend_fits, cfg, avoid)
   -- The last stretch arrives at the cap heading for the bloom's centre, so
   -- the stem meets the hero from below whatever its heading was.
   local tail = pts[#pts]
@@ -180,6 +199,16 @@ function P.main(rng, m, hero, W, gest, avoid)
         local d = q[1] - pad
         q[1] = pad + 0.5 * (d + math.sqrt(d * d + 36))
       end
+    end
+  end
+  -- The same on the text's side, above the foot. Where the text block
+  -- leaves no foot the run lies over it, and the limit eases in past the
+  -- corner.
+  if m.text_pad then
+    for _, q in ipairs(pts) do
+      local d = m.text_pad - q[1]
+      local on = m.foot > m.y0 and (q[2] > m.foot and 1 or 0) or G.smoothstep(m.y0 + 14, m.y0 + 100, q[2])
+      q[1] = q[1] + (m.text_pad - 0.5 * (d + math.sqrt(d * d + 36)) - q[1]) * on
     end
   end
   local st = P.stem(pts, cfg.root_width, cfg.root_width * 0.8)

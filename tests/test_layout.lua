@@ -30,8 +30,11 @@ do
               math.min(f.spec.width,math.max(a,c)), math.min(f.spec.height,math.max(b,d)) }
             if q[1]<q[3] and q[2]<q[4] then expected[#expected+1]=q end
           end
-          H.check(Serial.encode(f.spec.reserve)==Serial.encode(expected), name .. ': reservation not mapped/clipped')
-          if f.map[4] ~= 1 then
+          -- To a hair: a scaled frame (surround's) divides where this multiplies.
+          local off = #f.spec.reserve == #expected and 0 or math.huge
+          for i, q in ipairs(expected) do for j = 1, 4 do off = math.max(off, math.abs((f.spec.reserve[i] or q)[j] - q[j])) end end
+          H.check(off < 1e-9, name .. ': reservation not mapped/clipped')
+          if f.map[4] <= 0 then
             local _,m = Layout.region(f.spec)
             H.check(f.spec.top_inset==0 and m.y1==f.spec.height-(f.spec.edge or 16)-6,
               name .. ': page inset leaked into a turned frame')
@@ -252,6 +255,69 @@ do
   H.check(lowered < top - 47.5, string.format("upper crown ignores the inset: %.1f", lowered))
   H.check(math.abs((plain - lowered) - 48) < 2,
     string.format("inset moves the crown by %.1f pt, not 48", plain - lowered))
+end
+
+-- Surround in a side margin under 8 mm is drawn, and told of in the log;
+-- in a wider one, in another layout or under a pattern it is not.
+do
+  local function told(x0, layout, pattern)
+    return Frames.narrow({ width = 400, height = 300, text = { x0 = x0, y0 = 40, x1 = 360, y1 = 260 }, layout = layout, pattern = pattern })
+  end
+  H.check((told(22.5, "surround") or ""):find("side margin of 7.9 mm: under 8 mm", 1, true) ~= nil, "a 7.94 mm margin is not told: " .. tostring(told(22.5, "surround")))
+  H.check(told(22.8, "surround") == nil and told(20, "left") == nil and told(20, nil) == nil and told(20, "surround", "kikko") == nil,
+    "a margin wide enough, another layout or a pattern is told of")
+end
+
+-- Surround's scales follow its margins without a jump: a foot under 6 mm or
+-- a top under 4 mm lets go of the scale by degrees, down to half of that.
+do
+  local MM = 72 / 25.4
+  local function scales(foot, top)
+    local fs = Frames.of({ width = 595, height = 842, layout = "surround", seed = 1, lines = {}, reserve = {},
+      text = { x0 = 25 * MM, x1 = 595 - 25 * MM, y0 = foot * MM, y1 = 842 - top * MM } })
+    return math.abs(fs[1].map[1]), math.abs(fs[2].map[1])
+  end
+  local l0, r0 = scales(0.1, 0.1)
+  for i = 2, 300 do
+    local mm = i / 10
+    local l, r = scales(mm, mm)
+    H.check(math.abs(l - l0) < 0.035 and math.abs(r - r0) < 0.035, string.format("a scale jumps at %.1f mm: %.2f to %.2f, %.2f to %.2f", mm, l0, l, r0, r))
+    l0, r0 = l, r
+  end
+  for _, c in ipairs({ { 3, 2, 1, 1 }, { 6, 4, 0.4, 0.4 }, { 20, 20, 20 * MM / 70, 20 * MM / 70 }, { 30, 30, 1, 1 } }) do
+    local l, r = scales(c[1], c[2])
+    H.check(math.abs(l - c[3]) < 1e-6 and math.abs(r - c[4]) < 1e-6, string.format("a foot of %d mm and a top of %d give %.2f and %.2f", c[1], c[2], l, r))
+  end
+end
+
+-- Beside a title that takes the text block's whole width surround has no
+-- top, and the log says so: once a document, whoever paints the page.
+do
+  local function told(right, layout, header, pattern)
+    return Frames.topless({ width = 400, height = 300, text = { x0 = 60, y0 = 40, x1 = 360, y1 = 260 }, header = header or "body",
+      header_right = right, layout = layout or "surround", pattern = pattern })
+  end
+  H.check(told(400) ~= nil and told(360) ~= nil, "a title across the page is not told of")
+  H.check(told(340) == nil and told(nil) == nil and told(400, "left") == nil and told(400, "surround", nil, "kikko") == nil,
+    "a title that leaves room, another layout or a pattern is told of")
+
+  local Flora = require("flora.init")
+  local log, tex_was, texio_was, paint = {}, _G.tex, _G.texio, Compose.page
+  _G.tex = { sprint = function() end, error = function(m) error(m) end }
+  _G.texio = { write_nl = function(_, s) log[#log + 1] = s end }
+  Compose.page = function() return { defs = {}, out = {} } end
+  Flora.setup("layout=surround, header=body")
+  local painted = {}
+  for page = 1, 3 do
+    Flora.page({ width = "364pt", height = "273pt", text_x0 = "71pt", text_x1 = "336pt", text_y0 = "20pt", text_y1 = "273pt", seed = "3", page = page,
+      prepare_spec = function(spec) spec.frametitle, spec.header_right = page > 1, page > 1 and 364 or nil end,
+      render_page = function(spec) painted[page] = spec.header_right or 0; return true end })
+  end
+  _G.tex, _G.texio, Compose.page = tex_was, texio_was, paint
+  local n = {}
+  for _, l in ipairs(log) do if l:find("without its top", 1, true) then n[#n + 1] = l end end
+  H.check(painted[1] == 0 and painted[3] == 364, "the log's pages have other titles than asked")
+  H.check(#n == 1 and n[1]:find("flora: page 2 ", 1, true) == 1, "the missing top is not told of once, on its first page: " .. table.concat(n, "; "))
 end
 
 -- gesture.header_clip clips margin-mode plants at the running head, and

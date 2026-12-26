@@ -176,6 +176,7 @@ end
 -- the lower-left corner). Set from TeX with \florareserve; they apply to
 -- every page shipped after the call.
 M.reserve = {}
+M._told = {}  -- what the log has been told of once (M.page)
 
 function M.add_reserve(x0, y0, x1, y1)
   M.reserve[#M.reserve + 1] = { pt_of(x0), pt_of(y0), pt_of(x1), pt_of(y1) }
@@ -287,6 +288,17 @@ function M.page(a)
     local Compose = require("flora.compose")
     local ok, _, _, left_out = pcall(Compose.header_marks, spec)
     if ok and left_out > 0 then texio.write_nl("log", string.format("flora: page %d %s", a.page, Compose.MARK_LEFT_OUT)) end
+  end
+  -- Each once a document, however many pages it holds for, and protected
+  -- alike.
+  for _, what in ipairs({ "narrow", "topless" }) do
+    if not M._told[what] then
+      local ok, told = pcall(require("flora.frames")[what], spec)
+      if ok and told then
+        M._told[what] = true
+        texio.write_nl("log", string.format("flora: page %d %s", a.page, told))
+      end
+    end
   end
   if not a.render_page and #(spec.reserve or {}) == 0
       and (not a.background_height or pt_of(a.background_height) == 0)

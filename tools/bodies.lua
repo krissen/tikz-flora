@@ -34,6 +34,12 @@
 --                two seeds. A tree without the touches' settings
 --                has nothing to compare.
 --
+-- With FLORA_BODIES_FRESH=1 the pages of slides and progression too are
+-- each painted from no PDF resources. A page names its shadings and images
+-- by how many came before it, so without this a page that changes also
+-- changes every later one of its suite; with it only the pages that
+-- themselves differ do.
+--
 -- Page counts are not stated here: a run reports each suite's count on
 -- stderr, counted from the pages it painted.
 --
@@ -93,6 +99,8 @@ local Compose = require("flora.compose")
 local Paint = require("flora.paint")
 local Settings = require("flora.settings")
 local Patterns = require("flora.patterns")
+
+local fresh = os.getenv("FLORA_BODIES_FRESH") == "1"
 
 -- `text` and the pixels of the images registered since the last call.
 local digested = setmetatable({}, { __mode = "k" })
@@ -196,6 +204,7 @@ function run.slides()
         Settings.to_spec(Settings.merge(Settings.from_spec(spec), Settings.parse(s)), spec)
         spec.layout = l
         spec.ornaments = spec.ornaments or {}
+        if fresh then Paint.reset_resources() end
         -- One page after another without resetting the PDF resources, as
         -- a document paints them: a page that leaves state behind for the
         -- next shows here.
@@ -228,6 +237,7 @@ function run.progression()
       local spec = H.page(seed, 400)
       spec.layout = layout:match("^[^:]+")
       spec.perimeter_flora = layout:match(":(.+)$")
+      if fresh then Paint.reset_resources() end
       local plan = P.plan(spec)
       out("progression", string.format("%s %d plan", layout, seed), string.format("%d parts %.6f", #plan.parts, plan.area))
       for k, st in ipairs(P.stages(plan, 8)) do

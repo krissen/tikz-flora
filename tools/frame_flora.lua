@@ -13,12 +13,17 @@
 -- vine-A4 (the vine at every width, title, edge and backdrop, beside the
 -- kikko band), vineroot (its root and meeting corners enlarged),
 -- vinewidth (the narrowest bands), alts, widths, papers, band, margins,
--- cfix and choice (the vine beside the prototypes). SEEDS (default 11) is
+-- cfix and choice (the vine beside the prototypes), surround-margins,
+-- surround-top, surround-theme and surround-cases (surround in even
+-- margins, under a title, on a theme's slide and in a few of each) and
+-- surround-class (the other margin layouts). SEEDS (default 11) is
 -- a comma-separated list of seeds. Writes OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
 -- the paper (pt), the text block, the frame title's and the reservation's
 -- boxes, the band asked (mm) and laid (pt), the seed, the md5 of the body,
--- the seconds it took, the part shown enlarged and the backdrop. OPTS is a
+-- the seconds it took, the part shown enlarged, the backdrop, how near the
+-- main stems come to the paper's sides and its foot or top and how far they
+-- reach into the text block (pt), and the measured text lines. OPTS is a
 -- comma-separated list of formscale=FORM:FACTOR, which lays Band.FORM_SCALE's
 -- factor for FORM over the engine's, to try a scale before it is set there.
 --
@@ -31,6 +36,7 @@ package.path = "./lua/?.lua;" .. package.path
 require("flora.tune").gilt_dpi = 100
 
 local B = dofile("tests/pattern_perimeter.lua")
+local Surround = dofile("tests/surround_page.lua")
 local Band = require("flora.band")
 local Compose = require("flora.compose")
 local Frames = require("flora.frames")
@@ -632,6 +638,81 @@ end
 SETS.formwidth = form_width({ "pinwheel", "corners" })
 SETS["formwidth-pinwheel"], SETS["formwidth-corners"] = form_width({ "pinwheel" }), form_width({ "corners" })
 
+-- A slide's measured page, its title and lines (tests/fixtures/slides).
+local function slide(name)
+  return function()
+    local f = assert(io.open("tests/fixtures/slides/" .. name .. ".lua"))
+    local spec = require("flora.serial").decode(f:read("a"))
+    f:close()
+    spec.pattern, spec.ornaments = nil, {}
+    spec.top_inset = spec.tune and spec.tune.gesture.top_inset or 0
+    return spec
+  end
+end
+
+-- The theme's slide, titled or not, with its own right margin of 10 mm and
+-- with one as wide as the left.
+SETS["surround-theme"] = function()
+  local out = {}
+  for _, right in ipairs({ 10, 25.1 }) do
+    for _, titled in ipairs({ true, false }) do
+      local it = item(string.format("25/%g mm", right), titled and "title" or "no title", "16:9", right, titled, "surround")
+      it.slide, it.unbanded = function() return Surround.theme(titled, right) end, true
+      out[#out + 1] = it
+    end
+  end
+  return out
+end
+
+-- Surround in narrow and uneven margins and under a title, and on a
+-- theme's slide.
+SETS["surround-cases"] = function()
+  local out = {}
+  for _, r in ipairs({
+    { "16:9, rubrik, 12 mm", "16:9", 12, true, nil, slide("m12_t1_169") },
+    { "16:9, rubrik, 30 mm", "16:9", 30, true, { 30, 30, 30, 30 } },
+    { "16:9, temat (25/10 mm), rubrik", "16:9", 10, true, nil, function() return Surround.theme(true, 10) end },
+    { "16:9, 12 mm", "16:9", 12, false, { 12, 12, 12, 12 } },
+    { "16:9, 25/10/8/12 mm", "16:9", 8, false, { 25, 10, 8, 12 } },
+    { "A4, rubrik, 16 mm", "A4", 16, true, { 16, 16, 16, 16 } },
+    { "A4, 12 mm", "A4", 12, false, { 12, 12, 12, 12 } },
+  }) do
+    local it = item(r[1], "surround", r[2], r[3], r[4], "surround", r[5])
+    it.slide, it.unbanded = r[6], true
+    out[#out + 1] = it
+  end
+  return out
+end
+
+-- Surround in even margins `widths` (mm), a row a paper.
+local function surround_in(widths, titled)
+  return function()
+    local out = {}
+    for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+      for _, mm in ipairs(widths) do
+        out[#out + 1] = item(p .. (titled and ", title" or ""), mm .. " mm", p, mm, titled, "surround", { mm, mm, mm, mm })
+      end
+    end
+    return out
+  end
+end
+SETS["surround-margins"] = surround_in({ 5, 6, 8, 10, 12, 16, 20, 25, 30 }, false)
+SETS["surround-top"] = surround_in({ 8, 12, 16, 22, 30 }, true)
+
+-- The other layouts that grow in a margin, at even margins of 12, 16 and
+-- 25 mm: whether the fixed measures cross the text there too.
+SETS["surround-class"] = function()
+  local out = {}
+  for _, p in ipairs({ "16:9", "A4" }) do
+    for _, l in ipairs({ "left", "right", "centered", "split", "flank" }) do
+      for _, mm in ipairs({ 12, 16, 25 }) do
+        out[#out + 1] = item(p .. ", " .. l, mm .. " mm", p, mm, false, l, { mm, mm, mm, mm })
+      end
+    end
+  end
+  return out
+end
+
 -- ------------------------------------------------------------------
 
 local outdir, setname, seeds_arg, opts_arg = arg[1], arg[2], arg[3], arg[4]
@@ -647,9 +728,10 @@ local seeds = {}
 for s in (seeds_arg or "11"):gmatch("[^,]+") do seeds[#seeds + 1] = assert(tonumber(s), "a seed must be a number: " .. s) end
 
 local tsv = assert(io.open(outdir .. "/pages.tsv", "w"))
-local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop" }
+local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop", "stem_side", "stem_foot", "stem_text", "lines" }
 tsv:write(table.concat(cols, "\t"), "\n")
 local function box(b) return b and string.format("%.2f,%.2f,%.2f,%.2f", b[1], b[2], b[3], b[4]) or "" end
+local function reach(v) return v and v < math.huge and string.format("%.1f", v) or "" end
 local n = 0
 for _, it in ipairs(SETS[setname]()) do
   for _, seed in ipairs(seeds) do
@@ -660,15 +742,17 @@ for _, it in ipairs(SETS[setname]()) do
       spec = B.spec(pattern, it.wmm, it.paper, it.edge == "border" and "border" or false, it.backdrop or "light", it.margins)
       if not it.titled then spec.frametitle, spec.lines, spec.header_y, spec.header, spec.reserve = nil, nil, nil, nil, {} end
     else
-      spec = page(it.paper, it.wmm, it.titled, it.margins, it.edge, it.backdrop)
+      spec = it.slide and it.slide() or page(it.paper, it.wmm, it.titled, it.margins, it.edge, it.backdrop)
     end
     spec.seed = seed
     local t = { spec.text.x0, spec.text.y0, spec.text.x1, spec.text.y1 }
     local title = it.titled and spec.lines and spec.lines[1]
     local reserve = spec.reserve and spec.reserve[1]
+    local lines = {}
+    for _, l in ipairs(spec.lines or {}) do if l ~= title then lines[#lines + 1] = box({ l.x0, l.y0, l.x1, l.y1 }) end end
     local t0 = os.clock()
     Paint.reset_resources()
-    local pt, laid
+    local pt, laid, stem
     local alt = it.kind:match("^alt:(.+)$")
     if alt then
       pt, laid = paint_alt(spec, alt)
@@ -681,18 +765,20 @@ for _, it in ipairs(SETS[setname]()) do
       elseif not pattern then
         spec.layout = it.kind
       end
-      pt = Compose.page(spec)
+      pt, stem = Surround.page(spec)
       local _, w = B.inner(spec, it.wmm * MM)
       laid = w
     end
     local secs = os.clock() - t0
+    if it.unbanded then laid = 0 end
     local file = string.format("p%03d", n)
     Pdf.write(outdir .. "/" .. file .. ".pdf", pt, spec.width, spec.height)
     tsv:write(table.concat({ file, it.row, it.col, it.kind, it.paper[1], string.format("%.3f", spec.width), string.format("%.3f", spec.height),
       string.format("%.3f", t[1]), string.format("%.3f", t[2]), string.format("%.3f", t[3]), string.format("%.3f", t[4]),
       title and box({ title.x0, title.y0, title.x1, title.y1 }) or "", box(reserve), tostring(it.wmm), string.format("%.3f", laid),
       tostring(seed), md5.sumhexa(pt:body()), string.format("%.2f", secs),
-      box(crop_box(it.crop, spec.width, spec.height)), it.backdrop or "light" }, "\t"), "\n")
+      box(crop_box(it.crop, spec.width, spec.height)), it.backdrop or "light",
+      reach(stem and stem.side), reach(stem and stem.foot), reach(stem and stem.text), table.concat(lines, ";") }, "\t"), "\n")
     io.stderr:write(string.format("frame_flora: %s %s | %s | seed %d: %.1f s\n", file, it.row, it.col, seed, secs))
   end
 end
