@@ -27,7 +27,7 @@ const dropped = (when) => [
 ];
 // The garden's first layout comes late in windows narrower than `width`.
 const late = (width) => [MARGINS, "whenContent(() => { laid = true; build(); });", `whenContent(() => win.setTimeout(() => { laid = true; build(); }, win.innerWidth < ${width} ? 3000 : 0));`];
-const waited = /waitForFunction: Timeout[\s\S]*regrown/;
+const waited = /the sheet does not show the last change/;
 
 const FAULTS = {
   // The mixer's sheet, e2e.mjs and pattern-keys.mjs.
