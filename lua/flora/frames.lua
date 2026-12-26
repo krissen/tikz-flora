@@ -338,9 +338,9 @@ end
 -- (shrunk), and its frame's map brings it back (enlarged).
 local MM = 72 / 25.4
 local FIT, SCALE_LEAST = 70, 0.4
--- A foot or a top lower than this holds no run of its own and does not set
--- the scale. A slide's text block goes down to the paper's foot, and the
--- foot run lies over it.
+-- A foot or a top lower than this holds no run of its own: a slide's text
+-- block goes down to the paper's foot, and the foot run lies over it. It
+-- then counts for less in the scale, and from half of this down not at all.
 local FOOT_LEAST, TOP_LEAST = 6 * MM, 4 * MM
 local UNDER_CLIP = 18
 -- How far from the paper a scaled plant's stems keep, in its own units
@@ -351,13 +351,15 @@ local STEM_EDGE = 12
 local NARROW = 8 * MM
 
 -- The scale of a plant in a side margin `col` wide, over a foot `foot` high
--- that counts from `least` up.
+-- that counts in full from `least` up.
 local function fit_scale(col, foot, least)
-  local room = foot >= least and math.min(col, foot) or col
-  return G.clamp(room / FIT, SCALE_LEAST, 1)
+  local side = G.clamp(col / FIT, SCALE_LEAST, 1)
+  local both = G.clamp(math.min(col, math.max(foot, least)) / FIT, SCALE_LEAST, 1)
+  return side + (both - side) * G.clamp(2 * foot / least - 1, 0, 1)
 end
 
--- `spec` measured in units of k pt.
+-- `spec` measured in units of k pt. Its edge and gutter are kept: they are
+-- the plant's own distances, and follow its scale.
 local function shrunk(spec, k)
   local s = {}
   for key, v in pairs(spec) do s[key] = v end

@@ -268,6 +268,28 @@ do
     "a margin wide enough, another layout or a pattern is told of")
 end
 
+-- Surround's scales follow its margins without a jump: a foot under 6 mm or
+-- a top under 4 mm lets go of the scale by degrees, down to half of that.
+do
+  local MM = 72 / 25.4
+  local function scales(foot, top)
+    local fs = Frames.of({ width = 595, height = 842, layout = "surround", seed = 1, lines = {}, reserve = {},
+      text = { x0 = 25 * MM, x1 = 595 - 25 * MM, y0 = foot * MM, y1 = 842 - top * MM } })
+    return math.abs(fs[1].map[1]), math.abs(fs[2].map[1])
+  end
+  local l0, r0 = scales(0.1, 0.1)
+  for i = 2, 300 do
+    local mm = i / 10
+    local l, r = scales(mm, mm)
+    H.check(math.abs(l - l0) < 0.035 and math.abs(r - r0) < 0.035, string.format("a scale jumps at %.1f mm: %.2f to %.2f, %.2f to %.2f", mm, l0, l, r0, r))
+    l0, r0 = l, r
+  end
+  for _, c in ipairs({ { 3, 2, 1, 1 }, { 6, 4, 0.4, 0.4 }, { 20, 20, 20 * MM / 70, 20 * MM / 70 }, { 30, 30, 1, 1 } }) do
+    local l, r = scales(c[1], c[2])
+    H.check(math.abs(l - c[3]) < 1e-6 and math.abs(r - c[4]) < 1e-6, string.format("a foot of %d mm and a top of %d give %.2f and %.2f", c[1], c[2], l, r))
+  end
+end
+
 -- Beside a title that takes the text block's whole width surround has no
 -- top, and the log says so: once a document, whoever paints the page.
 do
