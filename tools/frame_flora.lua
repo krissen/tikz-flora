@@ -36,6 +36,7 @@ package.path = "./lua/?.lua;" .. package.path
 require("flora.tune").gilt_dpi = 100
 
 local B = dofile("tests/pattern_perimeter.lua")
+local Surround = dofile("tests/surround_page.lua")
 local Band = require("flora.band")
 local Compose = require("flora.compose")
 local Frames = require("flora.frames")
@@ -649,25 +650,6 @@ local function slide(name)
   end
 end
 
--- A 16:9 slide of a presentation theme, titled or not, as its class and
--- theme measure it: margins of 25 and `right` mm, the text block down to the
--- paper's foot, the title in a box of its own at its top.
-local function theme_slide(titled, right)
-  return function()
-    local spec = page(paper_of("16:9"), 12, titled, { 25.1, right, 1.4, 5.63 })
-    local t = spec.text
-    spec.header, spec.top_inset, spec.reserve = "margin", 20, {}
-    spec.lines = { { x0 = t.x0, y0 = t.y1 - 137, x1 = t.x0 + 210, y1 = t.y1 - 128 }, { x0 = t.x0, y0 = t.y1 - 151, x1 = t.x0 + 170, y1 = t.y1 - 142 } }
-    if titled then
-      table.insert(spec.lines, 1, { x0 = t.x0, y0 = t.y1 - 41, x1 = t.x0 + 101, y1 = t.y1 - 28 })
-      spec.frametitle_height, spec.header_right = 52, t.x0 + 101
-    end
-    spec.tune = { plant = { root = 0.78, root_width = 2.2, tip_width = 1.2, stem_brush = 0.5, end_taper = 0.06, fork_ratio = 0.8 },
-      gesture = { edge = 0.10, top_inset = 20, header_clip = 1, header_gap = 12 }, compose = { hero_shift = 21 } }
-    return spec
-  end
-end
-
 -- The theme's slide, titled or not, with its own right margin of 10 mm and
 -- with one as wide as the left.
 SETS["surround-theme"] = function()
@@ -675,7 +657,7 @@ SETS["surround-theme"] = function()
   for _, right in ipairs({ 10, 25.1 }) do
     for _, titled in ipairs({ true, false }) do
       local it = item(string.format("25/%g mm", right), titled and "title" or "no title", "16:9", right, titled, "surround")
-      it.slide, it.unbanded = theme_slide(titled, right), true
+      it.slide, it.unbanded = function() return Surround.theme(titled, right) end, true
       out[#out + 1] = it
     end
   end
@@ -688,7 +670,7 @@ SETS["surround-cases"] = function()
   local out = {}
   for _, r in ipairs({
     { "16:9, rubrik, 12 mm", "16:9", 12, true, nil, slide("m12_t1_169") },
-    { "16:9, temat (25/10 mm), rubrik", "16:9", 10, true, nil, theme_slide(true, 10) },
+    { "16:9, temat (25/10 mm), rubrik", "16:9", 10, true, nil, function() return Surround.theme(true, 10) end },
     { "16:9, 12 mm", "16:9", 12, false, { 12, 12, 12, 12 } },
     { "16:9, 25/10/8/12 mm", "16:9", 8, false, { 25, 10, 8, 12 } },
     { "A4, rubrik, 16 mm", "A4", 16, true, { 16, 16, 16, 16 } },
@@ -714,7 +696,7 @@ local function surround_in(widths, titled)
   end
 end
 SETS["surround-margins"] = surround_in({ 5, 6, 8, 10, 12, 16, 20, 25, 30 }, false)
-SETS["surround-top"] = surround_in({ 12, 16, 22, 30 }, true)
+SETS["surround-top"] = surround_in({ 8, 12, 16, 22, 30 }, true)
 
 -- The other layouts that grow in a margin, at even margins of 12, 16 and
 -- 25 mm: whether the fixed measures cross the text there too.
@@ -728,38 +710,6 @@ SETS["surround-class"] = function()
     end
   end
   return out
-end
-
--- How close the page's main stems come to the paper on the sides and along
--- the foot or top, and how far into the text block they reach (0: not at
--- all), in pt on the paper: `fn` paints the page of `spec`. Nothing is
--- known of a page grown without a frame map (layout=left).
-local function stem_reach(spec, fn)
-  local Plant = require("flora.plant")
-  local main, on_frame = Plant.main, spec.on_frame
-  local W, H, t = spec.width, spec.height, copy(spec.text)
-  local frame, stems = nil, {}
-  spec.on_frame = function(f) frame = f end
-  swap(Plant, "main", function(...)
-    local st, corner, cap = main(...)
-    if frame and frame.map then stems[#stems + 1] = { st, frame.map } end
-    return st, corner, cap
-  end)
-  local ok, pt = pcall(fn)
-  Plant.main, spec.on_frame = main, on_frame
-  if not ok then error(pt, 0) end
-  local r = { side = math.huge, foot = math.huge, text = 0 }
-  for _, s in ipairs(stems) do
-    local st, m = s[1], s[2]
-    for i, q in ipairs(st.pts) do
-      local x, y = Frames.apply(m, q[1], q[2])
-      local w = Plant.width_at(st, st.cum[i]) / 2 * math.abs(m[1] + m[2])
-      local dx, dy = math.min(x, W - x) - w, math.min(y, H - y) - w
-      if dx < dy then r.side = math.min(r.side, dx) else r.foot = math.min(r.foot, dy) end
-      r.text = math.max(r.text, math.min(x - t.x0, t.x1 - x, y - t.y0, t.y1 - y) + w)
-    end
-  end
-  return pt, r
 end
 
 -- ------------------------------------------------------------------
@@ -814,7 +764,7 @@ for _, it in ipairs(SETS[setname]()) do
       elseif not pattern then
         spec.layout = it.kind
       end
-      pt, stem = stem_reach(spec, function() return Compose.page(spec) end)
+      pt, stem = Surround.page(spec)
       local _, w = B.inner(spec, it.wmm * MM)
       laid = w
     end

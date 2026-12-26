@@ -112,6 +112,7 @@ local function each_point(chunk, fn)
     fn(tonumber(a) / BP, tonumber(b) / BP)
   end
 end
+M.each_point = each_point
 
 -- Checks one page; returns its failures as { invariant, text }.
 function M.check(spec, wmm)

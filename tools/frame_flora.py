@@ -81,7 +81,7 @@ TITLES = {
     "formwidth-corners": "corners at each density, 6 to 10 mm",
     "vinewidth": "perimeterflora=vine: 5 to 8 mm, and 12 mm in margins 25/10/8/12 (4.8 mm): none under 6 mm",
     "surround-margins": "surround at even margins of 5 to 30 mm",
-    "surround-top": "surround under a frame title, even margins of 12 to 30 mm",
+    "surround-top": "surround under a frame title, even margins of 8 to 30 mm",
     "surround-theme": "surround on a theme's slide, right margin 10 mm or as wide as the left",
     "surround-class": "The other margin layouts at even margins of 12, 16 and 25 mm",
     "surround-cases": "layout=surround: före och efter ändringen (samma frö; grått = textytan, mörkare = rubrik och textrader)",
