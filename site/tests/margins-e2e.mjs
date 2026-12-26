@@ -6,13 +6,10 @@
 //
 //   just test-site      (builds first; needs Google Chrome)
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { rowGrowth, targetRow, tilesOf, MIN_MARGIN, TILE, FIRST_TILE } from "../src/lib/margins-layout.js";
-import { fetchRead } from "./fetch-read.mjs";
 import { requestFailure } from "./request-failure.mjs";
+import { serve } from "./serve.mjs";
 
 // A run is drawn in windows that cover it exactly, each a whole number of
 // birth cells from its top.
@@ -45,24 +42,14 @@ assert.equal(targetRow(4200, 800, 5000), 5000);
 assert.equal(targetRow(0, 800, 700), 700);
 for (let y = 0; y <= 4200; y += 300) assert.ok(targetRow(y, 800, 5000) >= y + 600, `the front trails the reader at ${y}`);
 
-const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = process.env.SITE_TEST_PORT_MARGINS || "4318";
-// The site's base, as Vite resolved it: the preview serves each page only
-// under it, as on GitHub Pages.
-const { default: viteConfig } = await import("../vite.config.js");
-const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
-const URL = `http://127.0.0.1:${PORT}${BASE}`;
 let failures = 0;
 const check = (ok, msg) => { if (!ok) { failures++; console.error("FAIL: " + msg); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const server = spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], { cwd: SITE, stdio: "ignore" });
+const server = await serve({ port: process.env.SITE_TEST_PORT_MARGINS });
+const URL = server.url;
 let browser;
 try {
-  for (let i = 0; i < 100; i++) {
-    try { if ((await fetchRead(URL)).ok) break; } catch { /* not up yet */ }
-    await sleep(150);
-  }
   browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
   const errors = [];
   const open = async (path, o = {}) => {
@@ -390,7 +377,7 @@ try {
   check(errors.length === 0, "page errors: " + errors.join("; "));
 } finally {
   if (browser) await browser.close();
-  server.kill();
+  await server.close();
 }
 if (failures) {
   console.error(`margins: ${failures} failure(s)`);

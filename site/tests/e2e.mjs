@@ -8,7 +8,6 @@
 //   just test-site      (bakes and builds first; needs Google Chrome)
 //   SITE_URL=https://krissen.github.io/tikz-flora/ node site/tests/e2e.mjs
 //                       (checks a deployed site instead of a local preview)
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,8 +16,8 @@ import { NUMERIC_FIELDS } from "../src/lib/state.js";
 import { fetchRead } from "./fetch-read.mjs";
 import { requestFailure } from "./request-failure.mjs";
 
+import { serve } from "./serve.mjs";
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = process.env.SITE_TEST_PORT || "4317";
 // The site's base, as Vite resolved it (vite.config.js): the local preview
 // is served under it, as on GitHub Pages. SITE_URL, when given, is the
 // published site's own root (which carries the base itself).
@@ -27,7 +26,8 @@ const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base +
 // The site's published address, from the same origin and base the pages are
 // filled from (vite.config.js).
 const SITE_URL = SITE_ORIGIN + BASE;
-const URL = process.env.SITE_URL ? (process.env.SITE_URL.endsWith("/") ? process.env.SITE_URL : process.env.SITE_URL + "/") : `http://127.0.0.1:${PORT}${BASE}`;
+const server = process.env.SITE_URL ? null : await serve({ port: process.env.SITE_TEST_PORT });
+const URL = server?.url ?? (process.env.SITE_URL.endsWith("/") ? process.env.SITE_URL : process.env.SITE_URL + "/");
 const PAGES = { home: "", mixer: "mixer/", ornaments: "ornaments/", guide: "guide/" };
 const MIXER = URL + PAGES.mixer;
 const ORNAMENTS = URL + PAGES.ornaments;
@@ -49,15 +49,8 @@ function check(cond, msg) {
   if (OPERATORS) check(JSON.stringify(OPERATORS) === JSON.stringify(ops), `flora reads ${JSON.stringify(OPERATORS)}; scene-ops.json lists ${JSON.stringify(ops)}`);
 }
 
-const server = process.env.SITE_URL ? null : spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], {
-  cwd: SITE, stdio: ["ignore", "ignore", "pipe"],
-});
 let browser;
 try {
-  for (let i = 0; i < 100; i++) {
-    try { if ((await fetchRead(URL)).ok) break; } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 150));
-  }
   // The preview is served under the base, as on Pages: anything outside it
   // is a 404, so an address built without the base cannot pass unnoticed.
   if (!process.env.SITE_URL) {
@@ -1109,7 +1102,7 @@ try {
   check(errors.length === 0, "page errors: " + errors.join("; "));
 } finally {
   if (browser) await browser.close();
-  server?.kill();
+  await server?.close();
 }
 if (failures) {
   console.error(`site: ${failures} failure(s)`);

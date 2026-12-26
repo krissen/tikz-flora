@@ -11,7 +11,7 @@
 // does) in Chrome: for each key a control exists, using it writes the key to
 // the line and changes the sheet (so the worker passes it on), and ?key=value
 // opens on it.
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { dirname, join } from "node:path";
@@ -20,11 +20,8 @@ import { patternDefaults, patternParts, patternFromQuery, colourParts, documentF
 import { effectiveState } from "../src/lib/state.js";
 import { requestFailure } from "./request-failure.mjs";
 
+import { serve } from "./serve.mjs";
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
-// The site's base, as Vite resolved it: the preview serves the mixer only
-// under it, as on GitHub Pages.
-const { default: viteConfig } = await import("../vite.config.js");
-const BASE = viteConfig.base.endsWith("/") ? viteConfig.base : viteConfig.base + "/";
 const catalog = JSON.parse(readFileSync(process.argv[2] ?? join(SITE, "public/bake/catalog.json"), "utf8"));
 const meta = { catalog };
 let failures = 0;
@@ -218,12 +215,10 @@ for (const [k, v] of Object.entries(VALUE))
   check(String(v) !== String(pat.defaults[k]), `${k}=${v} is the default (${pat.defaults[k]}), so it cannot show an effect`);
 if (!existsSync(join(SITE, "dist/mixer/index.html"))) check(false, "site/dist is not built (npm run build in site/)");
 else {
-  const PORT = process.env.PATTERN_KEYS_PORT || "4318";
-  const base = `http://127.0.0.1:${PORT}${BASE}mixer/`;
-  const server = spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort", "--host", "127.0.0.1"], { cwd: SITE, stdio: "ignore" });
+  const server = await serve({ port: process.env.PATTERN_KEYS_PORT });
+  const base = `${server.url}mixer/`;
   let browser;
   try {
-    await new Promise((r) => setTimeout(r, 3000));
     browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
     const sum = (page) => page.evaluate(() => {
       const c = document.querySelector(".sheet canvas");
@@ -284,7 +279,7 @@ else {
     }
   } finally {
     if (browser) await browser.close();
-    server.kill();
+    await server.close();
   }
 }
 
