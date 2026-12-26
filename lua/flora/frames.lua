@@ -408,7 +408,8 @@ local function surround(spec)
     local k = i == 1 and fit_scale(t.x0, t.y0, FOOT_LEAST) or fit_scale(W - t.x1, head, TOP_LEAST)
     local s = {}
     for key, v in pairs(spec) do s[key] = v end
-    s.clip_y = clip_y
+    -- Told, not left to gesture.top_inset, which is not scaled with the page.
+    s.top_inset, s.clip_y = inset, clip_y
     if i == 2 and beside then
       -- How far under its frame's edge the foot runs (plant.foot_run).
       local depth = k < 1 and STEM_EDGE + Tune.plant.root_width / 2 + 4 or (spec.edge or 16) + 10

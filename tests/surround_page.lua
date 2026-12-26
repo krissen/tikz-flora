@@ -31,7 +31,8 @@ end
 function M.theme(titled, right)
   local spec = M.spec(M.PAPERS[1], { 25.1, right, 1.4, 5.63 }, titled, 11)
   local t = spec.text
-  spec.header, spec.top_inset, spec.reserve = "margin", 20, {}
+  -- The inset in the tune alone, as settings give it.
+  spec.header, spec.top_inset, spec.reserve = "margin", nil, {}
   spec.lines = { { x0 = t.x0, y0 = t.y1 - 137, x1 = t.x0 + 210, y1 = t.y1 - 128 }, { x0 = t.x0, y0 = t.y1 - 151, x1 = t.x0 + 170, y1 = t.y1 - 142 } }
   if titled then
     table.insert(spec.lines, 1, { x0 = t.x0, y0 = t.y1 - 41, x1 = t.x0 + 101, y1 = t.y1 - 28 })
@@ -40,6 +41,11 @@ function M.theme(titled, right)
   spec.tune = { plant = { root = 0.78, root_width = 2.2, tip_width = 1.2, stem_brush = 0.5, end_taper = 0.06, fork_ratio = 0.8 },
     gesture = { edge = 0.10, top_inset = 20, header_clip = 1, header_gap = 12 }, compose = { hero_shift = 21 } }
   return spec
+end
+
+-- The page's top inset, pt, from the spec or its tune.
+function M.inset(spec)
+  return spec.top_inset or spec.tune and spec.tune.gesture and spec.tune.gesture.top_inset or 0
 end
 
 -- Paints `spec` and returns the painter and how close the page's main stems
@@ -81,7 +87,7 @@ end
 -- plant's foot may start. `block`, when given, stands in for the text block.
 function M.ink(spec, pt, block)
   local W, H, t = spec.width, spec.height, block or spec.text
-  local ceil = math.min(H - (spec.top_inset or 0), pt.header_clip or H)
+  local ceil = math.min(H - M.inset(spec), pt.header_clip or H)
   local cut = {}
   for _, r in ipairs(spec.reserve or {}) do cut[#cut + 1] = r end
   local from = 0

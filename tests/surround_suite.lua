@@ -41,7 +41,7 @@ local SEEDS = { 1, 2, 3 }
 local function check(tag, spec)
   local t, W, PH = spec.text, spec.width, spec.height
   local block = { x0 = t.x0, y0 = t.y0, x1 = t.x1, y1 = t.y1 }
-  local under = PH - (spec.top_inset or 0)
+  local under = PH - S.inset(spec)
   local over_foot, over_top = t.y0 < 6 * MM, under - t.y1 < 4 * MM
   local limit = {}
   local function lay(l) for k, v in pairs(l) do limit[k] = v end end
