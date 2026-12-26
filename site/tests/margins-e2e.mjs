@@ -62,6 +62,8 @@ try {
     return p;
   };
   const state = (p) => p.evaluate(() => window.__floraMargins?.state ?? null);
+  // The garden has had its first layout, whether or not it left any plants.
+  const laid = (p) => p.waitForFunction(() => window.__floraMargins?.state.laid, null, { timeout: 30000 });
   // The share of inked samples in the margins' canvases over page rows
   // y0..y1, per side.
   const inked = (p, y0, y1) => p.evaluate(([y0, y1]) => {
@@ -104,12 +106,16 @@ try {
     await p.close();
   }
 
-  // The two margins start growing together, even when one is drawn
-  // later: here the second margin worker's replies are held back 700 ms.
+  // The two margins start growing together, even when one is drawn later:
+  // here the second margin worker's replies are held back. The page's clock
+  // stands still unless the test moves it, so the longest the first margin
+  // waits (TOGETHER_MS in margins.js) does not depend on the machine's speed.
   {
     const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await p.clock.install({ time: 0 });
+    await p.clock.pauseAt(1000);
     await p.addInitScript(() => {
-      let made = 0;
+      const late = window.__late = { made: 0, first: false, held: [], over: false };
       const W = window.Worker;
       window.Worker = class extends W {
         constructor(url, o) {
@@ -119,38 +125,34 @@ try {
         }
         postMessage(msg, ...args) {
           if (this.margin && msg.kind === "tile") {
-            if (this.slow === undefined) this.slow = ++made === 2;
+            this.slow ??= ++late.made === 2;
             this.tiles.add(msg.id);
           }
           return super.postMessage(msg, ...args);
         }
-        // The delay counts from the first reply, so that how long the
-        // slow worker took on its own doesn't add to it.
         set onmessage(f) {
-          super.onmessage = !this.margin ? f : (e) => {
-            if (!this.tiles.delete(e.data.id)) { f(e); return; }
-            window.__firstReply ??= performance.now();
-            const wait = this.slow ? window.__firstReply + 700 - performance.now() : 0;
-            if (wait > 0) setTimeout(() => f(e), wait); else f(e);
+          super.onmessage = (e) => {
+            const tile = this.tiles.delete(e.data.id);
+            if (tile && this.slow && !late.over) { late.held.push(() => f(e)); return; }
+            f(e);
+            if (tile) late.first = true;
           };
         }
       };
-      window.__start = {};
-      const t0 = performance.now();
-      const tick = () => {
-        for (const r of window.__floraMargins?.state?.runs ?? []) {
-          const k = r.mirror ? "R" : "L";
-          if (r.u > 0 && !(k in window.__start)) window.__start[k] = performance.now() - t0;
-        }
-        if (!("L" in window.__start && "R" in window.__start)) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
     });
+    const growth = () => p.evaluate(() => window.__floraMargins.state.runs.map((r) => r.u));
     await p.goto(URL);
-    await p.waitForFunction(() => "L" in window.__start && "R" in window.__start, null, { timeout: 30000 }).catch(() => {});
-    const st = await p.evaluate(() => window.__start);
-    check(st.L !== undefined && st.R !== undefined && Math.abs(st.L - st.R) < 150,
-      `home: the margins start growing ${Math.round(Math.abs((st.L ?? 0) - (st.R ?? 0)))} ms apart (${JSON.stringify(st)})`);
+    await p.waitForFunction(() => window.__floraMargins, null, { polling: 100, timeout: 30000 });
+    await p.evaluate(() => document.fonts.ready.then(() => {}));
+    await p.clock.runFor(200);
+    await p.waitForFunction(() => window.__late.first && window.__late.held.length > 0, null, { polling: 100, timeout: 60000 });
+    await p.clock.runFor(1000);
+    let u = await growth();
+    check(u.length === 2 && u.every((v) => v <= 0), `home: a margin grows while the other is not drawn yet (${JSON.stringify(u)})`);
+    await p.evaluate(() => { window.__late.over = true; for (const f of window.__late.held) f(); });
+    await p.clock.runFor(100);
+    u = await growth();
+    check(u.length === 2 && u.every((v) => v > 0), `home: the margins do not start growing together (${JSON.stringify(u)})`);
     await p.close();
   }
 
@@ -261,11 +263,11 @@ try {
     check(box.every(([l, r]) => l >= MIN_MARGIN && r >= MIN_MARGIN), `mixer: tool reaches into the margins ${JSON.stringify(box)}`);
     await p.close();
     const narrow = await open("mixer/", { viewport: { width: 1100, height: 800 } });
-    await sleep(1500);
+    await laid(narrow);
     check(await narrow.locator(".flora-margins").count() === 0, "mixer: a garden grows on a screen too narrow to inset the tool");
     await narrow.close();
     const phone = await open("", { viewport: { width: 390, height: 844 } });
-    await sleep(1500);
+    await laid(phone);
     const s = await state(phone);
     check(s && s.sides.length === 0 && (await phone.locator(".flora-margins").count()) === 0,
       `phone: margins under ${MIN_MARGIN} px grow ${JSON.stringify(s?.sides)}`);
@@ -279,7 +281,8 @@ try {
     const p = await open("");
     await p.locator("button.gear").click();
     await p.locator(".dialkit-root").waitFor({ state: "attached", timeout: 10000 });
-    await sleep(1500);
+    await laid(p);
+    await p.evaluate(() => window.__floraMargins.regrow());
     const s = await state(p);
     check(s?.sides.length === 2, `dials: the margins with the panel open are ${JSON.stringify(s?.sides)}`);
     const moved = await p.evaluate(() => {
@@ -331,7 +334,14 @@ try {
       await p.waitForFunction(() => window.__floraMargins?.state.tiles[0]?.state === "done", null, { timeout: 60000 });
       const t = await p.evaluate(() => window.__floraMargins.state.tiles[0].timing);
       const px = await firstTile(p);
-      await sleep(1500); // the cache is written after the reply
+      // The cache is written after the reply: every tile drawn is in it.
+      await p.waitForFunction(async () => {
+        const ask = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+        const db = await ask(indexedDB.open("flora-margins"));
+        const kept = await ask(db.transaction("tiles").objectStore("tiles").count());
+        db.close();
+        return kept >= window.__floraMargins.state.tiles.filter((t) => t.timing).length;
+      }, null, { polling: 100, timeout: 60000 });
       await p.close();
       return { t, px };
     };

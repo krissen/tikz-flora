@@ -435,10 +435,11 @@ export function startMargins({ doc = document, win = window } = {}) {
       for (const w of workers) w.stop();
       if (win.__floraMargins === api) delete win.__floraMargins;
     },
-    // For tests: where the front heads, each side's margin and plants, and
-    // each tile.
+    // For tests: whether the first layout is done, where the front heads,
+    // each side's margin and plants, and each tile.
     get state() {
       return {
+        laid,
         target: layer ? targetAt() : 0,
         sides: sides.map((s) => ({ mirror: s.mirror, m: s.m, bands: s.bands })),
         runs: runs.map((r) => ({ mirror: r.side.mirror, k: r.k, y: r.y, h: r.h, u: r.u, full: r.rows ? fullOf(r) : 0 })),
