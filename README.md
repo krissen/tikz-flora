@@ -163,7 +163,7 @@ holds it to its box.
 - `title`: a crown over a title. Wrap the title in
   `\begin{floratitle} ... \end{floratitle}`; without it the first block
   of lines is crowned.
-- `surround`: a wreath round the text block, for title pages and contents.
+- `surround`: a wreath round the text block, for title pages and contents. It fits itself to the margins (below).
 - `perimeter`: a band round the paper's edge, the same width on all four
   sides: of flora, one vine round the page (see Flora in the perimeter band
   below), or of a pattern (see The perimeter band under Patterns).
@@ -172,7 +172,7 @@ holds it to its box.
 
 `layout=perimeter` without a pattern lays flora as a band round the paper's edge: one vine round all four sides (`perimeterflora=vine`, the default), on the band's centre line with its corners rounded. It is two plants rooted in the foot-left corner, their roots crossing there, each growing round one half of the page to meet the other in the top-right corner, so the foot and the top run unbroken. The band is the pattern band's: `perimeterwidth` mm wide (12 by default), narrowed alike on all four sides to what the narrowest margin holds, clear of the whole text block, its frame title included, and of every `\florareserve` rectangle, and running to the paper's top past the top inset and the header clip; a page of it has no running-head mark. The plant is drawn in proportion to the band, finer in a narrow one and larger in a wide one, within limits. The flora is cut softly along the band's inner edge, or under `edge=border` along a rule there; other `edge` values cut it softly. A band narrower than 6 mm has no flora, and the log says so once per page. `perimeterflora` chooses the form: `vine` (the default); `pinwheel`, two plants turning round the page as `surround`'s do, one up the left side and along the foot, the other down the right side and along the top, each drawn at 0.6 of the vine's scale (`Band.FORM_SCALE`), since a plant grown in a frame with a foot and a column thins its leaves, so that it reads as a plant at the widths the vine does; or `corners`, a full plant in each corner with its arms along the two sides, turned a quarter at each corner, and a sparser vine with a small bloom along the middle of each side, reaching into the arms either side. Every form keeps to the same band, takes the same densities and edges and leaves the same narrow bands bare. The arms of `corners` are a third of a side long and at least 1.25 bands, so in a wide band they grow with it; where two arms cannot fit on the paper's shorter side (a band wider than 0.4 of it: 36 mm on 16:9, 38 mm on 4:3), `corners` is laid as the vine and the log says so.
 
-`perimeterdensity` sets how densely the vine grows: `dense` (the default) with many small leaves and blooms, `open` with fewer and larger ones, `sparse` with the fewest and largest; the main stem is as fine at every density. A band too narrow for a density reads as a scatter rather than a plant, so `open` needs 7 mm and `sparse` 9 mm; in a narrower band the vine is laid at the sparsest density the band holds, and the log says so. The vine paints many more leaves and blooms than `surround` and takes longer to paint. Measured CPU seconds for one page (on a loaded machine, so take them as a guide): on 16:9 at 12 and 18 mm, 4.5 to 4.8 at `dense`, 3.9 to 4.4 at `open` and 2.2 to 2.3 at `sparse`; at 6 mm every density is laid `dense`, about 3.5; on A4 at 12 mm, 9.0, 6.2 and 5.1. `surround` takes 0.3 to 1.4 on the same 16:9 pages. The page cache (`cache=true`) keeps a grown page, so a later compile that leaves the page as it was takes it from the cache in a fraction of a second. Before this, flora under `layout=perimeter` was laid out as `surround`; `surround` itself is unchanged.
+`perimeterdensity` sets how densely the vine grows: `dense` (the default) with many small leaves and blooms, `open` with fewer and larger ones, `sparse` with the fewest and largest; the main stem is as fine at every density. A band too narrow for a density reads as a scatter rather than a plant, so `open` needs 7 mm and `sparse` 9 mm; in a narrower band the vine is laid at the sparsest density the band holds, and the log says so. The vine paints more leaves and blooms than `surround` and takes longer to paint. Measured CPU seconds for one page (on a loaded machine, so take them as a guide): on 16:9 at 12 and 18 mm, 4.5 to 4.8 at `dense`, 3.9 to 4.4 at `open` and 2.2 to 2.3 at `sparse`; at 6 mm every density is laid `dense`, about 3.5; on A4 at 12 mm, 9.0, 6.2 and 5.1. `surround` takes 2 to 3 on 16:9 pages with narrow margins, and 4 to 7 on A4. The page cache (`cache=true`) keeps a grown page, so a later compile that leaves the page as it was takes it from the cache in a fraction of a second. Before this, flora under `layout=perimeter` was laid out as `surround`.
 
 The forms take different times. CPU seconds for one page at 12 mm (the mean of three runs each, on a machine whose load average stood between 14 and 82, so take them as a guide and the ratios before the seconds):
 
@@ -205,9 +205,11 @@ flower books of the nineteenth century. Each frames the lines in
 The oval of `wreath` and `scrollwork` spans the page's width and keeps to
 the room between the title and the nearest lines above and below it.
 
-The flora fills whatever margins the page has, so give it room with
-`geometry` (about 5 cm for a side margin, or 3 cm all round for
-`surround`).
+`surround` draws its plants to fit the page's margins. With margins of 25 mm or more they have their full size. In narrower margins the whole plant is drawn smaller, stems, leaves and blooms alike, so that it stays clear of the text. This works down to margins of 8 mm. In even narrower margins the wreath is still drawn, but it may touch the text, and the log says so.
+
+On a slide with a frame title, the top of the wreath starts where the title ends. It runs above the text block if there is at least 4 mm of space there, and otherwise level with the title. If the title fills the whole width, there is no room for a top. It is then left out, and the log says so.
+
+The flora fills whatever margins the page has, so give it room with `geometry`: about 5 cm for a side margin, or 2.5 cm all round to get `surround` at its full size.
 
 ### Patterns
 
