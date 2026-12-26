@@ -41,6 +41,14 @@ function M.margins(spec)
   }
   local inset = spec.top_inset or Tune.gesture.top_inset or 0
   if inset > 0 then m.y1 = math.min(m.y1, H - inset) end
+  -- A plant scaled to its margin (frames.lua) keeps its main stem's edge
+  -- as far from the paper beside the text as along the foot, and out of
+  -- the text block: the run's lower edge lies 1 pt over y0 less half the
+  -- stem, and plant.main's soft limits hold the centre 3 pt off the pads.
+  if spec.stem_edge then
+    local half = Tune.plant.root_width / 2
+    m.y0, m.paper_pad, m.text_pad = spec.stem_edge + half - 2, spec.stem_edge + half - 3, t.x0 - half - 1
+  end
   return m
 end
 
@@ -228,6 +236,9 @@ function M.runners(rng, m, root, W, edge, g)
   for i = 2, #tip do stem[#stem + 1] = tip[i] end
   for _, q in ipairs(g and stem or {}) do
     if g:text_at(q[1], q[2]) or g:text_at(q[1] - 2, q[2]) or g:text_at(q[1] + 2, q[2]) then return {} end
+  end
+  if m.text_pad then
+    for _, q in ipairs(stem) do q[2] = math.max(q[2], m.y0) end
   end
   return { { pts = stem, width = function(t) return 0.8 - 0.6 * t end } }
 end

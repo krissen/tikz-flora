@@ -96,10 +96,7 @@ local function hero_at(spec, m, cfg)
   -- rule, so the bloom fills the top corner of the page up to the paper's
   -- edge (its projected top kept HERO_TOP pt inside it).
   local _, rh = F.tilt(0, 0, R, Tune.hero.tilt)
-  local clip_y
-  if (Tune.gesture.header_clip or 0) > 0 and spec.frametitle and spec.header_y then
-    clip_y = spec.header_y - (Tune.gesture.header_gap or 0)
-  end
+  local clip_y = Frames.header_clip_y(spec)
   local hy
   if spec.header == "body" and spec.body_top then
     -- The whole bloom sits below the measured title, not across it.
@@ -316,21 +313,13 @@ function C.header_mark(spec, inset, clip_y)
     mark_reach(), mark_obstacles(spec))
 end
 
--- The margin-mode header clip's line (gesture.header_clip) for a plant
--- spec, or nil.
-local function header_clip_y(spec)
-  if (Tune.gesture.header_clip or 0) > 0 and spec.frametitle and spec.header_y then
-    return spec.header_y - (Tune.gesture.header_gap or 0)
-  end
-end
-
 -- Where a plant spec's mark goes (C.header_mark), or nil: against the page
 -- inset and, unless the mark is `held` until a margin-mode header clip
 -- ends, against that clip.
 local function mark_place(spec, held)
   if not spec.header_y then return nil end
   local inset = spec.top_inset or Tune.gesture.top_inset or 0
-  return C.header_mark(spec, inset, not held and header_clip_y(spec) or nil)
+  return C.header_mark(spec, inset, not held and Frames.header_clip_y(spec) or nil)
 end
 
 -- The mark at `place` for a plant spec, as a function of a painter: its
@@ -805,13 +794,14 @@ end
 
 -- Clip plants at the header boundary: the measured body top in body mode,
 -- or the running head's bottom when gesture.header_clip is set. Title
--- furniture stays outside the margin-mode clip.
-local function header_clip(pt, spec)
+-- furniture stays outside the margin-mode clip. `line`, when given, is
+-- where the page's layout puts that clip (frames.lua).
+local function header_clip(pt, spec, line)
   local y, through
   if spec.header == "body" and spec.body_top then
     y, through = spec.body_top, true
-  elseif (Tune.gesture.header_clip or 0) > 0 and spec.header_y and spec.frametitle then
-    y, through = spec.header_y - (Tune.gesture.header_gap or 0), false
+  else
+    y, through = line or Frames.header_clip_y(spec), false
   end
   if not y then return nil end
   local w = spec.width
@@ -930,7 +920,7 @@ function C.mark_layout(spec)
       if fs.header_y then
         local function bounds()
           local inset = fs.top_inset or Tune.gesture.top_inset or 0
-          local ceil, x0, x1, hx = mark_bounds(fs, inset, not held and header_clip_y(fs) or nil)
+          local ceil, x0, x1, hx = mark_bounds(fs, inset, not held and Frames.header_clip_y(fs) or nil)
           frames[#frames + 1] = { frame = k, inv = f.map and Frames.invert(f.map), w = fs.width, h = fs.height,
             ceil = ceil, x0 = x0, x1 = x1, hx = hx, runs = fs.stem_runs, min = Tune.gesture.mark_min,
             reach = math.max(MARK_SIZE, Tune.gesture.mark_min) + MARK_INK,
@@ -1113,7 +1103,7 @@ function C.frames(spec)
     })
   end
   -- A perimeter band runs to the paper's top, past the header clip.
-  local clip = not C.perimeter_page(spec) and header_clip(pt, spec) or nil
+  local clip = not C.perimeter_page(spec) and header_clip(pt, spec, frames.clip_y) or nil
   if spec.marks_only then
     paint_marks(pt, spec, frames, clip)
     for _ in ipairs(spec.reserve or {}) do pt:clip_end() end

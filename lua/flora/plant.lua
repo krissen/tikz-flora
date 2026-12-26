@@ -182,6 +182,16 @@ function P.main(rng, m, hero, W, gest, avoid)
       end
     end
   end
+  -- The same on the text's side, above the foot. Where the text block
+  -- leaves no foot the run lies over it, and the limit eases in past the
+  -- corner.
+  if m.text_pad then
+    for _, q in ipairs(pts) do
+      local d = m.text_pad - q[1]
+      local on = m.foot > m.y0 and (q[2] > m.foot and 1 or 0) or G.smoothstep(m.y0 + 14, m.y0 + 100, q[2])
+      q[1] = q[1] + (m.text_pad - 0.5 * (d + math.sqrt(d * d + 36)) - q[1]) * on
+    end
+  end
   local st = P.stem(pts, cfg.root_width, cfg.root_width * 0.8)
   st.main, st.min = true, cfg.tip_width
   return st, corner, cap

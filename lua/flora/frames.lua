@@ -265,6 +265,164 @@ local function hero_radius(spec, x0)
   return G.clamp(mw * Tune.compose.hero, Tune.compose.hero_min or 28, Tune.compose.hero_max or 80)
 end
 
+-- Whether a pattern fills the page instead of flora.
+local function patterned(spec)
+  return spec.pattern and require("flora.pattern").applies(spec)
+end
+
+-- One of surround's two plants. Each keeps to its own margin and its own
+-- end band, so the two meet in a pinwheel: the first owns the left margin
+-- up to the text's top and the whole foot; the second, turned 180 degrees,
+-- owns the right margin down to the text's foot and the whole top band.
+local function surround_plant(spec, i)
+  local W, H = spec.width, spec.height
+  local f
+  if i == 1 then
+    f = frame(spec, IDENTITY, W, H, { label = "left", frame_only = true })
+  else
+    -- The upper plant's foot runs along the top edge. Lower that edge by
+    -- top_inset so the border underlines a running head instead of crossing it.
+    local Htop = math.max(1, H - (spec.top_inset or Tune.gesture.top_inset or 0))
+    f = frame(spec, { -1, 0, 0, -1, W, Htop }, W, Htop,
+      { seed = seed_of(spec, 2), label = "right", frame_only = true })
+    if f and (spec.header or Htop < H) then
+      -- Start the upper plant's foot run right of the title and the left hero.
+      local edge, gutter = spec.edge or 16, spec.gutter or 9
+      local mw = (spec.text.x0 - gutter) - edge
+      local hero_frac = spec.tune and spec.tune.compose and spec.tune.compose.hero or Tune.compose.hero
+      local hw = math.max(1, spec.text.x0 - 2)
+      local HR = math.min(
+        G.clamp(mw * hero_frac, Tune.compose.hero_min or 28, Tune.compose.hero_max or 80),
+        math.max(1, (hw - 4) * 0.5))
+      local hx = math.max(math.min(edge + mw * 0.5, hw - HR - 2), HR + 2)
+      local start = math.max(spec.header_right or 0, hx + HR) + 8
+      local configured = (spec.tune and spec.tune.plant and spec.tune.plant.root) or Tune.plant.root
+      local root = configured
+      if W - W * configured < start then
+        root = math.max(0.05, math.min(0.95, (W - start) / W))
+      end
+      local tune = {}
+      for k, v in pairs(spec.tune or {}) do tune[k] = v end
+      local plant = {}
+      for k, v in pairs(tune.plant or {}) do plant[k] = v end
+      plant.root = root
+      tune.plant = plant
+      f.spec.tune = tune
+      f.spec.clip_x1 = W - start
+      f.spec.clip_y1 = math.min(f.spec.height, f.spec.text.y0 + (spec.frametitle_height or 0) + 4)
+    end
+  end
+  if f then
+    local ft = f.spec.text
+    f.spec.closed = {
+      { ft.x1, ft.y0 - 6, W, H },  -- the other plant's margin
+      { 0, ft.y1 + 4, W, H },      -- the other plant's end band
+    }
+  end
+  return f
+end
+
+-- A plant is drawn for a margin of FIT pt: its foot run, its bends and its
+-- smallest hero are lengths of their own, not shares of the margin. In a
+-- narrower margin the whole plant is scaled down instead, to no less than
+-- SCALE_LEAST: it grows in the page as it would measure in units of k pt
+-- (shrunk), and its frame's map brings it back (enlarged).
+local MM = 72.27 / 25.4
+local FIT, SCALE_LEAST = 70, 0.4
+-- A foot or a top lower than this holds no run of its own and does not set
+-- the scale. A slide's text block goes down to the paper's foot, and the
+-- foot run lies over it.
+local FOOT_LEAST, TOP_LEAST = 6 * MM, 4 * MM
+-- How far from the paper a scaled plant's stems keep, in its own units
+-- (layout.margins' spec.stem_edge).
+local STEM_EDGE = 12
+-- Side margins under this are too narrow for a border: it is drawn all the
+-- same, and the log says so (M.narrow).
+local NARROW = 8 * MM
+
+-- The scale of a plant in a side margin `col` wide, over a foot `foot` high
+-- that counts from `least` up.
+local function fit_scale(col, foot, least)
+  local room = foot >= least and math.min(col, foot) or col
+  return G.clamp(room / FIT, SCALE_LEAST, 1)
+end
+
+-- `spec` measured in units of k pt.
+local function shrunk(spec, k)
+  local s = {}
+  for key, v in pairs(spec) do s[key] = v end
+  for _, key in ipairs({ "width", "height", "header_y", "header_right", "frametitle_height", "body_top", "top_inset", "clip_y" }) do
+    s[key] = spec[key] and spec[key] / k
+  end
+  local function box(b) return { x0 = b.x0 / k, y0 = b.y0 / k, x1 = b.x1 / k, y1 = b.y1 / k } end
+  s.text = box(spec.text)
+  if spec.lines then
+    s.lines = {}
+    for i, l in ipairs(spec.lines) do s.lines[i] = box(l) end
+  end
+  s.reserve = reservations(spec, box)
+  s.stem_edge = STEM_EDGE
+  return s
+end
+
+-- Frame f of a shrunk page, its map brought back to the page's own size.
+local function enlarged(f, k)
+  if not f then return nil end
+  local m = {}
+  for i = 1, 6 do m[i] = f.map[i] * k end
+  f.map, f.fn = m, function(x, y) return M.apply(m, x, y) end
+  return f
+end
+
+-- The line of the margin-mode header clip (gesture.header_clip): the
+-- layout's own (spec.clip_y), or under the running head; nil without one.
+function M.header_clip_y(spec)
+  if (Tune.gesture.header_clip or 0) > 0 and spec.frametitle and spec.header_y then
+    return spec.clip_y or spec.header_y - (Tune.gesture.header_gap or 0)
+  end
+end
+
+-- Surround's plants, each scaled to its own margin, and the header clip's
+-- line for them (clip_y). Under a frame title the upper plant's foot runs
+-- between the top inset and the text block, and the clip is raised to the
+-- inset; with less than TOP_LEAST there it runs just under the clip,
+-- beside the title.
+local function surround(spec)
+  local W, H, t = spec.width, spec.height, spec.text
+  local inset = spec.top_inset or Tune.gesture.top_inset or 0
+  local head = H - inset - t.y1
+  local clip_y = not (spec.header == "body" and spec.body_top) and M.header_clip_y(spec) or nil
+  local beside = clip_y and head < TOP_LEAST
+  if clip_y and not beside then clip_y = math.max(clip_y, H - inset) end
+  local plants = {}
+  for i = 1, 2 do
+    local k = i == 1 and fit_scale(t.x0, t.y0, FOOT_LEAST) or fit_scale(W - t.x1, head, TOP_LEAST)
+    local s = {}
+    for key, v in pairs(spec) do s[key] = v end
+    s.clip_y = clip_y
+    if i == 2 and beside then
+      -- How far under its frame's edge the foot runs (plant.foot_run); the
+      -- run lies 18 pt under the clip.
+      local depth = k < 1 and STEM_EDGE + Tune.plant.root_width / 2 + 4 or (spec.edge or 16) + 10
+      s.top_inset = math.max(inset, H - clip_y + 18 - depth * k)
+    end
+    if k < 1 then plants[i] = enlarged(surround_plant(shrunk(s, k), i), k) else plants[i] = surround_plant(s, i) end
+  end
+  local fs = present(plants[1], plants[2])
+  fs.clip_y = clip_y
+  return fs
+end
+
+-- What the log says of a page whose surround flora has a side margin under
+-- NARROW (init.lua); nil for any other page.
+function M.narrow(spec)
+  if spec.layout ~= "surround" or patterned(spec) then return nil end
+  local side = math.min(spec.text.x0, spec.width - spec.text.x1)
+  if side >= NARROW then return nil end
+  return string.format("layout=surround in a side margin of %s mm: under %s mm the border may reach the text",
+    require("flora.pattern").pair(side / MM, NARROW / MM, "under"))
+end
+
 -- The frames for a page. With the default layout this is the page itself,
 -- unmapped. `spec.layout` names the layout; `spec.page` (for split) the
 -- page number; `spec.title` (for title) the title block {x0, y0, x1, y1},
@@ -295,51 +453,9 @@ local function layout_frames(spec)
       frame(spec, IDENTITY, half, H, { label = "left" }),
       frame(spec, { -1, 0, 0, 1, W, 0 }, half, H, { seed = seed_of(spec, 2), label = "right" }))
   elseif layout == "surround" then
-    -- Each plant keeps to its own margin and its own end band, so the two
-    -- meet in a pinwheel: the first owns the left margin up to the text's
-    -- top and the whole foot; the second, turned 180 degrees, owns the
-    -- right margin down to the text's foot and the whole top band.
-    local a = frame(spec, IDENTITY, W, H, { label = "left", frame_only = true })
-    -- The upper plant's foot runs along the top edge. Lower that edge by
-    -- top_inset so the border underlines a running head instead of crossing it.
-    local Htop = math.max(1, H - (spec.top_inset or Tune.gesture.top_inset or 0))
-    local b = frame(spec, { -1, 0, 0, -1, W, Htop }, W, Htop,
-      { seed = seed_of(spec, 2), label = "right", frame_only = true })
-    if b and (spec.header or Htop < H) then
-      -- Start the upper plant's foot run right of the title and the left hero.
-      local edge, gutter = spec.edge or 16, spec.gutter or 9
-      local mw = (spec.text.x0 - gutter) - edge
-      local hero_frac = spec.tune and spec.tune.compose and spec.tune.compose.hero or Tune.compose.hero
-      local hw = math.max(1, spec.text.x0 - 2)
-      local HR = math.min(
-        G.clamp(mw * hero_frac, Tune.compose.hero_min or 28, Tune.compose.hero_max or 80),
-        math.max(1, (hw - 4) * 0.5))
-      local hx = math.max(math.min(edge + mw * 0.5, hw - HR - 2), HR + 2)
-      local start = math.max(spec.header_right or 0, hx + HR) + 8
-      local configured = (spec.tune and spec.tune.plant and spec.tune.plant.root) or Tune.plant.root
-      local root = configured
-      if W - W * configured < start then
-        root = math.max(0.05, math.min(0.95, (W - start) / W))
-      end
-      local tune = {}
-      for k, v in pairs(spec.tune or {}) do tune[k] = v end
-      local plant = {}
-      for k, v in pairs(tune.plant or {}) do plant[k] = v end
-      plant.root = root
-      tune.plant = plant
-      b.spec.tune = tune
-      b.spec.clip_x1 = W - start
-      b.spec.clip_y1 = math.min(b.spec.height, b.spec.text.y0 + (spec.frametitle_height or 0) + 4)
-    end
-    local fs = present(a, b)
-    for _, f in ipairs(fs) do
-      local ft = f.spec.text
-      f.spec.closed = {
-        { ft.x1, ft.y0 - 6, W, H },  -- the other plant's margin
-        { 0, ft.y1 + 4, W, H },      -- the other plant's end band
-      }
-    end
-    return fs
+    -- A pattern keeps the frames' own size.
+    if patterned(spec) then return present(surround_plant(spec, 1), surround_plant(spec, 2)) end
+    return surround(spec)
   elseif layout == "title" then
     local B = spec.title or M.top_block(spec)
     -- The left plant's frame is the page turned a quarter: its left margin
@@ -493,7 +609,7 @@ end
 -- Whether spec's page lays flora in a perimeter band: layout=perimeter on a
 -- page no pattern fills.
 function M.flora_band(spec)
-  return spec.layout == Band.LAYOUT and not (spec.pattern ~= nil and require("flora.pattern").applies(spec))
+  return spec.layout == Band.LAYOUT and not patterned(spec)
 end
 
 -- The band's plants are grown in frames in which the band is VINE_BAND pt
