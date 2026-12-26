@@ -13,9 +13,11 @@ const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export async function serve({ port, dev = false } = {}) {
   const at = { host: "127.0.0.1", port: Number(port || 0), strictPort: true };
+  // "mpa": a file that is not there is a 404, as on Pages, not the front page.
+  const site = { root: SITE, logLevel: "warn", appType: "mpa" };
   const server = dev
-    ? await (await createServer({ root: SITE, logLevel: "warn", server: at })).listen()
-    : await preview({ root: SITE, logLevel: "warn", preview: at });
+    ? await (await createServer({ ...site, server: at })).listen()
+    : await preview({ ...site, preview: at });
   // The site's base, as Vite resolved it: each page is served only under
   // it, as on GitHub Pages.
   const url = `http://127.0.0.1:${server.httpServer.address().port}${server.config.base}`;

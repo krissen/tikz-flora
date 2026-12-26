@@ -1,6 +1,6 @@
 // The tests' own server (serve.mjs): two at once get a port each, a taken
-// port is an error rather than the other server's site, and a test that is
-// killed leaves no server behind.
+// port is an error rather than the other server's site, a file that is not
+// there is a 404, and a test that is killed leaves no server behind.
 //
 //   node site/tests/serve-test.mjs   (after a build)
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import { serve } from "./serve.mjs";
 
 const [a, b] = [await serve(), await serve()];
 assert.notEqual(a.url, b.url);
+assert.equal((await fetchRead(a.url + "img/none.jpg")).status, 404);
 await assert.rejects(serve({ port: new URL(a.url).port }), /already in use/);
 await Promise.all([a.close(), b.close()]);
 await assert.rejects(fetchRead(a.url), "a closed server still answers");
