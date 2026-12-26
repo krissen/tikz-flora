@@ -8,7 +8,6 @@ local S = dofile("tests/surround_page.lua")
 local Frames = require("flora.frames")
 local Tune = require("flora.tune")
 
-local MM = 72 / 25.4
 local GAP, HEAD = 4, 9
 
 -- The head stands `over` pt over the text block.
