@@ -1,8 +1,8 @@
 // The publish script (tools/site-publish.sh) against scratch repositories:
 // the first publish, a second with a change, one without, what it says
 // about being pushed or not, gh-pages on origin (only there, ahead, behind,
-// gone apart, missing, unreachable), every refusal, an ignored file in
-// dist/, and the argument check. The scratch repositories are made here,
+// gone apart, missing, unreachable), every refusal, half a bake, an ignored
+// file in dist/, and the argument check. The scratch repositories are made here,
 // never the real one; origin is a bare repository in the test's own
 // directory, seeded through local plumbing, and nothing is pushed.
 //
@@ -161,6 +161,23 @@ try {
     writeFileSync(join(w.dist, "index.html"), '<a href="/BAD">BAD</a>\n');
     expectRefusal(w.run(), /base-sweep: FAIL/, "a failing address check");
     check(w.localTip() === "", "a refused publish committed anyway");
+  }
+
+  {
+    // Half a bake: each half of site-bake takes the stamp away before
+    // anything else and does not write it, so what it leaves is refused.
+    // Here each one is started where it cannot get further than that.
+    for (const half of ["site-bake-data", "site-bake-pictures"]) {
+      const w = world();
+      const just = (...args) => spawnSync("just", ["--justfile", join(ROOT, "justfile"), "--working-directory", w.repo, ...args], { env: GIT_ENV, encoding: "utf8" });
+      const stamps = just("--dry-run", half).stderr.split("\n").filter((l) => /stamp\.json/.test(l) && !/^\s*rm -rf /.test(l));
+      check(stamps.length === 0, `${half} writes the stamp: ${stamps}`);
+      check(w.run().status === 0, `${half}: the whole bake before it is refused`);
+      const r = just(half);
+      check(r.status !== 0, `${half} ran whole in a scratch repository`);
+      const after = w.run();
+      check(after.status === 1 && says(after, /baked data missing: \S*stamp\.json/), `after ${half} alone the site is not refused for its stamp: exit ${after.status}: ${tail(after)}`);
+    }
   }
 
   {

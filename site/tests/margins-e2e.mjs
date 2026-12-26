@@ -82,6 +82,13 @@ try {
   // Both margins grow on the home page, from the top corners.
   {
     const p = await open("");
+    // The 4 seconds are for the growing alone. How long the drawing before it
+    // takes is not tested here: without a GPU, or on a busy machine, it is
+    // more than that.
+    await p.waitForFunction(() => {
+      const top = window.__floraMargins?.state.tiles.filter((t) => t.y === 0);
+      return top?.length === 2 && top.every((t) => t.state !== "idle" && t.state !== "pending");
+    }, null, { timeout: 60000 }).catch(() => check(false, "home: the top corners are not drawn after 60 s"));
     await sleep(4000);
     const s = await state(p);
     check(s && s.sides.length === 2, `home: margins ${JSON.stringify(s?.sides)}`);
@@ -246,7 +253,7 @@ try {
     await p.waitForFunction(() => {
       const s = window.__floraMargins?.state;
       return s && s.tiles.filter((t) => t.y < innerHeight).every((t) => t.state === "done");
-    }, null, { timeout: 15000 }).catch(() => check(false, "reduced motion: the plants in view never finish"));
+    }, null, { timeout: 60000 }).catch(() => check(false, "reduced motion: the plants in view never finish"));
     await p.close();
   }
 

@@ -20,7 +20,7 @@ Every address the source builds goes through `url()` in `src/lib/urls.js`, which
 Run these from the repository root. They need Node and the TeX tools
 listed in the root README.
 
-- `just site-bake [SEED]`: compile `tex/lorem.tex` and write the generated assets to `public/`, stamped with the source version (`public/bake/stamp.json`). Run it once before `site-dev`, and again after changing the example or the generator's look.
+- `just site-bake [SEED]`: compile `tex/lorem.tex` and write the generated assets to `public/`, stamped with the source version (`public/bake/stamp.json`). Run it once before `site-dev`, and again after changing the example or the generator's look. See Baking the data and the pictures below.
 - `just site-dev`: serve the site with hot reload at http://127.0.0.1:5174/tikz-flora/.
 - `just test-site`: build the site and drive it in headless Chrome (`tests/e2e.mjs`). The test checks the assets, each page's title, link preview and address on all four pages, and internal links; it grows a page in the mixer, checks that the controls scroll without moving the page, and checks the setup line the mixer writes. It also sweeps the built `dist/` for any address that lacks the base (`tests/base-sweep.mjs`), does the same on a second build with another base (`/prov/`), and checks the sweep's own forms against made-up files (`tests/base-sweep-test.mjs`). It also checks that the browser tests let only a picture the page itself cancelled pass as a failed request (`tests/request-failure-test.mjs`), that a test process still ends after asking a server for a file (`tests/fetch-read-test.mjs`), and that each test's server is its own (`tests/serve-test.mjs`). It tests the publish script (`tests/publish.mjs`) against scratch repositories. Set `SITE_URL=https://krissen.github.io/tikz-flora/` and run `node site/tests/e2e.mjs` to check the published site instead.
 
@@ -40,6 +40,31 @@ listed in the root README.
   the form's fields, e.g. `dpr=1 settings=backdrop=dark`. The bench fails
   when the renderers differ at more than 3% of inked samples.
 - `just site-publish [push]`: build the site from the baked data, check every address under the base, and commit `dist/` with an empty `.nojekyll` to the `gh-pages` branch, locally. Each publish is a normal commit on the branch's last one, made through a temporary index, so the worktree is not touched. It fetches `gh-pages` from origin first and builds on it (following it when it is ahead); branches that have gone apart are refused, never merged or forced. It refuses a dirty worktree, missing baked data, or data baked from another version than HEAD (the stamp `site-bake` writes). It does not push by itself: without an argument it prints what would be pushed; `just site-publish push` pushes `gh-pages` to origin.
+
+### Baking the data and the pictures
+
+The site shows things that LaTeX and the engine have made beforehand. `just site-bake` makes them all. It takes about nine minutes on a machine with nothing else to do, and can take hours on a busy one. It is split in two, so that you can make only the part you need:
+
+- `just site-bake-data` is the short half, about two minutes. It makes what the mixer reads (`public/bake/`) and the zip file that visitors download. This is what you need after a change to the engine, if you only want to run the tests.
+- `just site-bake-pictures` is the long half, about six minutes. It makes the pictures and the film on the pages (`public/img/` and `public/media/`). It uses files from the first half, so run `just site-bake-data` before it.
+
+To publish the site you need the whole `just site-bake`. When both halves are done, it writes down which commit they were made from, in `public/bake/stamp.json`. `just site-publish` reads that file and refuses to publish if it is missing, or if it names another commit than the one you have checked out. This way, new data can't be published with old pictures.
+
+### The tests on GitHub
+
+`just test-site` runs all the site's tests on your own machine. GitHub runs them too, when a pull request changes the site or the engine (`.github/workflows/site.yml`).
+
+GitHub first bakes the data from the code in the pull request, so the tests see what that code really makes. To save time it does not bake the pictures, but takes them from the published site. This has one consequence: if your pull request adds a new picture to a page, the tests can't find it, and `tests/pictures.mjs` fails and names it. It passes once the picture has been published.
+
+The longest test, `tests/e2e.mjs`, goes through the whole site in a browser and takes 10 to 16 minutes there. It runs only when the pull request changes something in `site/` or the workflow itself. A pull request that changes only the engine gets its answer sooner, but a fault that only this test can see is then not found.
+
+So run everything once more before you publish. This command starts all the tests on GitHub, `tests/e2e.mjs` included:
+
+```sh
+gh workflow run site.yml --ref beamer-floral
+```
+
+There is one difference from your own machine. GitHub's machines have no graphics card, so `tests/pattern-keys.mjs` runs without WebGL there.
 
 ## Baked assets
 

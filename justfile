@@ -199,11 +199,19 @@ test-lua54:
 
 # Assets for the site (site/) made from the example, tex/lorem.tex: the
 # zip, each layout's measured layout and text page for the mixer, page
-# renders, the grow animation and the link-preview image.
-site-bake seed="3" CW="site/src/lib/colourways.json":
+# renders, the grow animation and the link-preview image. Both halves, and
+# then the stamp site-publish checks: which source version the baked data
+# came from, and whether it came from a tree with uncommitted changes. Each
+# half takes the stamp away, so half a bake cannot be published.
+site-bake seed="3" CW="site/src/lib/colourways.json": (site-bake-data seed) (site-bake-pictures seed CW)
+    printf '{"source":"%s","dirty":%s,"baked":"%s"}\n' "$(git rev-parse HEAD)" "$(git status --porcelain | grep -q . && echo true || echo false)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > site/public/bake/stamp.json
+
+# The half of site-bake the site's tests need, about two minutes: the zip and
+# public/bake/ (what the mixer reads).
+site-bake-data seed="3":
+    rm -rf site/public/bake build/site-bake
     just dist
-    rm -rf site/public/bake site/public/img site/public/media build/site-bake
-    mkdir -p site/public/bake site/public/img/large site/public/media build/site-bake
+    mkdir -p site/public/bake build/site-bake
     cp build/tikzflora.zip site/public/
     for _ in 1 2; do FLORA_SPEC_DIR=build/site-bake lualatex -interaction=nonstopmode -halt-on-error -output-directory=build/site-bake -jobname=base "\def\florseed{ {{seed}} }\def\florapages{0}\input{tex/lorem.tex}" > build/site-bake/base.out || (tail -20 build/site-bake/base.log; exit 1); done
     for p in 1 2 3 4 6; do cp build/site-bake/spec-$p.lua site/public/bake/; pdftocairo -png -singlefile -r 110 -f $p -l $p build/site-bake/base.pdf site/public/bake/text-$p; done
@@ -245,6 +253,13 @@ site-bake seed="3" CW="site/src/lib/colourways.json":
     pdftocairo -png -singlefile -r 110 -f 2 -l 2 build/site-bake/slide-stage-left/slide.pdf site/public/bake/text-24
     printf '%s\n' '[{"layout":"left","page":4,"label":"Left","project":"article"},{"layout":"right","page":3,"label":"Right","project":"article"},{"layout":"centered","page":6,"label":"Centred","project":"article"},{"layout":"split","page":4,"label":"Split","project":"article"},{"layout":"title","page":1,"label":"Title","project":"article"},{"layout":"surround","page":2,"label":"Surround","project":"article"},{"layout":"perimeter","page":2,"label":"Perimeter","project":"article"},{"layout":"flank","page":11,"label":"Flank","project":"article"},{"layout":"wreath","page":12,"label":"Wreath","project":"article"},{"layout":"bouquet","page":13,"label":"Bouquet","project":"article"},{"layout":"scrollwork","page":14,"label":"Scrollwork","project":"article"},{"layout":"left","page":21,"label":"Left","project":"beamer"},{"layout":"right","page":21,"label":"Right","project":"beamer"},{"layout":"centered","page":21,"label":"Centred","project":"beamer"},{"layout":"split","page":21,"label":"Split","project":"beamer"},{"layout":"surround","page":21,"label":"Surround","project":"beamer"},{"layout":"perimeter","page":21,"label":"Perimeter","project":"beamer"},{"layout":"title","page":22,"label":"Title","project":"beamer"},{"layout":"flank","page":22,"label":"Flank","project":"beamer"},{"layout":"wreath","page":22,"label":"Wreath","project":"beamer"},{"layout":"bouquet","page":22,"label":"Bouquet","project":"beamer"},{"layout":"scrollwork","page":22,"label":"Scrollwork","project":"beamer"}]' > site/public/bake/manifest.json
     texlua tools/catalog.lua > site/public/bake/catalog.json
+
+# The other half, about six minutes: public/img/ and public/media/, made from
+# what site-bake-data left in build/site-bake and public/bake.
+site-bake-pictures seed="3" CW="site/src/lib/colourways.json":
+    rm -rf site/public/img site/public/media site/public/bake/stamp.json
+    @test -f build/site-bake/base.pdf || { echo "site-bake-pictures: run just site-bake-data first" >&2; exit 1; }
+    mkdir -p site/public/img/large site/public/media
     just build lorem {{seed}} >/dev/null; just build lorem {{seed}} 110 >/dev/null
     pdftocairo -jpeg -jpegopt quality=86 -r 110 build/lorem.pdf site/public/img/page
     just build titles {{seed}} 110 >/dev/null
@@ -263,9 +278,6 @@ site-bake seed="3" CW="site/src/lib/colourways.json":
     cp build/grow-lorem-3.mp4 site/public/media/grow.mp4
     cp build/grow-lorem-3.gif site/public/media/grow.gif
     magick -size 1200x630 xc:'#f5f2eb' \( site/public/img/colourway-0.jpg -resize x560 \) -geometry +12+35 -composite \( site/public/img/colourway-1.jpg -resize x560 \) -geometry +402+35 -composite \( site/public/img/colourway-2.jpg -resize x560 \) -geometry +792+35 -composite -quality 86 site/public/img/og.jpg
-    # The stamp site-publish checks: which source version the baked data
-    # came from, and whether it came from a tree with uncommitted changes.
-    printf '{"source":"%s","dirty":%s,"baked":"%s"}\n' "$(git rev-parse HEAD)" "$(git status --porcelain | grep -q . && echo true || echo false)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > site/public/bake/stamp.json
 
 # The site with hot reload at http://127.0.0.1:5174/ (run site-bake first).
 site-dev:
@@ -284,7 +296,6 @@ renderers-bench *ARGS:
     cd site && npm ci --no-audit --no-fund --silent
     node site/tests/renderers-bench.mjs "$@"
 
-# Drives the built site in headless Chrome (site/tests/e2e.mjs).
 # The garden for other web pages: build/garden/ holds garden.js, its
 # worker and the Lua WebAssembly, to serve together (site/src/lib/garden.js).
 garden:
@@ -296,7 +307,17 @@ test-garden: garden
     node site/tests/garden.mjs
     cd site && node tests/garden-e2e.mjs
 
-test-site:
+# Builds the site and drives it in headless Chrome.
+# The four after test-site-light take minutes each, and have jobs of their
+# own in .github/workflows/site.yml (site/tests/workflow-test.mjs).
+test-site: test-site-light
+    node site/tests/pattern-keys.mjs
+    node site/tests/e2e.mjs
+    node site/tests/margins-e2e.mjs
+    node site/tests/margins-late.mjs
+
+# The build and the site's tests that take seconds.
+test-site-light:
     cd site && npm ci --no-audit --no-fund --silent && npm run build --silent
     node site/tests/base-sweep.mjs
     cd site && npx vite build --base=/prov/ --outDir ../build/prov-site --emptyOutDir --logLevel warn
@@ -305,14 +326,12 @@ test-site:
     node site/tests/request-failure-test.mjs
     node site/tests/fetch-read-test.mjs
     node site/tests/serve-test.mjs
+    node site/tests/workflow-test.mjs
+    node site/tests/pictures.mjs
     node site/tests/publish.mjs
-    node site/tests/pattern-keys.mjs
     node site/tests/state-matrix.mjs
     node site/tests/link.mjs
     node site/tests/panel-visibility.mjs
-    node site/tests/e2e.mjs
-    node site/tests/margins-e2e.mjs
-    node site/tests/margins-late.mjs
 
 # The push cases of the publish script (site/tests/publish-push.mjs): it
 # creates a bare origin of its own and pushes to it. Not part of test-site,

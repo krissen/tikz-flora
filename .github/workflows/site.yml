@@ -1,0 +1,157 @@
+name: site
+
+# The site's tests (just test-site), on the site built from this tree's own
+# engine. The bake job makes the data, builds the site, runs the tests that
+# take seconds and hands the build to the jobs with the long ones
+# (site/tests/workflow-test.mjs checks that every test has a job). The
+# pictures take about three times as long to bake as the data, and are taken
+# from the published site instead.
+# e2e runs when site/ or this file changes, and when the workflow is started
+# by hand, as it is before the site is published (gh workflow run site.yml
+# --ref BRANCH); a change to the engine alone runs the rest.
+# The runners have no GPU: Chrome draws WebGL in software there.
+# The paths filter below skips the workflow on a pull request that touches
+# none of them; were one of its jobs ever a required status check, such a
+# pull request would wait for it for ever, so the filter must go first. And
+# bake must then be required too: when it fails the other jobs are skipped,
+# and a skipped job counts as passed.
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - "lua/**"
+      - "tex/**"
+      - "tools/**"
+      - "justfile"
+      - ".github/workflows/site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TEX: texlive-luatex texlive-latex-recommended texlive-latex-extra texlive-pictures texlive-fonts-recommended lmodern
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      e2e: ${{ steps.changed.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The merge commit and its parents: the first is what the pull
+          # request is compared with.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: is e2e wanted
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- site .github/workflows/site.yml
+          then echo "e2e=false" >> "$GITHUB_OUTPUT"
+          else echo "e2e=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: TeX, poppler, ImageMagick and just
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ${{ env.TEX }} poppler-utils imagemagick jq zip pipx >/dev/null
+          # Ubuntu's ImageMagick 6 has no magick command.
+          command -v magick || sudo ln -s "$(command -v convert)" /usr/local/bin/magick
+          pipx install rust-just==1.40.0
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: bake the data
+        run: just site-bake-data
+      - name: the published pictures
+        run: |
+          set -e
+          git fetch -q --depth 1 origin gh-pages
+          git archive -o "$RUNNER_TEMP/pictures.tar" FETCH_HEAD img media
+          tar -xf "$RUNNER_TEMP/pictures.tar" -C site/public
+      - name: build and the light tests
+        run: just test-site-light
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site
+          path: |
+            site/dist
+            site/public/bake
+          if-no-files-found: error
+          retention-days: 3
+
+  pattern-keys:
+    needs: bake
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # The theme whose \florasetup the mixer's line is compiled with. Pinned,
+      # so that a change there does not fail a pull request here. To raise it,
+      # put in the commit `gh api repos/krissen/beamer-floral/commits/main
+      # --jq .sha` prints; this workflow then runs on the change.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: krissen/beamer-floral
+          ref: 1bb89ed74962f74095ff44be444e68a5b2531cce
+          path: build/beamer-floral
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: site
+      - name: TeX
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ${{ env.TEX }} >/dev/null
+      - name: npm
+        run: cd site && npm ci --no-audit --no-fund --silent
+      - name: pattern-keys
+        env:
+          BEAMER_FLORAL_DIR: ${{ github.workspace }}/build/beamer-floral
+          PATTERN_KEYS_WEBGL: "0"
+        run: node site/tests/pattern-keys.mjs
+
+  margins:
+    needs: bake
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: site
+      - name: npm
+        run: cd site && npm ci --no-audit --no-fund --silent
+      - name: margins-e2e
+        run: node site/tests/margins-e2e.mjs
+      - name: margins-late
+        run: node site/tests/margins-late.mjs
+
+  e2e:
+    needs: bake
+    if: needs.bake.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: site
+      - name: npm
+        run: cd site && npm ci --no-audit --no-fund --silent
+      - name: e2e
+        run: node site/tests/e2e.mjs
