@@ -139,6 +139,19 @@ do
   H.check(r and (r.rule == nil or r.rule[2] <= top[1] - K.stem_gap), "surround: no rule beside the top stem")
   local left = runs("left", 0)
   H.check(#left.stem_runs == 1 and left.stem_runs[1][4] < PH / 2, "left: one foot run, at the bottom")
+  -- Scaled plants' runs too lie in the frame the mark is placed in: right's
+  -- is left's mirrored.
+  local own = {}
+  for _, layout in ipairs({ "left", "right" }) do
+    local n = slide()
+    n.layout, n.seed, n.text.x0, n.text.x1 = layout, 3, 34, W - 34
+    local frames = Frames.of(n)
+    Compose.stem_runs(frames, n)
+    own[layout] = frames[1].spec.at_size.stem_runs[1]
+  end
+  for i = 1, 4 do
+    H.check(near(own.left[i], own.right[i]), string.format("a scaled plant's foot run lies at %.1f in left and %.1f in right", own.left[i], own.right[i]))
+  end
   local l = Compose.header_mark(left)
   H.check(l and l.rule ~= nil, "left: the rule is drawn")
 end
