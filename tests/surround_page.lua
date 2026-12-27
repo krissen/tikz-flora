@@ -121,13 +121,14 @@ end
 -- come to the paper on the sides and along the foot or top, and how far
 -- into the text block they reach (0: not at all): { side, foot, text }, in
 -- pt on the paper; and `missed`, how many main stems were steered past
--- their hero (plant.lua's steer), by how many pt at most.
+-- their hero (plant.lua's steer), by how many pt at most; and `turn`, the
+-- sharpest corner between two steps of a stem, degrees.
 function M.page(spec)
   local main, on_frame = Plant.main, spec.on_frame
   local W, H = spec.width, spec.height
   local t = { x0 = spec.text.x0, y0 = spec.text.y0, x1 = spec.text.x1, y1 = spec.text.y1 }
   local frame
-  local r = { side = math.huge, foot = math.huge, text = 0, missed = 0, past = 0 }
+  local r = { side = math.huge, foot = math.huge, text = 0, missed = 0, past = 0, turn = 0 }
   local pursue, tip, high = G.pursue, nil, nil
   spec.on_frame = function(f) frame = f end
   rawset(Plant, "main", function(...)
@@ -147,6 +148,11 @@ function M.page(spec)
     -- The page itself (layout=left) has no map; an oval's is a function.
     local m = frame and frame.map
     local fn = frame and frame.fn or function(x, y) return x, y end
+    for i = 3, #st.pts do
+      local a, b, c = st.pts[i - 2], st.pts[i - 1], st.pts[i]
+      local d = math.deg(math.atan(c[2] - b[2], c[1] - b[1]) - math.atan(b[2] - a[2], b[1] - a[1]))
+      r.turn = math.max(r.turn, math.abs((d + 180) % 360 - 180))
+    end
     for i, q in ipairs(st.pts) do
       local x, y = fn(q[1], q[2])
       local w = Plant.width_at(st, st.cum[i]) / 2 * (m and math.abs(m[1] + m[2]) or 1)

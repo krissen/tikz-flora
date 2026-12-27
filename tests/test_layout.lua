@@ -177,6 +177,87 @@ do
   H.check(inside == 0, string.format("flora paints %d points inside a reserved rectangle", inside))
 end
 
+-- Plants scaled to narrow margins (frames.lua's fitted; tests/margin_suite.lua
+-- sweeps them).
+do
+  local S = dofile("tests/surround_page.lua")
+  local SLIDE, A4 = S.PAPERS[1], S.PAPERS[3]
+  -- A gap between paragraphs under layout.lua's CLEARING at the page's size
+  -- does not open to the plant, though in its own units it is a large one.
+  local spec = S.text_page(A4, 12, false, 1, "left")
+  local lines, gaps, y, n = {}, {}, spec.text.y1, 0
+  while y - 8 >= spec.text.y0 do
+    n = n + 1
+    lines[n] = { x0 = spec.text.x0, y0 = y - 8, x1 = spec.text.x1, y1 = y }
+    local down = n % 6 == 0 and 40 or 14
+    if n % 6 == 0 and y - 48 >= spec.text.y0 then gaps[#gaps + 1] = { x0 = spec.text.x0, y0 = y - 40, x1 = spec.text.x1, y1 = y - 8 } end
+    y = y - down
+  end
+  spec.lines = lines
+  local ink = S.ink_in(spec, (S.page(spec)), gaps)
+  H.check(#gaps > 3 and ink == 0, string.format("%d mm2 of the gaps between paragraphs hold paint", ink))
+  -- A reserved box in the margin stays clear of a scaled plant itself, not
+  -- only of what the page's clip shows of it.
+  for _, layout in ipairs({ "left", "right", "centered", "flank", "title" }) do
+    local make = (layout == "flank" or layout == "title") and S.title_page or S.text_page
+    local s = make(SLIDE, 12, layout == "flank", 1, layout)
+    local r = layout == "title" and { 60, s.height - 30, 110, s.height } or layout == "left" and { 0, 110, 34, 150 }
+      or { s.width - 34, 110, s.width, 150 }
+    local function inside(reserve)
+      local count = 0
+      s.reserve = reserve
+      -- The main stem runs on past a box; what grows from it does not.
+      s.probe = function(px, py, _, tag)
+        if tag ~= "stems" and px > r[1] + 2 and px < r[3] - 2 and py > r[2] + 2 and py < r[4] - 2 then count = count + 1 end
+      end
+      Paint.reset_resources()
+      Compose.page(s)
+      return count
+    end
+    local free, kept = inside({}), inside({ r })
+    H.check(free > 100 and kept <= 0.1 * free, string.format("%s: %d of %d points stay in a reserved box", layout, kept, free))
+  end
+  -- What a scaled plant keeps clear of lies where the page has it: the header
+  -- clip, and the piece flank sets under its column.
+  for _, layout in ipairs({ "left", "right", "centered" }) do
+    local s = S.text_page(SLIDE, 12, true, 1, layout)
+    require("flora.tune")._with(s.tune, function()
+      for _, f in ipairs(Frames.of(s)) do
+        local at = Frames.header_clip_y(f.spec) * f.spec.scale
+        H.check(math.abs(at - Frames.header_clip_y(s)) < 0.01, string.format("%s: a scaled plant's header clip lies at %.1f", layout, at))
+      end
+    end)
+  end
+  do
+    local s = S.title_page(A4, 12, true, 1, "flank")
+    for _ = 1, 8 do table.remove(s.lines, 12) end
+    local fs = Frames.of(s)
+    assert(fs.title, "flank has no piece in a gap between lines")
+    local b, c = fs.title[1].box, fs[1].spec.closed[1]
+    local x1, y0, y1 = c[3] * fs[1].spec.scale, c[2] * fs[1].spec.scale, c[4] * fs[1].spec.scale
+    H.check(math.abs(y0 - b[2]) < 9 and math.abs(y1 - b[4]) < 9 and x1 > b[1],
+      string.format("flank keeps clear of %.0f to %.0f, and its piece lies at %.0f to %.0f", y0, y1, b[2], b[4]))
+  end
+  -- Split is right on odd pages and left on even ones, scaled alike.
+  for page, twin in ipairs({ "right", "left" }) do
+    local function body(layout)
+      local s = S.text_page(SLIDE, 12, true, 1, layout)
+      s.page = page
+      return (S.page(s)):body()
+    end
+    H.check(body("split") == body(twin), "split on page " .. page .. " is not " .. twin)
+  end
+  -- The log is told of a margin too narrow, and of no other.
+  for _, layout in ipairs(Frames.order) do
+    local make = (layout == "flank" or layout == "title") and S.title_page or S.text_page
+    local function told(mm) return Frames.narrow(make(A4, mm, true, 1, layout)) end
+    local fitted = ({ left = 1, right = 1, split = 1, centered = 1, surround = 1, flank = 1, title = 1 })[layout]
+    H.check(not told(8.1), layout .. ": told of a margin of 8.1 mm")
+    H.check((told(7) ~= nil) == (fitted ~= nil), layout .. ": a margin of 7 mm: " .. tostring(told(7)))
+    if fitted then H.check(told(7):find("layout=" .. layout, 1, true), told(7)) end
+  end
+end
+
 -- Surround: each plant keeps to its own side. The first never enters the
 -- right margin beside the text, the second never the left one.
 do
@@ -258,14 +339,15 @@ do
 end
 
 -- Surround in a side margin under 8 mm is drawn, and told of in the log;
--- in a wider one, in another layout or under a pattern it is not.
+-- in a wider one, in a layout not fitted to it or under a pattern it is not.
 do
   local function told(x0, layout, pattern)
     return Frames.narrow({ width = 400, height = 300, text = { x0 = x0, y0 = 40, x1 = 360, y1 = 260 }, layout = layout, pattern = pattern })
   end
   H.check((told(22.5, "surround") or ""):find("side margin of 7.9 mm: under 8 mm", 1, true) ~= nil, "a 7.94 mm margin is not told: " .. tostring(told(22.5, "surround")))
-  H.check(told(22.8, "surround") == nil and told(20, "left") == nil and told(20, nil) == nil and told(20, "surround", "kikko") == nil,
-    "a margin wide enough, another layout or a pattern is told of")
+  H.check(told(22.8, "surround") == nil and told(20, "right") == nil and told(20, "wreath") == nil and told(20, "surround", "kikko") == nil,
+    "a margin wide enough, one the plant does not climb, another layout or a pattern is told of")
+  H.check((told(20, nil) or ""):find("layout=left in a side margin of 7.0 mm", 1, true) ~= nil, "the default layout is not told: " .. tostring(told(20, nil)))
 end
 
 -- Surround's scales follow its margins without a jump: a foot under 6 mm or

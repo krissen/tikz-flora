@@ -378,6 +378,23 @@ do
       end
     end
   end
+  -- In narrow margins the plants are scaled (frames.lua), not the marks: each
+  -- half of the page keeps the mark a wide margin's plant would give it.
+  for layout, count in pairs({ left = 1, right = 1, centered = 2 }) do
+    local function narrow()
+      local s = page_spec(layout, "margin", 210.60, true)
+      s.text.x0, s.text.x1, s.lines[1].x0, s.lines[1].x1 = 34, W - 34, 34, 170
+      return s
+    end
+    local tag = layout .. ", narrow margins"
+    H.check(Frames.of(narrow())[1].spec.scale, tag .. ": the plants must be scaled")
+    local spec = narrow()
+    local marks = Compose.header_marks(spec)
+    local full = painted(narrow())
+    H.check(#marks == count and #full == count, string.format("%s: %d marks placed and %d painted, not %d", tag, #marks, #full, count))
+    spec.marks_only = marks
+    H.check(table.concat(painted(spec), "; ") == table.concat(full, "; "), tag .. ": marks painted alone must match the page's")
+  end
   -- One layout serves every page that differs only in its lines.
   do
     local layout = Compose.mark_layout(page_spec("surround", "margin", 150, true))
