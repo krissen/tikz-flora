@@ -359,8 +359,10 @@ local TO_PAPER = 1.5 * MM
 local FOOT_FULL = 15 * MM
 local UNDER_CLIP, HEAD_CLEAR = 18, 6
 -- How far from the paper a scaled plant's stems keep, in its own units
--- (layout.margins' spec.stem_edge).
-local STEM_EDGE = 12
+-- (layout.margins' spec.stem_edge). A plant drawn whole keeps that distance
+-- where its room is only just enough for it, and is let go of it by EASE
+-- times that room (stem_free).
+local STEM_EDGE, EASE = 12, 1.4
 -- Side margins under this are too narrow for a border: it is drawn all the
 -- same, and the log says so (M.narrow).
 local NARROW = 8 * MM
@@ -372,6 +374,16 @@ local function fit_scale(col, foot, least, full)
   local side = G.clamp(col / FIT, SCALE_LEAST, 1)
   local both = G.clamp(math.min(col / FIT, math.max(foot, least) / (full or FIT)), SCALE_LEAST, 1)
   return side + (both - side) * G.clamp(2 * foot / least - 1, 0, 1)
+end
+
+-- How far a whole plant in that room is let go of a scaled one's distance to
+-- the paper: 0 where it would soon be scaled, 1 with EASE times the room it
+-- needs. A foot too low to count is no room it lacks; near the height where
+-- it begins to count (fit_scale) the plant is about to be scaled again.
+local function stem_free(col, foot, least, full)
+  local low = foot / least
+  local by_foot = low < 0.5 and 1 - G.smoothstep(0.25, 0.5, low) or G.smoothstep(1, EASE, foot / (full or FIT))
+  return math.min(G.smoothstep(1, EASE, col / FIT), by_foot)
 end
 
 -- `spec` measured in units of k pt. Its edge and gutter are kept: they are
@@ -392,6 +404,13 @@ local function shrunk(spec, k)
   s.reserve = reservations(spec, box)
   s.stem_edge = STEM_EDGE
   return s
+end
+
+-- Frame f of a plant drawn whole, its stems let go of STEM_EDGE by `free`
+-- (stem_free).
+local function whole(f, free)
+  f.spec.stem_edge, f.spec.stem_free = STEM_EDGE, free
+  return f
 end
 
 -- Frame f of a shrunk page, its map brought back to the page's own size.
@@ -450,7 +469,9 @@ local function surround(spec)
   if clip_y and not beside and not held then clip_y = math.max(clip_y, H - inset) end
   local plants = {}
   for i = 1, 2 do
-    local k = i == 1 and fit_scale(t.x0, t.y0, FOOT_LEAST) or fit_scale(W - t.x1, head, TOP_LEAST)
+    local col, foot, least = t.x0, t.y0, FOOT_LEAST
+    if i == 2 then col, foot, least = W - t.x1, head, TOP_LEAST end
+    local k, free = fit_scale(col, foot, least), stem_free(col, foot, least)
     local s = {}
     for key, v in pairs(spec) do s[key] = v end
     -- Told, not left to gesture.top_inset, which is not scaled with the page.
@@ -458,12 +479,15 @@ local function surround(spec)
     if i == 2 then s.top_inset = H - ceil end
     if i == 2 and beside then
       -- How far under its frame's edge the foot runs (plant.foot_run).
-      local depth = k < 1 and STEM_EDGE + Tune.plant.root_width / 2 + 4 or (spec.edge or 16) + 10
+      local held = k < 1 and 1 or 1 - free
+      local depth = held * (STEM_EDGE + Tune.plant.root_width / 2 + 4) + (1 - held) * ((spec.edge or 16) + 10)
       s.top_inset = math.max(inset, H - beside - depth * k)
     end
     local f = surround_plant(s, i)
     if f and k < 1 then
       f = enlarged(surround_plant(shrunk(s, k), i), k, i == 1 and f or nil)
+    elseif f then
+      whole(f, free)
     end
     plants[i] = f
   end
@@ -552,6 +576,8 @@ local function fitted(spec, lay)
         fs.title = small.title
         for _, p in ipairs(fs.title) do p.box = scaled_box(p.box, k) end
       end
+    else
+      whole(f, stem_free(r[1], r[2], FOOT_LEAST, r[3]))
     end
     fs[i].spec.bend_fits = true
   end

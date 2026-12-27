@@ -20,6 +20,9 @@ local Tune = require("flora.tune")
 local M = {}
 local pi = math.pi
 
+-- The least a main stem's centre keeps from the paper, pt.
+local ON_PAPER = 3
+
 -- The margin column of a frame's spec, without the growing grid: what
 -- region opens, and where the main stem's foot runs (plant.foot_run).
 function M.margins(spec)
@@ -37,7 +40,7 @@ function M.margins(spec)
     -- outer edge before it leaves for its line of action.
     gather = spec.gather,
     -- With a header mode set, how far inside the paper the main stem stays.
-    paper_pad = spec.header and 3 or nil,
+    paper_pad = spec.header and ON_PAPER or nil,
     -- Whether the main stem may bend tighter than plant.bend_radius where
     -- it would miss the hero (frames.lua's surround).
     bend_fits = spec.bend_fits,
@@ -48,9 +51,13 @@ function M.margins(spec)
   -- as far from the paper beside the text as along the foot, and out of
   -- the text block: the run's lower edge lies 1 pt over y0 less half the
   -- stem, and plant.main's soft limits hold the centre 3 pt off the pads.
+  -- A plant drawn whole is let go of them by spec.stem_free, 0 to 1, till
+  -- only the paper's edge holds it (weighed so that 1 gives y0 to the bit).
   if spec.stem_edge then
-    local half = Tune.plant.root_width / 2
-    m.y0, m.paper_pad, m.text_pad = spec.stem_edge + half - 2, spec.stem_edge + half - 3, t.x0 - half - 1
+    local half, free = Tune.plant.root_width / 2, spec.stem_free or 0
+    m.y0 = (1 - free) * (spec.stem_edge + half - 2) + free * m.y0
+    m.paper_pad = (1 - free) * (spec.stem_edge + half - 3) + free * ON_PAPER
+    if free < 1 then m.text_pad, m.text_hold = t.x0 - half - 1, 1 - free end
     m.text_ease = spec.text_ease
   end
   return m
@@ -242,7 +249,7 @@ function M.runners(rng, m, root, W, edge, g)
     if g:text_at(q[1], q[2]) or g:text_at(q[1] - 2, q[2]) or g:text_at(q[1] + 2, q[2]) then return {} end
   end
   if m.text_pad then
-    for _, q in ipairs(stem) do q[2] = math.max(q[2], m.y0) end
+    for _, q in ipairs(stem) do q[2] = q[2] + math.max(0, m.y0 - q[2]) * m.text_hold end
   end
   return { { pts = stem, width = function(t) return 0.8 - 0.6 * t end } }
 end

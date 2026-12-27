@@ -211,7 +211,7 @@ function P.main(rng, m, hero, W, gest, avoid)
       if m.foot <= m.y0 then on = G.smoothstep(m.y0 + 14, m.y0 + 100, q[2])
       elseif m.text_ease then on = G.smoothstep(m.foot - m.text_ease, m.foot, q[2])
       else on = q[2] > m.foot and 1 or 0 end
-      q[1] = q[1] + (m.text_pad - 0.5 * (d + math.sqrt(d * d + 36)) - q[1]) * on
+      q[1] = q[1] + (m.text_pad - 0.5 * (d + math.sqrt(d * d + 36)) - q[1]) * on * m.text_hold
     end
   end
   local st = P.stem(pts, cfg.root_width, cfg.root_width * 0.8)
