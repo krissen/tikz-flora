@@ -558,29 +558,30 @@ local function fitted(spec, lay)
   return fs
 end
 
--- What the log says of a page whose flora climbs a margin under NARROW, or
--- whose foot runs in one under FOOT_LEAST (init.lua); nil for any other page.
--- A text block down to the paper's foot (a presentation theme's) says
--- nothing of where its lines end, and is not told of.
+local function too_small(spec, where, had, least)
+  return string.format("layout=%s in a %s of %s mm: under %s mm the border may reach the text", spec.layout or "left",
+    where, require("flora.pattern").pair(had / MM, least / MM, "under"))
+end
+
+-- What the log says of a page whose flora climbs a margin under NARROW
+-- (init.lua); nil for any other page.
 function M.narrow(spec)
+  local side = math.huge
+  for _, r in pairs(not patterned(spec) and rooms(spec) or {}) do side = math.min(side, r[1]) end
+  if side >= NARROW then return nil end
+  return too_small(spec, spec.layout == "title" and "margin over the title" or "side margin", side, NARROW)
+end
+
+-- And of one whose foot runs in a margin under FOOT_LEAST (title's: beside
+-- the title). A text block down to the paper's foot (a presentation
+-- theme's) says nothing of where its lines end, and is not told of.
+function M.low(spec)
   local room = not patterned(spec) and rooms(spec)
   if not room then return nil end
   local crown = spec.layout == "title"
-  local side, foot = math.huge, crown and math.huge or spec.text.y0
-  for _, r in pairs(room) do
-    side = math.min(side, r[1])
-    if crown then foot = math.min(foot, r[2]) end
-  end
-  local where, had, least
-  if side < NARROW then
-    where, had, least = crown and "margin over the title" or "side margin", side, NARROW
-  elseif foot < FOOT_LEAST and (crown or foot > TO_PAPER) then
-    where, had, least = crown and "margin beside the title" or "foot margin", foot, FOOT_LEAST
-  else
-    return nil
-  end
-  return string.format("layout=%s in a %s of %s mm: under %s mm the border may reach the text", spec.layout or "left",
-    where, require("flora.pattern").pair(had / MM, least / MM, "under"))
+  local foot = crown and room.left[2] or spec.text.y0
+  if foot >= FOOT_LEAST or not crown and foot <= TO_PAPER then return nil end
+  return too_small(spec, crown and "margin beside the title" or "foot margin", foot, FOOT_LEAST)
 end
 
 -- What the log says of a page whose title reaches so far to the right that

@@ -339,13 +339,13 @@ do
     -- So is a foot under 6 mm, but for a text block down to the paper's.
     local crown = layout == "title"
     local function foot(mm)
-      return Frames.narrow(make(A4, crown and { mm, mm, 20, 20 } or { 20, 20, mm, 20 }, true, 1, layout))
+      return Frames.low(make(A4, crown and { mm, mm, 20, 20 } or { 20, 20, mm, 20 }, true, 1, layout))
     end
     H.check((foot(4) or ""):find(crown and "beside the title of 4.0 mm" or "foot margin of 4.0 mm", 1, true) ~= nil == (fitted ~= nil),
       layout .. ": a foot of 4 mm: " .. tostring(foot(4)))
     H.check(not foot(6.1) and (crown or not foot(1.4)), layout .. ": told of a foot of 6.1 mm, or of a text block down to the paper's")
   end
-  H.check(not Frames.narrow(S.theme(true, 25.1)), "told of a presentation theme's slide")
+  H.check(not Frames.low(S.theme(true, 25.1)), "told of a presentation theme's slide")
 end
 
 -- Surround: each plant keeps to its own side. The first never enters the
@@ -485,6 +485,24 @@ do
       prepare_spec = function(spec) spec.frametitle, spec.header_right = page > 1, page > 1 and 364 or nil end,
       render_page = function(spec) painted[page] = spec.header_right or 0; return true end })
   end
+  -- A narrow side and a low foot are told of apart: a page with the one does
+  -- not silence a later page's other, and a page with both tells of both.
+  -- Each page's side and foot, pt, and the pages the log names for them.
+  local missing_top = log
+  for _, c in ipairs({ { { { 71, 10 }, { 20, 30 }, { 20, 10 } }, "foot 1, side 2" }, { { { 71, 30 }, { 20, 10 }, { 20, 10 } }, "side 2, foot 2" } }) do
+    log, Flora._told = {}, {}
+    for page, sizes in ipairs(c[1]) do
+      Flora.page({ width = "364pt", height = "273pt", text_x0 = sizes[1] .. "pt", text_x1 = "293pt", text_y0 = sizes[2] .. "pt", text_y1 = "200pt", seed = "3", page = page,
+        render_page = function() return true end })
+    end
+    local named = {}
+    for _, l in ipairs(log) do
+      local page, where = l:match("^flora: page (%d+) layout=surround in a (%a+) margin")
+      if page then named[#named + 1] = where .. " " .. page end
+    end
+    H.check(table.concat(named, ", ") == c[2], "the log tells of " .. table.concat(named, ", ") .. ", not of " .. c[2])
+  end
+  log = missing_top
   _G.tex, _G.texio, Compose.page = tex_was, texio_was, paint
   local n = {}
   for _, l in ipairs(log) do if l:find("without its top", 1, true) then n[#n + 1] = l end end

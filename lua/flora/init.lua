@@ -291,7 +291,7 @@ function M.page(a)
   end
   -- Each once a document, however many pages it holds for, and protected
   -- alike.
-  for _, what in ipairs({ "narrow", "topless" }) do
+  for _, what in ipairs({ "narrow", "low", "topless" }) do
     if not M._told[what] then
       local ok, told = pcall(require("flora.frames")[what], spec)
       if ok and told then
