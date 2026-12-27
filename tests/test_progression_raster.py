@@ -157,7 +157,7 @@ def main():
             areas = list(pool.map(lambda path: painted(raster(path, 288)), paths))
         assert areas[0] == 0, 'zero progression paints visible content'
         errors = [abs(area / areas[-1] - i / 64) for i, area in enumerate(areas)]
-        assert max(errors) < .10, f'painted area deviates by {max(errors):.3f}'
+        assert max(errors) < .07, f'painted area deviates by {max(errors):.3f}'
         unfactored = raster(root / 'stage-unfactored.pdf')
         difference = ImageChops.difference(unfactored, images[32])
         differences = list(pixels(difference))
