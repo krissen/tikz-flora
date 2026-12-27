@@ -206,6 +206,43 @@ function M.stems(make)
   return r
 end
 
+-- How far a main stem may move, pt, where a plant stops being scaled: its
+-- side and its foot or top as the margins pass 25 mm, and its foot as the
+-- foot's margin alone passes a height the scale turns on. Measured over
+-- three seeds: 3.8 and 4.5 at most, and 3.0 (12 to 20 before the limits were
+-- eased). A stem's side may move by more at any margin, where it takes
+-- another bend to its bloom (plant.lua's steer), so only these are held.
+local MOVE, MOVE_FOOT = 5, 4
+local AT = { 24.6, 24.8 }
+local FEET = { { 2.9, 3.1 }, { 14.8, 15 }, { 21, 21.2 } }
+-- Margins in which a plant is drawn whole.
+local WHOLE = { 25, 26, 27, 28, 29, 30, 31, 32, 34, 37, 40 }
+
+-- Checks with H, on the pages make(margins, seed) gives, that the main stems
+-- do not jump where a plant stops being scaled, keep on the paper in wider
+-- margins and reach their blooms. `feet`: also as the foot alone grows.
+function M.eased(H, tag, make, feet)
+  for seed = 1, 3 do
+    local function at(m) return M.stems(function() return make(m, seed) end) end
+    local function moved(a, b, k) return math.abs(a[k] - b[k]) end
+    local a, b = at(AT[1]), at(AT[2])
+    for _, k in ipairs({ "side", "foot" }) do
+      -- A stem that nears no side (or no foot) at all has nothing to move.
+      local by = a[k] < math.huge and b[k] < math.huge and moved(a, b, k) or 0
+      H.check(by <= MOVE, string.format("%s, seed %d: from %g to %g mm a main stem's %s moves %.1f pt", tag, seed, AT[1], AT[2], k, by))
+    end
+    for _, f in ipairs(feet and FEET or {}) do
+      local by = moved(at({ 50, 50, f[1], 25 }), at({ 50, 50, f[2], 25 }), "foot")
+      H.check(by <= MOVE_FOOT, string.format("%s, seed %d: over a foot from %g to %g mm a main stem moves %.1f pt", tag, seed, f[1], f[2], by))
+    end
+    for _, mm in ipairs(WHOLE) do
+      local r = at(mm)
+      H.check(math.min(r.side, r.foot) >= 0, string.format("%s, %d mm, seed %d: a main stem runs %.1f pt off the paper", tag, mm, seed, -math.min(r.side, r.foot)))
+      H.check(r.missed == 0, string.format("%s, %d mm, seed %d: %d main stems miss their bloom", tag, mm, seed, r.missed))
+    end
+  end
+end
+
 -- Calls fn(x, y, from) with each path end of `pt`, a page of `spec` as M.page
 -- left it, that shows, the page's own clips applied; `from` is where the
 -- upper plant's foot may start.

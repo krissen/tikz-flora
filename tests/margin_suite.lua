@@ -17,6 +17,8 @@
 --          that is 25 mm, over a foot of 15 mm (flank goes by the room
 --          beside its column alone)
 --   clip   the header clip lies where the theme has it
+--   eased  the stems do not jump where a plant stops being scaled
+--          (tests/surround_page.lua's M.eased, with three seeds)
 --
 -- FLORA_MATRIX_VERBOSE=1 prints what each page measures.
 
@@ -31,9 +33,8 @@ local WIDE_SIDE = { { 50, 50, 15, 25 }, { 50, 50, 10, 25 } }
 -- 9 mm, where a plant is at its smallest.
 local LINES = 4
 local LINES_NARROW = { left = 6, right = 6, centered = 10, flank = 35, title = 16 }
--- How near the paper's edge a scaled stem may come, pt, and how far past it a
--- whole one may lie, as it always has.
-local EDGE, EDGE_WHOLE = 3.5, -9
+-- How near the paper's edge a scaled stem may come, pt, and a whole one.
+local EDGE, EDGE_WHOLE = 3.5, 0
 -- The sharpest corner a stem may have, degrees. Only title's are held to it:
 -- in the others the last, tiny steps to the bloom may turn more, unseen.
 local TURN = 45
@@ -96,6 +97,10 @@ return function(name, layouts, papers)
           each(string.format("%s, %d mm%s", paper[1], mm, what), layout, function(seed) return page(paper, mm, form, seed, layout) end,
             mm, layout == "flank" and not form and 1 or math.min(1, mm / 25))
         end
+      end
+      for _, form in ipairs({ false, true }) do
+        S.eased(H, string.format("%s, %s%s", layout, paper[1], form and ", title or wide lines" or ""),
+          function(m, seed) return page(paper, m, form, seed, layout) end, FULL_TEXT[layout])
       end
       if FULL_TEXT[layout] and paper[1] == "A4" then
         for _, m in ipairs(WIDE_SIDE) do

@@ -16,8 +16,8 @@
 --
 -- A text block that leaves no room at the paper's foot, or under the top
 -- inset, has the border over that end of it, and the end is not checked.
--- The plants of a margin of 25 mm or more are not scaled, and their stem may
--- lie on the paper's edge, as it always has.
+-- And the stems do not jump where a plant stops being scaled
+-- (tests/surround_page.lua's M.eased).
 --
 -- FLORA_MATRIX_VERBOSE=1 prints what each page measures.
 
@@ -30,9 +30,7 @@ local THEME = { 25.1, 10, 1.4, 5.63 }
 -- The most and the least a page may measure: `text` and `title` in squares
 -- of 1 mm that hold paint, `side`, `foot` and `into` (the text) in pt of the
 -- main stems, and `top` as the share of the top's stretches with paint.
--- `wide` holds with a side margin of 25 mm or more.
 local LIMIT = { text = 20, side = 3.5, foot = 4, into = 0, top = 0.9, title = 0 }
-local WIDE = { side = -2.5 }
 -- How far a run laid over the text block takes of it, pt.
 local OVER = 40
 
@@ -46,8 +44,7 @@ local function check(tag, spec, clip_y)
   local under = PH - S.inset(spec)
   local over_foot, over_top = t.y0 < 6 * MM, under - t.y1 < 4 * MM
   local limit = {}
-  local function lay(l) for k, v in pairs(l) do limit[k] = v end end
-  lay(LIMIT)
+  for k, v in pairs(LIMIT) do limit[k] = v end
   if over_foot then block.y0 = OVER end
   if over_top and spec.frametitle then
     block.y1 = t.y1 - spec.frametitle_height
@@ -55,7 +52,6 @@ local function check(tag, spec, clip_y)
     block.y1 = under - OVER
   end
   if over_foot or over_top then limit.into = math.huge end
-  if math.max(t.x0, W - t.x1) > 24.9 * MM then lay(WIDE) end
   local pt, stem = S.page(spec)
   local ink = S.ink(spec, pt, block)
   local title = spec.frametitle and S.ink(spec, pt, spec.lines[1]).text or 0
@@ -93,6 +89,7 @@ return function(name, papers)
     local paper = S.PAPERS[p]
     for _, titled in ipairs({ false, true }) do
       local title = titled and ", title" or ""
+      S.eased(H, paper[1] .. title, function(m, seed) return S.spec(paper, m, titled, seed) end)
       for _, mm in ipairs(MARGINS) do
         each(string.format("%s, %d mm%s", paper[1], mm, title), function() return S.spec(paper, mm, titled, 1) end)
       end
