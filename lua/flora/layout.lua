@@ -96,9 +96,9 @@ M.CLEARING = 40
 -- lines around it, so the flora grows into it.
 function M.open_short_lines(g, spec, gutter)
   local t, pad = spec.text, 5
-  local lines = {}
+  local lines, slack = {}, 2 / (spec.scale or 1)
   for _, l in ipairs(spec.lines) do
-    if l.x1 > l.x0 and l.y1 > t.y0 - 2 then lines[#lines + 1] = l end
+    if l.x1 > l.x0 and l.y1 > t.y0 - slack then lines[#lines + 1] = l end
   end
   if #lines == 0 then return end
   table.sort(lines, function(a, b) return a.y1 > b.y1 end)
@@ -251,9 +251,9 @@ end
 -- wanders up into the empty part of the text block. Returns nil otherwise.
 function M.excursion(rng, spec, root)
   local t = spec.text
-  local lowest = t.y1
+  local lowest, slack = t.y1, 2 / (spec.scale or 1)
   for _, l in ipairs(spec.lines or {}) do
-    if l.x1 > t.x0 and l.x0 < t.x1 and l.y0 > t.y0 - 2 and l.y1 < t.y1 + 2 then
+    if l.x1 > t.x0 and l.x0 < t.x1 and l.y0 > t.y0 - slack and l.y1 < t.y1 + slack then
       lowest = math.min(lowest, l.y0)
     end
   end

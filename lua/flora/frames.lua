@@ -351,6 +351,8 @@ local FIT, SCALE_LEAST = 70, 0.4
 -- block goes down to the paper's foot, and the foot run lies over it. It
 -- then counts for less in the scale, and from half of this down not at all.
 local FOOT_LEAST, TOP_LEAST = 6 * MM, 4 * MM
+-- A text block that ends this near the paper's foot goes down to it.
+local TO_PAPER = 1.5 * MM
 -- A foot this high holds a whole plant's run clear of the text, so a page
 -- with a wide side margin and an ordinary foot has its plant whole. Surround
 -- goes by FIT there too, since its border should be as heavy all round.
@@ -377,7 +379,7 @@ end
 local function shrunk(spec, k)
   local s = {}
   for key, v in pairs(spec) do s[key] = v end
-  for _, key in ipairs({ "width", "height", "header_y", "header_right", "frametitle_height", "body_top", "top_inset", "clip_y" }) do
+  for _, key in ipairs({ "width", "height", "header_y", "header_right", "frametitle_height", "body_top", "top_inset", "clip_y", "column" }) do
     s[key] = spec[key] and spec[key] / k
   end
   local function box(b) return { x0 = b.x0 / k, y0 = b.y0 / k, x1 = b.x1 / k, y1 = b.y1 / k } end
@@ -478,8 +480,10 @@ local function layout_of(spec)
 end
 
 -- The measured lines' extent across the page, made symmetric about its
--- centre: the column a title page's contents fill. Nil with no lines.
+-- centre: half the width of the column a title page's contents fill
+-- (spec.column where it has been measured). Nil with no lines.
 local function column(spec)
+  if spec.column then return spec.column end
   local W, t = spec.width, spec.text
   local half
   for _, l in ipairs(spec.lines or {}) do
@@ -531,6 +535,10 @@ local function fitted(spec, lay)
   -- Told, since what the tune says of them is not scaled with the page.
   local s = copy(spec)
   s.top_inset, s.clip_y = spec.top_inset or Tune.gesture.top_inset or 0, M.header_clip_y(spec)
+  -- Found on the page, whose points the rules for which lines belong to them
+  -- are in: read again in the shrunk page, they could take other lines.
+  if spec.layout == "title" then s.title = spec.title or M.top_block(spec) end
+  if spec.layout == "flank" then s.column = column(spec) end
   for i, f in ipairs(fs) do
     local r = room[f.label or 1]
     local k = fit_scale(r[1], r[2], FOOT_LEAST, r[3])
@@ -550,16 +558,29 @@ local function fitted(spec, lay)
   return fs
 end
 
--- What the log says of a page whose flora climbs a margin under NARROW
--- (init.lua); nil for any other page.
+-- What the log says of a page whose flora climbs a margin under NARROW, or
+-- whose foot runs in one under FOOT_LEAST (init.lua); nil for any other page.
+-- A text block down to the paper's foot (a presentation theme's) says
+-- nothing of where its lines end, and is not told of.
 function M.narrow(spec)
   local room = not patterned(spec) and rooms(spec)
   if not room then return nil end
-  local side = math.huge
-  for _, r in pairs(room) do side = math.min(side, r[1]) end
-  if side >= NARROW then return nil end
+  local crown = spec.layout == "title"
+  local side, foot = math.huge, crown and math.huge or spec.text.y0
+  for _, r in pairs(room) do
+    side = math.min(side, r[1])
+    if crown then foot = math.min(foot, r[2]) end
+  end
+  local where, had, least
+  if side < NARROW then
+    where, had, least = crown and "margin over the title" or "side margin", side, NARROW
+  elseif foot < FOOT_LEAST and (crown or foot > TO_PAPER) then
+    where, had, least = crown and "margin beside the title" or "foot margin", foot, FOOT_LEAST
+  else
+    return nil
+  end
   return string.format("layout=%s in a %s of %s mm: under %s mm the border may reach the text", spec.layout or "left",
-    spec.layout == "title" and "margin over the title" or "side margin", require("flora.pattern").pair(side / MM, NARROW / MM, "under"))
+    where, require("flora.pattern").pair(had / MM, least / MM, "under"))
 end
 
 -- What the log says of a page whose title reaches so far to the right that
