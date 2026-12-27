@@ -177,6 +177,178 @@ do
   H.check(inside == 0, string.format("flora paints %d points inside a reserved rectangle", inside))
 end
 
+-- Plants scaled to narrow margins (frames.lua's fitted; tests/margin_suite.lua
+-- sweeps them).
+do
+  local S = dofile("tests/surround_page.lua")
+  local SLIDE, A4 = S.PAPERS[1], S.PAPERS[3]
+  -- A gap between paragraphs under layout.lua's CLEARING at the page's size
+  -- does not open to the plant, though in its own units it is a large one.
+  local spec = S.text_page(A4, 12, false, 1, "left")
+  local lines, gaps, y, n = {}, {}, spec.text.y1, 0
+  while y - 8 >= spec.text.y0 do
+    n = n + 1
+    lines[n] = { x0 = spec.text.x0, y0 = y - 8, x1 = spec.text.x1, y1 = y }
+    local down = n % 6 == 0 and 40 or 14
+    if n % 6 == 0 and y - 48 >= spec.text.y0 then gaps[#gaps + 1] = { x0 = spec.text.x0, y0 = y - 40, x1 = spec.text.x1, y1 = y - 8 } end
+    y = y - down
+  end
+  spec.lines = lines
+  local ink = S.ink_in(spec, (S.page(spec)), gaps)
+  H.check(#gaps > 3 and ink == 0, string.format("%d mm2 of the gaps between paragraphs hold paint", ink))
+  -- A reserved box in the margin stays clear of a scaled plant itself, not
+  -- only of what the page's clip shows of it.
+  for _, layout in ipairs({ "left", "right", "centered", "flank", "title" }) do
+    local make = (layout == "flank" or layout == "title") and S.title_page or S.text_page
+    local s = make(SLIDE, 12, layout == "flank", 1, layout)
+    local r = layout == "title" and { 60, s.height - 30, 110, s.height } or layout == "left" and { 0, 110, 34, 150 }
+      or { s.width - 34, 110, s.width, 150 }
+    local function inside(reserve)
+      local count = 0
+      s.reserve = reserve
+      -- The main stem runs on past a box; what grows from it does not.
+      s.probe = function(px, py, _, tag)
+        if tag ~= "stems" and px > r[1] + 2 and px < r[3] - 2 and py > r[2] + 2 and py < r[4] - 2 then count = count + 1 end
+      end
+      Paint.reset_resources()
+      Compose.page(s)
+      return count
+    end
+    local free, kept = inside({}), inside({ r })
+    H.check(free > 100 and kept <= 0.1 * free, string.format("%s: %d of %d points stay in a reserved box", layout, kept, free))
+  end
+  -- What a scaled plant keeps clear of lies where the page has it: the header
+  -- clip, and the piece flank sets under its column.
+  for _, layout in ipairs({ "left", "right", "centered" }) do
+    local s = S.text_page(SLIDE, 12, true, 1, layout)
+    require("flora.tune")._with(s.tune, function()
+      for _, f in ipairs(Frames.of(s)) do
+        local at = Frames.header_clip_y(f.spec) * f.spec.scale
+        H.check(math.abs(at - Frames.header_clip_y(s)) < 0.01, string.format("%s: a scaled plant's header clip lies at %.1f", layout, at))
+      end
+    end)
+  end
+  do
+    local s = S.title_page(A4, 12, true, 1, "flank")
+    for _ = 1, 8 do table.remove(s.lines, 12) end
+    local fs = Frames.of(s)
+    assert(fs.title, "flank has no piece in a gap between lines")
+    local b, c = fs.title[1].box, fs[1].spec.closed[1]
+    local x1, y0, y1 = c[3] * fs[1].spec.scale, c[2] * fs[1].spec.scale, c[4] * fs[1].spec.scale
+    H.check(math.abs(y0 - b[2]) < 9 and math.abs(y1 - b[4]) < 9 and x1 > b[1],
+      string.format("flank keeps clear of %.0f to %.0f, and its piece lies at %.0f to %.0f", y0, y1, b[2], b[4]))
+  end
+  -- A scaled frame is the page's own, measured in units of k pt: every length
+  -- the page's frame has is in it too, over k. A new field of a page's spec is
+  -- a length until it is named here. (Title's and flank's frames are cut by the
+  -- plant's own lengths too; their blocks are checked below.)
+  do
+    local Tune = require("flora.tune")
+    local plain = { seed = true, page = true }
+    local function same(tag, at, own, k)
+      for key, v in pairs(at) do
+        local name = tag .. "." .. tostring(key)
+        if type(v) == "number" and not plain[key] then
+          H.check(type(own[key]) == "number" and math.abs(own[key] * k - v) < 1e-6,
+            string.format("%s is %s on the page and %s in the plant's units of %.2f", name, v, own[key], k))
+        elseif type(v) == "table" and key ~= "tune" and key ~= "ornaments" and key ~= "closed" then
+          same(name, v, own[key] or {}, k)
+        end
+      end
+    end
+    for _, layout in ipairs({ "left", "right", "centered" }) do
+      for _, header in ipairs({ "margin", "body" }) do
+        local s = S.text_page(SLIDE, 12, true, 1, layout)
+        s.header, s.reserve = header, { { 60, 5, 90, 20 }, { 300, 5, 330, 20 } }
+        -- The inset in the tune alone, as settings give it.
+        s.top_inset, s.tune.gesture.top_inset = nil, 20
+        Tune._with(s.tune, function()
+          for _, f in ipairs(Frames.of(s)) do
+            local tag = layout .. ", header=" .. header
+            H.check(f.spec.scale < 1 and next(f.spec.at_size.reserve) ~= nil, tag .. ": nothing to compare")
+            same(tag, f.spec.at_size, f.spec, f.spec.scale)
+          end
+        end)
+      end
+    end
+  end
+  -- An empty foot under 140 pt has no strand wandering into it, whatever the
+  -- plant's scale.
+  for _, room in ipairs({ 120, 160 }) do
+    local s = S.text_page(A4, 12, false, 1, "left")
+    while s.lines[#s.lines].y0 < s.text.y0 + room do table.remove(s.lines) end
+    local own = Frames.of(s)[1].spec
+    local strand = require("flora.layout").excursion(require("flora.rng").new(1), own, { 300, 20 })
+    H.check((strand ~= nil) == (room > 140), string.format("an empty foot of %d pt %s a strand", room, strand and "has" or "has not"))
+  end
+  -- A last line up to 2 pt under the block, on the page, still ends the text:
+  -- no strand and no open room over it.
+  do
+    local Lay = require("flora.layout")
+    local s = S.text_page(A4, 12, false, 1, "left")
+    local t = s.text
+    local function own(y0, y1)
+      s.lines = { { x0 = t.x0, x1 = t.x1, y0 = t.y0 + 30, y1 = t.y1 }, { x0 = t.x0, x1 = t.x1, y0 = y0, y1 = y1 } }
+      return Frames.of(s)[1].spec
+    end
+    s.lines = {}
+    local f = own(t.y0 - 10, t.y0 - 1.5)
+    local g = Lay.region(f)
+    H.check(not g:open_at((t.x0 + t.x1) / 2 / f.scale, (t.y0 + 8) / f.scale), "the room over a last line just under the block is open")
+    f = own(t.y0 - 1.5, t.y0 + 7)
+    f.lines[1].y0 = (t.y0 + 200) / f.scale
+    H.check(not Lay.excursion(require("flora.rng").new(1), f, { 300, 20 }), "a strand crosses a last line that ends just under the block")
+  end
+  -- The first line of a title, or of flank's column, belongs to it up to 2 pt
+  -- over the text block, on the page: a plant drawn small sees the same block.
+  for _, over in ipairs({ 0.5, 1, 1.5, 2.5 }) do
+    local s = S.title_page(SLIDE, 14, false, 1, "title")
+    local top = s.text.y1
+    s.lines = { { x0 = 120, x1 = 330, y0 = top + over, y1 = top + over + 8 }, { x0 = 140, x1 = 310, y0 = top - 24, y1 = top - 14 } }
+    s.title = nil
+    local B = Frames.top_block(s)
+    for _, f in ipairs(Frames.of(s)) do
+      -- The frame is turned: the band over the title is its side margin.
+      local y1 = s.height - f.spec.text.x0 * f.spec.scale
+      H.check(math.abs(y1 - B.y1) < 0.01, string.format("title: a line %.1f pt over the block: the plant keeps to %.1f, the title ends at %.1f", over, y1, B.y1))
+    end
+    s = S.title_page(SLIDE, 14, true, 1, "flank")
+    for _, l in ipairs(s.lines) do l.x0, l.x1 = s.width / 2 - 110, s.width / 2 + 110 end
+    s.lines[1] = { x0 = s.text.x0, x1 = s.text.x1, y0 = top + over, y1 = top + over + 9 }
+    local f = Frames.of(s)[1].spec
+    local wide, x0 = over < 2, f.text.x0 * (f.scale or 1)
+    H.check((x0 < 60) == wide, string.format("flank: a wide line %.1f pt over the block: the plant's margin goes to %.1f", over, x0))
+  end
+  -- Split is right on odd pages and left on even ones, scaled alike.
+  for page, twin in ipairs({ "right", "left" }) do
+    local function body(layout)
+      local s = S.text_page(SLIDE, 12, true, 1, layout)
+      s.page = page
+      return (S.page(s)):body()
+    end
+    H.check(body("split") == body(twin), "split on page " .. page .. " is not " .. twin)
+  end
+  -- The log is told of a margin too narrow, and of no other.
+  for _, layout in ipairs(Frames.order) do
+    local make = (layout == "flank" or layout == "title") and S.title_page or S.text_page
+    local function told(mm) return Frames.narrow(make(A4, mm, true, 1, layout)) end
+    local fitted = ({ left = 1, right = 1, split = 1, centered = 1, surround = 1, flank = 1, title = 1 })[layout]
+    H.check(not told(8.1), layout .. ": told of a margin of 8.1 mm")
+    H.check((told(7) ~= nil) == (fitted ~= nil), layout .. ": a margin of 7 mm: " .. tostring(told(7)))
+    if fitted then H.check(told(7):find("layout=" .. layout, 1, true), told(7)) end
+    -- So is a foot under 6 mm, but for a text block down to the paper's.
+    local crown = layout == "title"
+    local function foot(mm)
+      return Frames.low(make(A4, crown and { mm, mm, 20, 20 } or { 20, 20, mm, 20 }, true, 1, layout))
+    end
+    H.check((foot(4) or ""):find(crown and "beside the title of 4.0 mm" or "foot margin of 4.0 mm", 1, true) ~= nil == (fitted ~= nil),
+      layout .. ": a foot of 4 mm: " .. tostring(foot(4)))
+    H.check(not told(8) and not foot(6), layout .. ": told of a margin at the limit: " .. tostring(told(8) or foot(6)))
+    H.check(not foot(6.1) and (crown or not foot(1.4)), layout .. ": told of a foot of 6.1 mm, or of a text block down to the paper's")
+  end
+  H.check(not Frames.low(S.theme(true, 25.1)), "told of a presentation theme's slide")
+end
+
 -- Surround: each plant keeps to its own side. The first never enters the
 -- right margin beside the text, the second never the left one.
 do
@@ -258,14 +430,15 @@ do
 end
 
 -- Surround in a side margin under 8 mm is drawn, and told of in the log;
--- in a wider one, in another layout or under a pattern it is not.
+-- in a wider one, in a layout not fitted to it or under a pattern it is not.
 do
   local function told(x0, layout, pattern)
     return Frames.narrow({ width = 400, height = 300, text = { x0 = x0, y0 = 40, x1 = 360, y1 = 260 }, layout = layout, pattern = pattern })
   end
   H.check((told(22.5, "surround") or ""):find("side margin of 7.9 mm: under 8 mm", 1, true) ~= nil, "a 7.94 mm margin is not told: " .. tostring(told(22.5, "surround")))
-  H.check(told(22.8, "surround") == nil and told(20, "left") == nil and told(20, nil) == nil and told(20, "surround", "kikko") == nil,
-    "a margin wide enough, another layout or a pattern is told of")
+  H.check(told(22.8, "surround") == nil and told(20, "right") == nil and told(20, "wreath") == nil and told(20, "surround", "kikko") == nil,
+    "a margin wide enough, one the plant does not climb, another layout or a pattern is told of")
+  H.check((told(20, nil) or ""):find("layout=left in a side margin of 7.0 mm", 1, true) ~= nil, "the default layout is not told: " .. tostring(told(20, nil)))
 end
 
 -- Surround's scales follow its margins without a jump: a foot under 6 mm or
@@ -313,6 +486,24 @@ do
       prepare_spec = function(spec) spec.frametitle, spec.header_right = page > 1, page > 1 and 364 or nil end,
       render_page = function(spec) painted[page] = spec.header_right or 0; return true end })
   end
+  -- A narrow side and a low foot are told of apart: a page with the one does
+  -- not silence a later page's other, and a page with both tells of both.
+  -- Each page's side and foot, pt, and the pages the log names for them.
+  local missing_top = log
+  for _, c in ipairs({ { { { 71, 10 }, { 20, 30 }, { 20, 10 } }, "foot 1, side 2" }, { { { 71, 30 }, { 20, 10 }, { 20, 10 } }, "side 2, foot 2" } }) do
+    log, Flora._told = {}, {}
+    for page, sizes in ipairs(c[1]) do
+      Flora.page({ width = "364pt", height = "273pt", text_x0 = sizes[1] .. "pt", text_x1 = "293pt", text_y0 = sizes[2] .. "pt", text_y1 = "200pt", seed = "3", page = page,
+        render_page = function() return true end })
+    end
+    local named = {}
+    for _, l in ipairs(log) do
+      local page, where = l:match("^flora: page (%d+) layout=surround in a (%a+) margin")
+      if page then named[#named + 1] = where .. " " .. page end
+    end
+    H.check(table.concat(named, ", ") == c[2], "the log tells of " .. table.concat(named, ", ") .. ", not of " .. c[2])
+  end
+  log = missing_top
   _G.tex, _G.texio, Compose.page = tex_was, texio_was, paint
   local n = {}
   for _, l in ipairs(log) do if l:find("without its top", 1, true) then n[#n + 1] = l end end

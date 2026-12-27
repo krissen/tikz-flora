@@ -51,6 +51,7 @@ function M.margins(spec)
   if spec.stem_edge then
     local half = Tune.plant.root_width / 2
     m.y0, m.paper_pad, m.text_pad = spec.stem_edge + half - 2, spec.stem_edge + half - 3, t.x0 - half - 1
+    m.text_ease = spec.text_ease
   end
   return m
 end
@@ -95,9 +96,9 @@ M.CLEARING = 40
 -- lines around it, so the flora grows into it.
 function M.open_short_lines(g, spec, gutter)
   local t, pad = spec.text, 5
-  local lines = {}
+  local lines, slack = {}, 2 / (spec.scale or 1)
   for _, l in ipairs(spec.lines) do
-    if l.x1 > l.x0 and l.y1 > t.y0 - 2 then lines[#lines + 1] = l end
+    if l.x1 > l.x0 and l.y1 > t.y0 - slack then lines[#lines + 1] = l end
   end
   if #lines == 0 then return end
   table.sort(lines, function(a, b) return a.y1 > b.y1 end)
@@ -119,7 +120,7 @@ function M.open_short_lines(g, spec, gutter)
           if l.y0 >= y and (not above or l.y0 < above.y0) then above = l end
           if l.y1 <= y and (not below or l.y1 > below.y1) then below = l end
         end
-        if above and below and above.y0 - below.y1 >= M.CLEARING
+        if above and below and above.y0 - below.y1 >= M.CLEARING / (spec.scale or 1)
           and above.y0 - y >= 10 and y + g.c - below.y1 >= 10 then
           reach = t.x1 + pad
         else
@@ -250,14 +251,14 @@ end
 -- wanders up into the empty part of the text block. Returns nil otherwise.
 function M.excursion(rng, spec, root)
   local t = spec.text
-  local lowest = t.y1
+  local lowest, slack = t.y1, 2 / (spec.scale or 1)
   for _, l in ipairs(spec.lines or {}) do
-    if l.x1 > t.x0 and l.x0 < t.x1 and l.y0 > t.y0 - 2 and l.y1 < t.y1 + 2 then
+    if l.x1 > t.x0 and l.x0 < t.x1 and l.y0 > t.y0 - slack and l.y1 < t.y1 + slack then
       lowest = math.min(lowest, l.y0)
     end
   end
   local room = lowest - t.y0
-  if not spec.lines or room < 140 then return nil end
+  if not spec.lines or room < 140 / (spec.scale or 1) then return nil end
   local w = t.x1 - t.x0
   local ceiling = lowest - 30
   local pts = { root, { root[1] + 22, root[2] + 4 }, { t.x0 - 4, root[2] + rng:range(18, 30) } }

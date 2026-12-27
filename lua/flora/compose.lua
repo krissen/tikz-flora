@@ -356,8 +356,8 @@ function C.stem_runs(frames, spec)
   local page = {}
   for _, f in ipairs(frames) do
     local s = f.spec
-    if not s.bare and (f.map or s == spec) then
-      local run = Tune._with(s ~= spec and s.tune or nil, function()
+    if not s.bare and (f.map or not f.fn) then
+      local run = Tune._with(f.map and s.tune or nil, function()
         local r = Plant.foot_run(Layout.margins(s), s.width)
         r.w = (Tune.plant.root_width or 0) / 2
         return r
@@ -371,16 +371,19 @@ function C.stem_runs(frames, spec)
       page[#page + 1] = { math.min(xs[1], xs[2]), math.min(ys[1], ys[2]), math.max(xs[1], xs[2]), math.max(ys[1], ys[2]) }
     end
   end
-  for _, f in ipairs(frames) do
-    local inv = f.map and Frames.invert(f.map) or { 1, 0, 0, 1, 0, 0 }
+  -- The runs in the coordinates of a frame whose inverse map is `inv`.
+  local function in_frame(inv)
     local own = {}
     for _, r in ipairs(page) do
       local ax, ay = Frames.apply(inv, r[1], r[2])
       local bx, by = Frames.apply(inv, r[3], r[4])
       own[#own + 1] = { math.min(ax, bx), math.min(ay, by), math.max(ax, bx), math.max(ay, by) }
     end
-    f.spec.stem_runs = own
-    if f.spec.at_size then f.spec.at_size.stem_runs = page end
+    return own
+  end
+  for _, f in ipairs(frames) do
+    f.spec.stem_runs = in_frame(f.map and Frames.invert(f.map) or { 1, 0, 0, 1, 0, 0 })
+    if f.spec.at_size then f.spec.at_size.stem_runs = f.at_map and in_frame(Frames.invert(f.at_map)) or page end
   end
 end
 
@@ -937,7 +940,10 @@ function C.mark_layout(spec)
           local page = at_size(fs)
           local inset = page.top_inset or Tune.gesture.top_inset or 0
           local ceil, x0, x1, hx = mark_bounds(page, inset, not held and Frames.header_clip_y(page) or nil)
-          frames[#frames + 1] = { frame = k, inv = page == fs and f.map and Frames.invert(f.map) or nil, w = page.width, h = page.height,
+          -- The map of the frame at the page's size (Frames' enlarged).
+          local map = f.map
+          if page ~= fs then map = f.at_map end
+          frames[#frames + 1] = { frame = k, inv = map and Frames.invert(map) or nil, w = page.width, h = page.height,
             ceil = ceil, x0 = x0, x1 = x1, hx = hx, runs = page.stem_runs, min = Tune.gesture.mark_min,
             reach = math.max(MARK_SIZE, Tune.gesture.mark_min) + MARK_INK,
             kind_reach = mark_reach(), obstacles = mark_obstacles(fs) }
@@ -1136,7 +1142,7 @@ function C.frames(spec)
     return pt
   end
   if #frames == 1 and not frames[1].fn then
-    plant(spec, pt, prog)
+    plant(frames[1].spec, pt, prog)
     if clip and not clip.through then end_header_clip(pt) elseif clip then pt:clip_end() end
     for _ in ipairs(spec.reserve or {}) do pt:clip_end() end
     if page_clip then pt:clip_end() end

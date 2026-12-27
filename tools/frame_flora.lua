@@ -16,16 +16,18 @@
 -- cfix and choice (the vine beside the prototypes), surround-margins,
 -- surround-top, surround-theme and surround-cases (surround in even
 -- margins, under a title, on a theme's slide and in a few of each) and
--- surround-class (the other margin layouts). SEEDS (default 11) is
--- a comma-separated list of seeds. Writes OUTDIR/<page>.pdf for each page
+-- surround-class (the other margin layouts), margin-fit (every layout but
+-- surround at 8 to 40 mm) and margin-cases (a few of those pages). SEEDS
+-- (default 11) is a comma-separated list of seeds. Writes OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
 -- the paper (pt), the text block, the frame title's and the reservation's
 -- boxes, the band asked (mm) and laid (pt), the seed, the md5 of the body,
 -- the seconds it took, the part shown enlarged, the backdrop, how near the
 -- main stems come to the paper's sides and its foot or top and how far they
 -- reach into the text block (pt), and the measured text lines. OPTS is a
--- comma-separated list of formscale=FORM:FACTOR, which lays Band.FORM_SCALE's
--- factor for FORM over the engine's, to try a scale before it is set there.
+-- comma-separated list of only=LAYOUT (margin-fit), col=NAME (margin-cases)
+-- and formscale=FORM:FACTOR, which lays Band.FORM_SCALE's factor for FORM
+-- over the engine's, to try a scale before it is set there.
 --
 -- The pages are tests/pattern_perimeter.lua's (M.spec): the text block the
 -- band + 4 mm in from every edge, or given margins; with a title, a frame
@@ -715,7 +717,58 @@ end
 
 -- ------------------------------------------------------------------
 
+-- The layouts at even margins of 8 to 40 mm on each paper: those that grow
+-- in a margin on a page full of lines, with a frame title or not; the title
+-- pages with their lines centred or as wide as the block. OPTS only=LAYOUT
+-- takes one.
+local MARGIN_LAYOUTS = { "left", "right", "split", "centered" }
+local TITLE_LAYOUTS = { "flank", "title", "wreath", "scrollwork", "bouquet" }
+local function on_page(layout, paper, margins, second)
+  local full_text = false
+  for _, l in ipairs(MARGIN_LAYOUTS) do full_text = full_text or l == layout end
+  local make = full_text and Surround.text_page or Surround.title_page
+  return function() return make(paper_of(paper), margins, second, 1, layout) end,
+    full_text and (second and "title" or "no title") or (second and "wide lines" or "short lines")
+end
+SETS["margin-fit"] = function()
+  local out = {}
+  for _, list in ipairs({ MARGIN_LAYOUTS, TITLE_LAYOUTS }) do
+    for _, l in ipairs(list) do
+      for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+        for _, second in ipairs({ false, true }) do
+          for _, mm in ipairs({ 8, 12, 16, 20, 25, 30, 40 }) do
+            local make, what = on_page(l, p, mm, second)
+            local it = item(l .. ", " .. p .. ", " .. what, mm .. " mm", p, mm, second, l)
+            it.slide, it.unbanded = make, true
+            out[#out + 1] = it
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- The fitted layouts on 16:9 at 12 and 25 mm, a row each: the first three
+-- with a frame title, flank round wide lines and round a narrow column. Run in
+-- two trees (OPTS col=NAME names the column), the pages of both make one sheet.
+SETS["margin-cases"] = function()
+  local out = {}
+  for _, r in ipairs({
+    { "left (split, jämn sida)", "left", true }, { "right (split, udda sida)", "right", true }, { "centered", "centered", true },
+    { "flank, breda rader", "flank", true }, { "flank, smal spalt", "flank", false }, { "title", "title", false },
+  }) do
+    for _, mm in ipairs({ 12, 25 }) do
+      local it = item(r[1] .. ", " .. mm .. " mm", (arg[4] or ""):match("col=([^,]+)") or "page", "16:9", mm, r[3], r[2])
+      it.slide, it.unbanded = on_page(r[2], "16:9", mm, r[3]), true
+      out[#out + 1] = it
+    end
+  end
+  return out
+end
+
 local outdir, setname, seeds_arg, opts_arg = arg[1], arg[2], arg[3], arg[4]
+local only = (opts_arg or ""):match("only=(%w+)")
 if not (outdir and setname) or not SETS[setname] then
   local names = {}
   for k in pairs(SETS) do names[#names + 1] = k end
@@ -728,12 +781,12 @@ local seeds = {}
 for s in (seeds_arg or "11"):gmatch("[^,]+") do seeds[#seeds + 1] = assert(tonumber(s), "a seed must be a number: " .. s) end
 
 local tsv = assert(io.open(outdir .. "/pages.tsv", "w"))
-local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop", "stem_side", "stem_foot", "stem_text", "lines" }
+local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop", "stem_side", "stem_foot", "stem_text", "missed", "past", "ink_text", "ink_lines", "lines" }
 tsv:write(table.concat(cols, "\t"), "\n")
 local function box(b) return b and string.format("%.2f,%.2f,%.2f,%.2f", b[1], b[2], b[3], b[4]) or "" end
 local function reach(v) return v and v < math.huge and string.format("%.1f", v) or "" end
 local n = 0
-for _, it in ipairs(SETS[setname]()) do
+for _, it in ipairs(SETS[setname]()) do if not only or it.kind == only then
   for _, seed in ipairs(seeds) do
     n = n + 1
     local spec
@@ -778,8 +831,10 @@ for _, it in ipairs(SETS[setname]()) do
       title and box({ title.x0, title.y0, title.x1, title.y1 }) or "", box(reserve), tostring(it.wmm), string.format("%.3f", laid),
       tostring(seed), md5.sumhexa(pt:body()), string.format("%.2f", secs),
       box(crop_box(it.crop, spec.width, spec.height)), it.backdrop or "light",
-      reach(stem and stem.side), reach(stem and stem.foot), reach(stem and stem.text), table.concat(lines, ";") }, "\t"), "\n")
+      reach(stem and stem.side), reach(stem and stem.foot), reach(stem and stem.text),
+      stem and tostring(stem.missed) or "", reach(stem and stem.past), it.unbanded and tostring(Surround.ink_in(spec, pt, { spec.text })) or "",
+      it.unbanded and tostring(Surround.ink_in(spec, pt, spec.lines or {})) or "", table.concat(lines, ";") }, "\t"), "\n")
     io.stderr:write(string.format("frame_flora: %s %s | %s | seed %d: %.1f s\n", file, it.row, it.col, seed, secs))
   end
-end
+end end
 tsv:close()

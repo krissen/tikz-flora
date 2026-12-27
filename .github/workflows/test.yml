@@ -59,6 +59,8 @@ jobs:
           - inline leaf pattern pattern_tiles progression_frame_resources visitor
           # Added after the dealing above: 170 s of CPU here together.
           - surround_1 surround_2 surround_3
+          - margin_1 margin_2 margin_3
+          - margin_4 margin_5 margin_6 margin_7
     steps:
       - uses: actions/checkout@v4
       - name: texlua

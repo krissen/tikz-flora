@@ -139,6 +139,19 @@ do
   H.check(r and (r.rule == nil or r.rule[2] <= top[1] - K.stem_gap), "surround: no rule beside the top stem")
   local left = runs("left", 0)
   H.check(#left.stem_runs == 1 and left.stem_runs[1][4] < PH / 2, "left: one foot run, at the bottom")
+  -- Scaled plants' runs too lie in the frame the mark is placed in: right's
+  -- is left's mirrored.
+  local own = {}
+  for _, layout in ipairs({ "left", "right" }) do
+    local n = slide()
+    n.layout, n.seed, n.text.x0, n.text.x1 = layout, 3, 34, W - 34
+    local frames = Frames.of(n)
+    Compose.stem_runs(frames, n)
+    own[layout] = frames[1].spec.at_size.stem_runs[1]
+  end
+  for i = 1, 4 do
+    H.check(near(own.left[i], own.right[i]), string.format("a scaled plant's foot run lies at %.1f in left and %.1f in right", own.left[i], own.right[i]))
+  end
   local l = Compose.header_mark(left)
   H.check(l and l.rule ~= nil, "left: the rule is drawn")
 end
@@ -377,6 +390,23 @@ do
         end
       end
     end
+  end
+  -- In narrow margins the plants are scaled (frames.lua), not the marks: each
+  -- half of the page keeps the mark a wide margin's plant would give it.
+  for layout, count in pairs({ left = 1, right = 1, centered = 2 }) do
+    local function narrow()
+      local s = page_spec(layout, "margin", 210.60, true)
+      s.text.x0, s.text.x1, s.lines[1].x0, s.lines[1].x1 = 34, W - 34, 34, 170
+      return s
+    end
+    local tag = layout .. ", narrow margins"
+    H.check(Frames.of(narrow())[1].spec.scale, tag .. ": the plants must be scaled")
+    local spec = narrow()
+    local marks = Compose.header_marks(spec)
+    local full = painted(narrow())
+    H.check(#marks == count and #full == count, string.format("%s: %d marks placed and %d painted, not %d", tag, #marks, #full, count))
+    spec.marks_only = marks
+    H.check(table.concat(painted(spec), "; ") == table.concat(full, "; "), tag .. ": marks painted alone must match the page's")
   end
   -- One layout serves every page that differs only in its lines.
   do

@@ -351,6 +351,12 @@ local FIT, SCALE_LEAST = 70, 0.4
 -- block goes down to the paper's foot, and the foot run lies over it. It
 -- then counts for less in the scale, and from half of this down not at all.
 local FOOT_LEAST, TOP_LEAST = 6 * MM, 4 * MM
+-- A text block that ends this near the paper's foot goes down to it.
+local TO_PAPER = 1.5 * MM
+-- A foot this high holds a whole plant's run clear of the text, so a page
+-- with a wide side margin and an ordinary foot has its plant whole. Surround
+-- goes by FIT there too, since its border should be as heavy all round.
+local FOOT_FULL = 15 * MM
 local UNDER_CLIP, HEAD_CLEAR = 18, 6
 -- How far from the paper a scaled plant's stems keep, in its own units
 -- (layout.margins' spec.stem_edge).
@@ -360,10 +366,11 @@ local STEM_EDGE = 12
 local NARROW = 8 * MM
 
 -- The scale of a plant in a side margin `col` wide, over a foot `foot` high
--- that counts in full from `least` up.
-local function fit_scale(col, foot, least)
+-- that counts in full from `least` up and holds a whole plant's run from
+-- `full` up (FIT when not given).
+local function fit_scale(col, foot, least, full)
   local side = G.clamp(col / FIT, SCALE_LEAST, 1)
-  local both = G.clamp(math.min(col, math.max(foot, least)) / FIT, SCALE_LEAST, 1)
+  local both = G.clamp(math.min(col / FIT, math.max(foot, least) / (full or FIT)), SCALE_LEAST, 1)
   return side + (both - side) * G.clamp(2 * foot / least - 1, 0, 1)
 end
 
@@ -372,11 +379,12 @@ end
 local function shrunk(spec, k)
   local s = {}
   for key, v in pairs(spec) do s[key] = v end
-  for _, key in ipairs({ "width", "height", "header_y", "header_right", "frametitle_height", "body_top", "top_inset", "clip_y" }) do
+  for _, key in ipairs({ "width", "height", "header_y", "header_right", "frametitle_height", "body_top", "top_inset", "clip_y", "column" }) do
     s[key] = spec[key] and spec[key] / k
   end
   local function box(b) return { x0 = b.x0 / k, y0 = b.y0 / k, x1 = b.x1 / k, y1 = b.y1 / k } end
   s.text = box(spec.text)
+  s.title = spec.title and box(spec.title)
   if spec.lines then
     s.lines = {}
     for i, l in ipairs(spec.lines) do s.lines[i] = box(l) end
@@ -387,10 +395,14 @@ local function shrunk(spec, k)
 end
 
 -- Frame f of a shrunk page, its map brought back to the page's own size.
-local function enlarged(f, k)
+-- `page` is the plant's frame at that size, when it may carry a running-head
+-- mark: the mark is placed by it (compose.lua's at_size).
+local function enlarged(f, k, page)
   local m = {}
-  for i = 1, 6 do m[i] = f.map[i] * k end
+  for i = 1, 6 do m[i] = (f.map or IDENTITY)[i] * k end
   f.map, f.fn = m, mapping(m)
+  f.spec.scale = k
+  if page then f.spec.at_size, f.at_map = page.spec, page.map end
   return f
 end
 
@@ -451,11 +463,7 @@ local function surround(spec)
     end
     local f = surround_plant(s, i)
     if f and k < 1 then
-      -- The left plant's frame at the page's size is the page itself: the
-      -- running-head mark is placed by it (compose.lua's at_size).
-      local page = i == 1 and f.spec or nil
-      f = enlarged(surround_plant(shrunk(s, k), i), k)
-      f.spec.at_size, f.spec.scale = page, page and k
+      f = enlarged(surround_plant(shrunk(s, k), i), k, i == 1 and f or nil)
     end
     plants[i] = f
   end
@@ -464,14 +472,119 @@ local function surround(spec)
   return fs
 end
 
--- What the log says of a page whose surround flora has a side margin under
--- NARROW (init.lua); nil for any other page.
+-- The layout spec's page has: split's by the page's number.
+local function layout_of(spec)
+  local layout = spec.layout or "left"
+  if layout == "split" then return (spec.page or 1) % 2 == 1 and "right" or "left" end
+  return layout
+end
+
+-- The measured lines' extent across the page, made symmetric about its
+-- centre: half the width of the column a title page's contents fill
+-- (spec.column where it has been measured). Nil with no lines.
+local function column(spec)
+  if spec.column then return spec.column end
+  local W, t = spec.width, spec.text
+  local half
+  for _, l in ipairs(spec.lines or {}) do
+    if l.y1 > t.y0 - 2 and l.y0 < t.y1 + 2 and l.x1 > l.x0 then
+      half = math.max(half or 0, W / 2 - l.x0, l.x1 - W / 2)
+    end
+  end
+  return half
+end
+
+-- The room each plant of a page has, by its frame's label (1 for one alone):
+-- the margin it climbs, the height of its foot and the least foot that holds
+-- it whole. Flank's plants climb beside the contents' column and count no
+-- foot, since the sides alone set their size; title's lie along the top, with
+-- their feet beside the title. Nil for a layout whose plants are not fitted
+-- to a margin.
+local function rooms(spec)
+  local layout, t, W = layout_of(spec), spec.text, spec.width
+  local left, right = { t.x0, t.y0, FOOT_FULL }, { W - t.x1, t.y0, FOOT_FULL }
+  if layout == "left" then return { left }
+  elseif layout == "right" then return { right }
+  elseif layout == "centered" or layout == "surround" then return { left = left, right = right }
+  elseif layout == "flank" then
+    local side = { W / 2 - (column(spec) or (t.x1 - t.x0) / 2), math.huge }
+    return { left = side, right = side }
+  elseif layout == "title" then
+    local B = spec.title or M.top_block(spec)
+    local band = { spec.height - B.y1, math.min(B.x0, W - B.x1) }
+    return { left = band, right = band }
+  end
+end
+
+local function copy(spec)
+  local s = {}
+  for key, v in pairs(spec) do s[key] = v end
+  return s
+end
+
+local function scaled_box(b, k) return { b[1] * k, b[2] * k, b[3] * k, b[4] * k } end
+
+-- The frames of a layout but surround whose plants are scaled to their
+-- margins: each plant drawn at its own scale, as surround's are, and its main
+-- stem free to bend to its hero. lay(page) gives the frames of a page;
+-- lay(page, k, fs) those of one shrunk by k, `fs` being the page's own.
+local function fitted(spec, lay)
+  local fs = lay(spec)
+  if patterned(spec) then return fs end
+  local room = rooms(spec)
+  -- Told, since what the tune says of them is not scaled with the page.
+  local s = copy(spec)
+  s.top_inset, s.clip_y = spec.top_inset or Tune.gesture.top_inset or 0, M.header_clip_y(spec)
+  -- Found on the page, whose points the rules for which lines belong to them
+  -- are in: read again in the shrunk page, they could take other lines.
+  if spec.layout == "title" then s.title = spec.title or M.top_block(spec) end
+  if spec.layout == "flank" then s.column = column(spec) end
+  for i, f in ipairs(fs) do
+    local r = room[f.label or 1]
+    local k = fit_scale(r[1], r[2], FOOT_LEAST, r[3])
+    if k < 1 then
+      local small = lay(shrunk(s, k), k, fs)
+      for _, g in ipairs(small) do
+        if g.label == f.label then fs[i] = enlarged(g, k, f) end
+      end
+      -- Title's furniture is laid out with its plants, which share a scale.
+      if spec.layout == "title" then
+        fs.title = small.title
+        for _, p in ipairs(fs.title) do p.box = scaled_box(p.box, k) end
+      end
+    end
+    fs[i].spec.bend_fits = true
+  end
+  return fs
+end
+
+-- A margin set to the limit itself may measure a hair under it, pt.
+local ROUNDING = 0.01
+
+local function too_small(spec, where, had, least)
+  return string.format("layout=%s in a %s of %s mm: under %s mm the border may reach the text", spec.layout or "left",
+    where, require("flora.pattern").pair(had / MM, least / MM, "under"))
+end
+
+-- What the log says of a page whose flora climbs a margin under NARROW
+-- (init.lua); nil for any other page.
 function M.narrow(spec)
-  if spec.layout ~= "surround" or patterned(spec) then return nil end
-  local side = math.min(spec.text.x0, spec.width - spec.text.x1)
-  if side >= NARROW then return nil end
-  return string.format("layout=surround in a side margin of %s mm: under %s mm the border may reach the text",
-    require("flora.pattern").pair(side / MM, NARROW / MM, "under"))
+  local side = math.huge
+  for _, r in pairs(not patterned(spec) and rooms(spec) or {}) do side = math.min(side, r[1]) end
+  if side >= NARROW - ROUNDING then return nil end
+  return too_small(spec, spec.layout == "title" and "margin over the title" or "side margin", side, NARROW)
+end
+
+-- And of one whose foot runs in a margin under FOOT_LEAST (title's: beside
+-- the title). A text block down to the paper's foot (a presentation
+-- theme's) says nothing of where its lines end, and is not told of.
+function M.low(spec)
+  local room = not patterned(spec) and rooms(spec)
+  if not room then return nil end
+  local crown = spec.layout == "title"
+  local foot = crown and room.left[2] or spec.text.y0
+  if foot >= FOOT_LEAST - ROUNDING or not crown and foot <= TO_PAPER then return nil end
+  return too_small(spec, crown and "margin beside the title" or "foot margin", foot, FOOT_LEAST)
 end
 
 -- What the log says of a page whose title reaches so far to the right that
@@ -483,6 +596,58 @@ function M.topless(spec)
   return "layout=surround without its top: the title takes the whole width of the text block"
 end
 
+-- How far before a title the limit that keeps a scaled plant's stem off it
+-- eases in, in the plant's units (plant.main's m.text_ease): the stem comes
+-- to it from beside the title.
+local TITLE_EASE = 60
+
+-- Title: two crowns over the title block.
+local function crowns(spec)
+  local W, H = spec.width, spec.height
+  local B = spec.title or M.top_block(spec)
+  -- The left plant's frame is the page turned a quarter: its left margin
+  -- is the band above the title, its foot the strip beside the title, and
+  -- its top the page's centre line. The right plant mirrors it.
+  -- The two crowns stop short of the centre line, leaving the gap at the
+  -- top centre that the crest (orn_title.lua) fills.
+  local depth = math.min(H, H - B.y0 + 60)
+  local R = hero_radius(spec, H - B.y1)
+  local crest = Title.crest_size(spec, R)
+  local half = W / 2 - R * 0.47 - crest * 0.45
+  local fs = present(
+    frame(spec, { 0, -1, 1, 0, 0, H }, depth, half, { block = B, label = "left", frame_only = true }),
+    frame(spec, { 0, -1, -1, 0, W, H }, depth, half, { block = B, seed = seed_of(spec, 2), label = "right", frame_only = true }))
+  -- The plants keep out of the furniture's boxes.
+  local plan, keep = Title.plan(spec, B, crest)
+  for _, f in ipairs(fs) do
+    local closed = {}
+    for _, k in ipairs(keep) do
+      local c = clip(map_box(M.invert(f.map), { x0 = k[1] - 4, y0 = k[2] - 4, x1 = k[3] + 4, y1 = k[4] + 4 }), depth, half)
+      if c then closed[#closed + 1] = { c.x0, c.y0, c.x1, c.y1 } end
+    end
+    f.spec.closed, f.spec.text_ease = closed, TITLE_EASE
+  end
+  fs.title = plan
+  return fs
+end
+
+-- The layouts whose plants are fitted to their margins, and what lays each
+-- out for a page (fitted).
+local FITTED = {
+  left = function(spec) return { { spec = copy(spec) } } end,
+  right = function(spec)
+    return present(frame(spec, { -1, 0, 0, 1, spec.width, 0 }, spec.width, spec.height, { header = true }))
+  end,
+  centered = function(spec)
+    local half, H = spec.width / 2, spec.height
+    return present(
+      frame(spec, IDENTITY, half, H, { label = "left" }),
+      frame(spec, { -1, 0, 0, 1, spec.width, 0 }, half, H, { seed = seed_of(spec, 2), label = "right" }))
+  end,
+  flank = function(...) return M.flank(...) end,
+  title = crowns,
+}
+
 -- The frames for a page. With the default layout this is the page itself,
 -- unmapped. `spec.layout` names the layout; `spec.page` (for split) the
 -- page number; `spec.title` (for title) the title block {x0, y0, x1, y1},
@@ -491,59 +656,20 @@ end
 -- list's `dropped` counts them, and a TeX run logs it): an off-centre title
 -- may lie wholly in one half of a crown, a column wholly beside one flank.
 local function layout_frames(spec)
-  local layout = spec.layout or "left"
-  local W, H = spec.width, spec.height
-  assert(M.layouts[layout], "unknown layout " .. tostring(layout))
-  if layout == "split" then
-    layout = (spec.page or 1) % 2 == 1 and "right" or "left"
-  end
+  assert(M.layouts[spec.layout or "left"], "unknown layout " .. tostring(spec.layout))
+  local layout = layout_of(spec)
   -- The perimeter band: a pattern's is pattern.lua's, and its frames are
   -- surround's; flora's is a vine round the band (M.vine).
   if layout == Band.LAYOUT then
     if M.flora_band(spec) then return M.flora(spec) end
     layout = "surround"
   end
-  if layout == "left" then
-    return { { spec = spec } }
-  elseif layout == "right" then
-    return present(frame(spec, { -1, 0, 0, 1, W, 0 }, W, H, { header = true }))
-  elseif layout == "centered" then
-    local half = W / 2
-    return present(
-      frame(spec, IDENTITY, half, H, { label = "left" }),
-      frame(spec, { -1, 0, 0, 1, W, 0 }, half, H, { seed = seed_of(spec, 2), label = "right" }))
+  if FITTED[layout] then
+    return fitted(spec, FITTED[layout])
   elseif layout == "surround" then
     -- A pattern keeps the frames' own size.
     if patterned(spec) then return present(surround_plant(spec, 1), surround_plant(spec, 2)) end
     return surround(spec)
-  elseif layout == "title" then
-    local B = spec.title or M.top_block(spec)
-    -- The left plant's frame is the page turned a quarter: its left margin
-    -- is the band above the title, its foot the strip beside the title, and
-    -- its top the page's centre line. The right plant mirrors it.
-    -- The two crowns stop short of the centre line, leaving the gap at the
-    -- top centre that the crest (orn_title.lua) fills.
-    local depth = math.min(H, H - B.y0 + 60)
-    local R = hero_radius(spec, H - B.y1)
-    local crest = Title.crest_size(spec, R)
-    local half = W / 2 - R * 0.47 - crest * 0.45
-    local fs = present(
-      frame(spec, { 0, -1, 1, 0, 0, H }, depth, half, { block = B, label = "left", frame_only = true }),
-      frame(spec, { 0, -1, -1, 0, W, H }, depth, half, { block = B, seed = seed_of(spec, 2), label = "right", frame_only = true }))
-    -- The plants keep out of the furniture's boxes.
-    local plan, keep = Title.plan(spec, B, crest)
-    for _, f in ipairs(fs) do
-      local closed = {}
-      for _, k in ipairs(keep) do
-        local c = clip(map_box(M.invert(f.map), { x0 = k[1] - 4, y0 = k[2] - 4, x1 = k[3] + 4, y1 = k[4] + 4 }), depth, half)
-        if c then closed[#closed + 1] = { c.x0, c.y0, c.x1, c.y1 } end
-      end
-      f.spec.closed = closed
-    end
-    fs.title = plan
-    return fs
-  elseif layout == "flank" then
-    return M.flank(spec)
   elseif layout == "wreath" then
     return M.wreath(spec)
   elseif layout == "bouquet" then
@@ -556,6 +682,7 @@ end
 -- spec._placing asks for the frames only to place running-head marks in
 -- them (compose.lua's C.mark_layout): the log line is left to the page
 -- painted, and a curved frame, which has no mark, stays empty (curved).
+---@return table
 function M.of(spec)
   local fs = layout_frames(spec)
   if (fs.dropped or 0) > 0 and texio and not spec._placing then
@@ -565,24 +692,11 @@ function M.of(spec)
   return fs
 end
 
--- The measured lines' extent across the page, made symmetric about its
--- centre: the column a title page's contents fill. Nil with no lines.
-local function column(spec)
-  local W, t = spec.width, spec.text
-  local half
-  for _, l in ipairs(spec.lines or {}) do
-    if l.y1 > t.y0 - 2 and l.y0 < t.y1 + 2 and l.x1 > l.x0 then
-      half = math.max(half or 0, W / 2 - l.x0, l.x1 - W / 2)
-    end
-  end
-  return half
-end
-
 -- Flank: a plant up each side of the contents, in the side margins the
 -- contents' column leaves, rooted along the foot so the two roots meet
 -- under the middle of the page. A crest sits in the column's lowest gap,
 -- or in the foot band under it (orn_title.lua).
-function M.flank(spec)
+function M.flank(spec, k, page)
   local W, H, t = spec.width, spec.height, spec.text
   local edge, gutter = spec.edge or 16, spec.gutter or 9
   -- Each margin is kept between a narrow plant's width and a third of the
@@ -594,7 +708,13 @@ function M.flank(spec)
   local fs = present(
     frame(spec, IDENTITY, W / 2, H, { block = block, label = "left", frame_only = true }),
     frame(spec, { -1, 0, 0, 1, W, 0 }, W / 2, H, { block = block, seed = seed_of(spec, 2), label = "right", frame_only = true }))
-  local piece = Title.foot(spec, block)
+  -- The piece keeps its place and size when the plants are scaled.
+  local piece
+  if k then
+    piece = page.title and { box = scaled_box(page.title[1].box, 1 / k) }
+  else
+    piece = Title.foot(spec, block)
+  end
   if piece then
     for _, f in ipairs(fs) do
       local k = piece.box
