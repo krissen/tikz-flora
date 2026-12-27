@@ -201,16 +201,25 @@ function P.main(rng, m, hero, W, gest, avoid)
       end
     end
   end
-  -- The same on the text's side, above the foot. Where the text block
-  -- leaves no foot the run lies over it, and the limit eases in past the
-  -- corner.
+  -- The same on the text's side, above the foot. It never sets in on the
+  -- foot run, whose points it would throw aside one by one: where the foot
+  -- is no higher than the run sways, it eases in past the corner. A stem
+  -- that comes up under the text, within 3 pt of the pad or past it, is
+  -- brought back before the foot, over 8 pt for each it has to go.
   if m.text_pad then
+    local run = P.foot_run(m, W, gest.edge)
+    local over = run.y + run.sway + 4
+    local from, to = over, over + 86
+    if m.foot > (m.text_ease and m.y0 or over) then
+      local past = 0
+      for i = 2, #pts do
+        if pts[i - 1][2] <= m.foot and pts[i][2] > m.foot then past = math.max(past, pts[i][1] - m.text_pad + 3) end
+      end
+      from, to = m.text_ease and m.foot - m.text_ease or math.max(over, m.foot - 8 * past), m.foot
+    end
     for _, q in ipairs(pts) do
       local d = m.text_pad - q[1]
-      local on
-      if m.foot <= m.y0 then on = G.smoothstep(m.y0 + 14, m.y0 + 100, q[2])
-      elseif m.text_ease then on = G.smoothstep(m.foot - m.text_ease, m.foot, q[2])
-      else on = q[2] > m.foot and 1 or 0 end
+      local on = from < to and G.smoothstep(from, to, q[2]) or q[2] > to and 1 or 0
       q[1] = q[1] + (m.text_pad - 0.5 * (d + math.sqrt(d * d + 36)) - q[1]) * on
     end
   end

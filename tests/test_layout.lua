@@ -217,6 +217,20 @@ do
     local free, kept = inside({}), inside({ r })
     H.check(free > 100 and kept <= 0.1 * free, string.format("%s: %d of %d points stay in a reserved box", layout, kept, free))
   end
+  -- flank's foot run is lowered under the text, but its lower edge at the
+  -- foot of its sway stays on the paper.
+  for _, foot in ipairs({ 4, 5, 6, 7 }) do
+    for _, f in ipairs(Frames.of(S.title_page(SLIDE, { 28, 28, foot, 25 }, true, 1, "flank"))) do
+      if not f.spec.bare and (f.map or not f.fn) then
+        local Tune = require("flora.tune")
+        local low = Tune._with(f.map and f.spec.tune or nil, function()
+          local run = require("flora.plant").foot_run(require("flora.layout").margins(f.spec), f.spec.width)
+          return run.y - run.sway - Tune.plant.root_width / 2
+        end)
+        H.check(low >= 0, string.format("flank, foot %d mm: the foot run reaches %.1f pt off the paper", foot, -low))
+      end
+    end
+  end
   -- What a scaled plant keeps clear of lies where the page has it: the header
   -- clip, and the piece flank sets under its column.
   for _, layout in ipairs({ "left", "right", "centered" }) do
@@ -599,6 +613,45 @@ do
   end
   local m = Settings.merge({ layout = "left", mix = { a = 1, b = 2 } }, { mix = { b = 5 } })
   H.check(m.layout == "left" and m.mix.a == 1 and m.mix.b == 5, "merge lost or kept the wrong values")
+end
+
+-- A whole plant keeps a scaled one's distance to the paper where its room is
+-- only just enough, and is let go of it by 1.4 times that room: at the side
+-- and at the foot, whose full height is 15 mm for left and 25 for surround.
+-- A foot too low to count takes no part.
+do
+  local S = dofile("tests/surround_page.lua")
+  local Layout = require("flora.layout")
+  local function first(layout, margins)
+    local spec = layout == "surround" and S.spec(S.PAPERS[3], margins, false, 1) or S.text_page(S.PAPERS[3], margins, false, 1, layout)
+    return Frames.of(spec)[1].spec
+  end
+  for _, c in ipairs({
+    { "left", { 24.7, 25, 30, 25 }, 0 }, { "left", { 29.6, 25, 30, 25 }, 0.5 }, { "left", { 35, 25, 30, 25 }, 1 },
+    { "left", { 50, 25, 15, 25 }, 0 }, { "left", { 50, 25, 18, 25 }, 0.5 }, { "left", { 50, 25, 21.1, 25 }, 1 },
+    { "left", { 50, 25, 2.9, 25 }, 0 }, { "left", { 50, 25, 1.4, 25 }, 1 }, { "left", { 50, 25, 0, 25 }, 1 },
+    { "surround", { 50, 50, 25, 25 }, 0 }, { "surround", { 50, 50, 29.6, 25 }, 0.5 }, { "surround", { 50, 50, 35, 25 }, 1 },
+  }) do
+    local s = first(c[1], c[2])
+    local m = Layout.margins(s)
+    local tag = string.format("%s in %g mm over a foot of %g", c[1], c[2][1], c[2][3])
+    H.check(math.abs((s.stem_free or -1) - c[3]) < 0.02, string.format("%s: its stem is let go by %.2f, not %.1f", tag, s.stem_free or -1, c[3]))
+    if s.stem_free == 1 then H.check(m.y0 == (s.edge or 16) + 4 and m.paper_pad == 3, tag .. ": a stem let go is not held by the paper alone") end
+  end
+  -- The top run beside a title lies as high whatever holds the stem.
+  local at
+  for _, right in ipairs({ 24, 24.8, 27, 30, 33, 40 }) do
+    local spec = S.spec(S.PAPERS[1], { 25, right, 15, 16 }, true, 1)
+    -- A running head just over the block, and no inset to cap the run.
+    spec.header_y, spec.running_head = spec.text.y1 + 6, true
+    spec.tune = { gesture = { header_clip = 1, header_gap = 4, top_inset = 0 } }
+    local y = require("flora.tune")._with(spec.tune, function()
+      local f = Frames.of(spec)[2]
+      return select(2, Frames.apply(f.map, 0, Layout.margins(f.spec).y0 + 6))
+    end)
+    at = at or y
+    H.check(math.abs(y - at) < 0.2, string.format("surround's top beside a title: %.1f pt up in a right margin of %g mm, %.1f in 24", y, right, at))
+  end
 end
 
 H.done("layout")

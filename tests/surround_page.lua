@@ -5,6 +5,7 @@
 --       (mm: one number, or left, right, foot, top)
 --   M.theme(titled, right)  a slide of a presentation theme
 --   M.page(spec)     paints it: the painter, and how the main stems lie
+--   M.stems(make)    how the main stems lie alone, without painting it
 --   M.ink(spec, pt)  where its paint lies: in the text, and along the top
 --   M.text_page(paper, margins, titled, seed, layout)  a page set full of
 --       lines, for the layouts that grow in a margin
@@ -103,6 +104,9 @@ function M.title_page(paper, margins, full, seed, layout)
       line(y, 10, half * (i % 3 == 0 and 0.7 or 1))
       y = y - 24
     end
+    -- The last one rests on the block's foot, right over the plants' own.
+    local last = spec.lines[i]
+    last.x0, last.x1, last.y0, last.y1 = c - half, c + half, t.y0, t.y0 + 10
   else
     local m = (t.y0 + t.y1) / 2 + 24
     line(m, 18, half); line(m - 26, 12, half * 0.7); line(m - 44, 10, half * 0.5)
@@ -122,8 +126,12 @@ end
 -- into the text block they reach (0: not at all): { side, foot, text }, in
 -- pt on the paper; and `missed`, how many main stems were steered past
 -- their hero (plant.lua's steer), by how many pt at most; and `turn`, the
--- sharpest corner between two steps of a stem, degrees.
-function M.page(spec)
+-- sharpest corner between two steps of a stem, degrees, but for the last
+-- UNSEEN pt, whose tiny steps turn under the bloom. With `only`, plant
+-- `only` alone is laid and nothing painted: the painter is nil, and `plants`
+-- how many the page has.
+local LAID, UNSEEN = {}, 3
+local function page(spec, only)
   local main, on_frame = Plant.main, spec.on_frame
   local W, H = spec.width, spec.height
   local t = { x0 = spec.text.x0, y0 = spec.text.y0, x1 = spec.text.x1, y1 = spec.text.y1 }
@@ -134,8 +142,9 @@ function M.page(spec)
   rawset(Plant, "main", function(...)
     G.pursue = function(...)
       local pts, a = pursue(...)
-      -- Read now: plant.main goes on to join the stem to its cap.
-      tip, high = pts[#pts], 0
+      -- Read now, and copied: plant.main goes on to join the stem to its
+      -- cap, and its limits move the points themselves.
+      tip, high = { pts[#pts][1], pts[#pts][2] }, 0
       for _, q in ipairs(pts) do high = math.max(high, q[2]) end
       return pts, a
     end
@@ -151,7 +160,8 @@ function M.page(spec)
     for i = 3, #st.pts do
       local a, b, c = st.pts[i - 2], st.pts[i - 1], st.pts[i]
       local d = math.deg(math.atan(c[2] - b[2], c[1] - b[1]) - math.atan(b[2] - a[2], b[1] - a[1]))
-      r.turn = math.max(r.turn, math.abs((d + 180) % 360 - 180))
+      d = math.abs((d + 180) % 360 - 180)
+      if st.len - st.cum[i - 1] > UNSEEN then r.turn = math.max(r.turn, d) end
     end
     for i, q in ipairs(st.pts) do
       local x, y = fn(q[1], q[2])
@@ -160,14 +170,102 @@ function M.page(spec)
       if dx < dy then r.side = math.min(r.side, dx) else r.foot = math.min(r.foot, dy) end
       r.text = math.max(r.text, math.min(x - t.x0, t.x1 - x, y - t.y0, t.y1 - y) + w)
     end
+    if only then error(LAID, 0) end
     return st, corner, cap
   end)
+  local of = Frames.of
+  if only then
+    rawset(Frames, "of", function(...)
+      local fs = of(...)
+      r.plants = #fs
+      return { fs[only], dropped = fs.dropped, clip_y = fs.clip_y }
+    end)
+  end
   Paint.reset_resources()
   local ok, pt = pcall(Compose.page, spec)
   rawset(Plant, "main", main)
+  rawset(Frames, "of", of)
   spec.on_frame = on_frame
+  if not ok and pt == LAID then return nil, r end
   if not ok then error(pt, 0) end
   return pt, r
+end
+
+function M.page(spec)
+  local pt, r = page(spec)
+  return assert(pt), r
+end
+
+-- What M.page tells of the main stems of the page make() gives, a new one
+-- for each of its plants.
+function M.stems(make)
+  local r, i = nil, 0
+  repeat
+    i = i + 1
+    local _, one = page(make(), i)
+    if not r then r = one else
+      r.side, r.foot, r.text = math.min(r.side, one.side), math.min(r.foot, one.foot), math.max(r.text, one.text)
+      r.missed, r.past, r.turn = r.missed + one.missed, math.max(r.past, one.past), math.max(r.turn, one.turn)
+    end
+  until i >= r.plants
+  return r
+end
+
+-- How far a main stem may move, pt, where a plant stops being scaled: its
+-- side and its foot or top as the margins pass 25 mm, and its foot as the
+-- foot's margin alone passes a height the scale turns on. Measured over
+-- three seeds: 3.8 and 4.5 at most, and 3.0 (12 to 20 before the limits were
+-- eased). A stem's side may move by more at any margin, where it takes
+-- another bend to its bloom (plant.lua's steer), so only these are held.
+local MOVE, MOVE_FOOT = 5, 4
+local AT = { 24.6, 24.8 }
+local FEET = { { 2.9, 3.1 }, { 14.8, 15 }, { 21, 21.2 } }
+-- Margins in which a plant is drawn whole.
+local WHOLE = { 25, 26, 27, 28, 29, 30, 31, 32, 34, 37, 40 }
+
+-- The sharpest corner a main stem may have, degrees (56 in a sweep of sides
+-- by feet, tools/frame_flora.lua's edge-corners).
+M.TURN = 60
+-- Margins (left, right, foot, top, mm) in which the text's limit once threw a
+-- stem's foot run aside, or a stem that came up under the text: it folded by
+-- 90 to 180 degrees.
+local FOLDED = { { 28, 28, 9, 25 }, { 28, 28, 10, 25 }, { 28, 28, 11, 25 }, { 28, 28, 12, 25 }, { 20, 20, 5, 25 }, { 20, 20, 7.6, 25 },
+  { 12, 12, 4, 25 }, { 8, 8, 32, 25 }, { 8, 8, 34, 25 }, { 30, 30, 25, 3.8 }, { 30, 30, 25, 4.2 } }
+
+-- Checks with H, on the pages make(margins, seed) gives, that no main stem
+-- folds in those margins.
+function M.unfolded(H, tag, make)
+  for _, m in ipairs(FOLDED) do
+    for seed = 1, 3 do
+      local turn = M.stems(function() return make(m, seed) end).turn
+      H.check(turn <= M.TURN, string.format("%s, %g mm over a foot of %g, top %g, seed %d: a main stem turns %.0f degrees at once", tag, m[1], m[3], m[4], seed, turn))
+    end
+  end
+end
+
+-- Checks with H, on the pages make(margins, seed) gives, that the main stems
+-- do not jump where a plant stops being scaled, keep on the paper in wider
+-- margins and reach their blooms. `feet`: also as the foot alone grows.
+function M.eased(H, tag, make, feet)
+  for seed = 1, 3 do
+    local function at(m) return M.stems(function() return make(m, seed) end) end
+    local function moved(a, b, k) return math.abs(a[k] - b[k]) end
+    local a, b = at(AT[1]), at(AT[2])
+    for _, k in ipairs({ "side", "foot" }) do
+      -- A stem that nears no side (or no foot) at all has nothing to move.
+      local by = a[k] < math.huge and b[k] < math.huge and moved(a, b, k) or 0
+      H.check(by <= MOVE, string.format("%s, seed %d: from %g to %g mm a main stem's %s moves %.1f pt", tag, seed, AT[1], AT[2], k, by))
+    end
+    for _, f in ipairs(feet and FEET or {}) do
+      local by = moved(at({ 50, 50, f[1], 25 }), at({ 50, 50, f[2], 25 }), "foot")
+      H.check(by <= MOVE_FOOT, string.format("%s, seed %d: over a foot from %g to %g mm a main stem moves %.1f pt", tag, seed, f[1], f[2], by))
+    end
+    for _, mm in ipairs(WHOLE) do
+      local r = at(mm)
+      H.check(math.min(r.side, r.foot) >= 0, string.format("%s, %d mm, seed %d: a main stem runs %.1f pt off the paper", tag, mm, seed, -math.min(r.side, r.foot)))
+      H.check(r.missed == 0, string.format("%s, %d mm, seed %d: %d main stems miss their bloom", tag, mm, seed, r.missed))
+    end
+  end
 end
 
 -- Calls fn(x, y, from) with each path end of `pt`, a page of `spec` as M.page
