@@ -21,9 +21,11 @@
 -- and edge-foot (how the main stems lie as the margins, or the foot alone,
 -- grow, nothing painted), edge-corners (the stems over side by foot, for
 -- their sharpest corner, `turn`), edge-fit (every layout at 20 to 40 mm),
--- edge-cases and fold-cases (a few corners); and ring-fit and ring-cases, the looks of
--- tools/frame_choices.lua beside the engine's own. SEEDS
--- (default 11) is a comma-separated list of seeds. Writes OUTDIR/<page>.pdf for each page
+-- edge-cases and fold-cases (a few corners); foot-fit, a line at the very
+-- foot of the text over a low one (the ink on the lines); and ring-fit and
+-- ring-cases, the looks of tools/frame_choices.lua beside the engine's own.
+-- SEEDS (default 11) is a comma-separated list of seeds. Writes
+-- OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
 -- the paper (pt), the text block, the frame title's and the reservation's
 -- boxes, the band asked (mm) and laid (pt), the seed, the md5 of the body,
@@ -865,6 +867,34 @@ SETS["edge-corners"] = function()
   end
   return out
 end
+-- Side by foot (title: side by top) with a line at the very foot of the
+-- text, for the ink on the lines.
+SETS["foot-fit"] = function()
+  local out = {}
+  for _, l in ipairs(SCALED_LAYOUTS) do
+    for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+      for _, side in ipairs({ 12, 16, 20, 24, 28, 32, 40 }) do
+        for _, h in ipairs({ 6, 7, 8, 9, 10, 12, 15, 20 }) do
+          local m = l == "title" and { side, side, 25, h } or { side, side, h, 25 }
+          local wide = l == "flank" or l == "title"
+          local make
+          if l == "surround" then make = function() return Surround.spec(paper_of(p), m, false, 1) end
+          else make = on_page(l, p, m, wide) end
+          local it = item(string.format("%s, %s, side %s", l, p, side), (l == "title" and "top " or "foot ") .. h, p, side, wide, l)
+          it.slide, it.unbanded = function()
+            local s = make()
+            local t = s.text
+            s.lines = s.lines or {}
+            s.lines[#s.lines + 1] = { x0 = t.x0, y0 = t.y0, x1 = t.x1, y1 = t.y0 + 8 }
+            return s
+          end, true
+          out[#out + 1] = it
+        end
+      end
+    end
+  end
+  return out
+end
 SETS["edge-fit"] = every(SCALED_LAYOUTS, EDGE_LOOKS, { 20, 25, 30, 35, 40 })
 SETS["ring-fit"] = every({ "wreath", "scrollwork" }, RING_LOOKS, { 8, 12, 16, 20, 25, 30 })
 
@@ -884,7 +914,8 @@ SETS["edge-cases"] = cases(EDGE_LOOKS, { { "left", "A4", 24.6, false, "lowleft" 
   { "title", "4:3", 25, true, "highleft" }, { "surround", "16:9", 25, false, "lowleft" }, { "surround", "A4", 30, false, "lowleft" } })
 SETS["fold-cases"] = cases(EDGE_LOOKS, { { "flank", "16:9", { 28, 28, 10, 10 }, true, "lowleft" }, { "flank", "A4", { 28, 28, 11, 11 }, true, "lowleft" },
   { "left", "A4", { 20, 20, 5, 25 }, false, "lowleft" }, { "left", "16:9", { 12, 12, 4, 25 }, false, "lowleft" }, { "surround", "4:3", { 12, 12, 4, 25 }, false, "lowleft" },
-  { "surround", "16:9", { 30, 30, 25, 3.8 }, false, "highleft" }, { "centered", "16:9", { 8, 8, 32, 25 }, false, "lowleft" } })
+  { "surround", "16:9", { 30, 30, 25, 3.8 }, false, "highleft" }, { "centered", "16:9", { 8, 8, 32, 25 }, false, "lowleft" },
+  { "flank", "16:9", { 20, 20, 6, 25 }, true, "lowleft" }, { "flank", "16:9", { 24, 24, 7, 25 }, true, "lowleft" } })
 SETS["ring-cases"] = cases(RING_LOOKS, { { "wreath", "4:3", 20, false }, { "wreath", "16:9", 8, true }, { "wreath", "16:9", 16, true }, { "wreath", "4:3", 12, true },
   { "wreath", "A4", 12, true }, { "wreath", "A4", 20, true }, { "scrollwork", "16:9", 8, true }, { "scrollwork", "16:9", 16, true },
   { "scrollwork", "4:3", 12, true }, { "scrollwork", "A4", 12, true }, { "scrollwork", "A4", 20, true } })
