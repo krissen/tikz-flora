@@ -238,6 +238,87 @@ do
     H.check(math.abs(y0 - b[2]) < 9 and math.abs(y1 - b[4]) < 9 and x1 > b[1],
       string.format("flank keeps clear of %.0f to %.0f, and its piece lies at %.0f to %.0f", y0, y1, b[2], b[4]))
   end
+  -- A scaled frame is the page's own, measured in units of k pt: every length
+  -- the page's frame has is in it too, over k. A new field of a page's spec is
+  -- a length until it is named here. (Title's and flank's frames are cut by the
+  -- plant's own lengths too; their blocks are checked below.)
+  do
+    local Tune = require("flora.tune")
+    local plain = { seed = true, page = true }
+    local function same(tag, at, own, k)
+      for key, v in pairs(at) do
+        local name = tag .. "." .. tostring(key)
+        if type(v) == "number" and not plain[key] then
+          H.check(type(own[key]) == "number" and math.abs(own[key] * k - v) < 1e-6,
+            string.format("%s is %s on the page and %s in the plant's units of %.2f", name, v, own[key], k))
+        elseif type(v) == "table" and key ~= "tune" and key ~= "ornaments" and key ~= "closed" then
+          same(name, v, own[key] or {}, k)
+        end
+      end
+    end
+    for _, layout in ipairs({ "left", "right", "centered" }) do
+      for _, header in ipairs({ "margin", "body" }) do
+        local s = S.text_page(SLIDE, 12, true, 1, layout)
+        s.header, s.reserve = header, { { 60, 5, 90, 20 }, { 300, 5, 330, 20 } }
+        -- The inset in the tune alone, as settings give it.
+        s.top_inset, s.tune.gesture.top_inset = nil, 20
+        Tune._with(s.tune, function()
+          for _, f in ipairs(Frames.of(s)) do
+            local tag = layout .. ", header=" .. header
+            H.check(f.spec.scale < 1 and next(f.spec.at_size.reserve) ~= nil, tag .. ": nothing to compare")
+            same(tag, f.spec.at_size, f.spec, f.spec.scale)
+          end
+        end)
+      end
+    end
+  end
+  -- An empty foot under 140 pt has no strand wandering into it, whatever the
+  -- plant's scale.
+  for _, room in ipairs({ 120, 160 }) do
+    local s = S.text_page(A4, 12, false, 1, "left")
+    while s.lines[#s.lines].y0 < s.text.y0 + room do table.remove(s.lines) end
+    local own = Frames.of(s)[1].spec
+    local strand = require("flora.layout").excursion(require("flora.rng").new(1), own, { 300, 20 })
+    H.check((strand ~= nil) == (room > 140), string.format("an empty foot of %d pt %s a strand", room, strand and "has" or "has not"))
+  end
+  -- A last line up to 2 pt under the block, on the page, still ends the text:
+  -- no strand and no open room over it.
+  do
+    local Lay = require("flora.layout")
+    local s = S.text_page(A4, 12, false, 1, "left")
+    local t = s.text
+    local function own(y0, y1)
+      s.lines = { { x0 = t.x0, x1 = t.x1, y0 = t.y0 + 30, y1 = t.y1 }, { x0 = t.x0, x1 = t.x1, y0 = y0, y1 = y1 } }
+      return Frames.of(s)[1].spec
+    end
+    s.lines = {}
+    local f = own(t.y0 - 10, t.y0 - 1.5)
+    local g = Lay.region(f)
+    H.check(not g:open_at((t.x0 + t.x1) / 2 / f.scale, (t.y0 + 8) / f.scale), "the room over a last line just under the block is open")
+    f = own(t.y0 - 1.5, t.y0 + 7)
+    f.lines[1].y0 = (t.y0 + 200) / f.scale
+    H.check(not Lay.excursion(require("flora.rng").new(1), f, { 300, 20 }), "a strand crosses a last line that ends just under the block")
+  end
+  -- The first line of a title, or of flank's column, belongs to it up to 2 pt
+  -- over the text block, on the page: a plant drawn small sees the same block.
+  for _, over in ipairs({ 0.5, 1, 1.5, 2.5 }) do
+    local s = S.title_page(SLIDE, 14, false, 1, "title")
+    local top = s.text.y1
+    s.lines = { { x0 = 120, x1 = 330, y0 = top + over, y1 = top + over + 8 }, { x0 = 140, x1 = 310, y0 = top - 24, y1 = top - 14 } }
+    s.title = nil
+    local B = Frames.top_block(s)
+    for _, f in ipairs(Frames.of(s)) do
+      -- The frame is turned: the band over the title is its side margin.
+      local y1 = s.height - f.spec.text.x0 * f.spec.scale
+      H.check(math.abs(y1 - B.y1) < 0.01, string.format("title: a line %.1f pt over the block: the plant keeps to %.1f, the title ends at %.1f", over, y1, B.y1))
+    end
+    s = S.title_page(SLIDE, 14, true, 1, "flank")
+    for _, l in ipairs(s.lines) do l.x0, l.x1 = s.width / 2 - 110, s.width / 2 + 110 end
+    s.lines[1] = { x0 = s.text.x0, x1 = s.text.x1, y0 = top + over, y1 = top + over + 9 }
+    local f = Frames.of(s)[1].spec
+    local wide, x0 = over < 2, f.text.x0 * (f.scale or 1)
+    H.check((x0 < 60) == wide, string.format("flank: a wide line %.1f pt over the block: the plant's margin goes to %.1f", over, x0))
+  end
   -- Split is right on odd pages and left on even ones, scaled alike.
   for page, twin in ipairs({ "right", "left" }) do
     local function body(layout)
@@ -255,7 +336,16 @@ do
     H.check(not told(8.1), layout .. ": told of a margin of 8.1 mm")
     H.check((told(7) ~= nil) == (fitted ~= nil), layout .. ": a margin of 7 mm: " .. tostring(told(7)))
     if fitted then H.check(told(7):find("layout=" .. layout, 1, true), told(7)) end
+    -- So is a foot under 6 mm, but for a text block down to the paper's.
+    local crown = layout == "title"
+    local function foot(mm)
+      return Frames.narrow(make(A4, crown and { mm, mm, 20, 20 } or { 20, 20, mm, 20 }, true, 1, layout))
+    end
+    H.check((foot(4) or ""):find(crown and "beside the title of 4.0 mm" or "foot margin of 4.0 mm", 1, true) ~= nil == (fitted ~= nil),
+      layout .. ": a foot of 4 mm: " .. tostring(foot(4)))
+    H.check(not foot(6.1) and (crown or not foot(1.4)), layout .. ": told of a foot of 6.1 mm, or of a text block down to the paper's")
   end
+  H.check(not Frames.narrow(S.theme(true, 25.1)), "told of a presentation theme's slide")
 end
 
 -- Surround: each plant keeps to its own side. The first never enters the
