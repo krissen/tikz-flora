@@ -217,6 +217,20 @@ do
     local free, kept = inside({}), inside({ r })
     H.check(free > 100 and kept <= 0.1 * free, string.format("%s: %d of %d points stay in a reserved box", layout, kept, free))
   end
+  -- flank's foot run is lowered under the text, but its lower edge at the
+  -- foot of its sway stays on the paper.
+  for _, foot in ipairs({ 4, 5, 6, 7 }) do
+    for _, f in ipairs(Frames.of(S.title_page(SLIDE, { 28, 28, foot, 25 }, true, 1, "flank"))) do
+      if not f.spec.bare and (f.map or not f.fn) then
+        local Tune = require("flora.tune")
+        local low = Tune._with(f.map and f.spec.tune or nil, function()
+          local run = require("flora.plant").foot_run(require("flora.layout").margins(f.spec), f.spec.width)
+          return run.y - run.sway - Tune.plant.root_width / 2
+        end)
+        H.check(low >= 0, string.format("flank, foot %d mm: the foot run reaches %.1f pt off the paper", foot, -low))
+      end
+    end
+  end
   -- What a scaled plant keeps clear of lies where the page has it: the header
   -- clip, and the piece flank sets under its column.
   for _, layout in ipairs({ "left", "right", "centered" }) do
