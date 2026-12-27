@@ -5,6 +5,7 @@
 --       (mm: one number, or left, right, foot, top)
 --   M.theme(titled, right)  a slide of a presentation theme
 --   M.page(spec)     paints it: the painter, and how the main stems lie
+--   M.stems(make)    how the main stems lie alone, without painting it
 --   M.ink(spec, pt)  where its paint lies: in the text, and along the top
 --   M.text_page(paper, margins, titled, seed, layout)  a page set full of
 --       lines, for the layouts that grow in a margin
@@ -122,8 +123,11 @@ end
 -- into the text block they reach (0: not at all): { side, foot, text }, in
 -- pt on the paper; and `missed`, how many main stems were steered past
 -- their hero (plant.lua's steer), by how many pt at most; and `turn`, the
--- sharpest corner between two steps of a stem, degrees.
-function M.page(spec)
+-- sharpest corner between two steps of a stem, degrees. With `only`, plant
+-- `only` alone is laid and nothing painted: the painter is nil, and `plants`
+-- how many the page has.
+local LAID = {}
+local function page(spec, only)
   local main, on_frame = Plant.main, spec.on_frame
   local W, H = spec.width, spec.height
   local t = { x0 = spec.text.x0, y0 = spec.text.y0, x1 = spec.text.x1, y1 = spec.text.y1 }
@@ -161,14 +165,45 @@ function M.page(spec)
       if dx < dy then r.side = math.min(r.side, dx) else r.foot = math.min(r.foot, dy) end
       r.text = math.max(r.text, math.min(x - t.x0, t.x1 - x, y - t.y0, t.y1 - y) + w)
     end
+    if only then error(LAID, 0) end
     return st, corner, cap
   end)
+  local of = Frames.of
+  if only then
+    rawset(Frames, "of", function(...)
+      local fs = of(...)
+      r.plants = #fs
+      return { fs[only], dropped = fs.dropped, clip_y = fs.clip_y }
+    end)
+  end
   Paint.reset_resources()
   local ok, pt = pcall(Compose.page, spec)
   rawset(Plant, "main", main)
+  rawset(Frames, "of", of)
   spec.on_frame = on_frame
+  if not ok and pt == LAID then return nil, r end
   if not ok then error(pt, 0) end
   return pt, r
+end
+
+function M.page(spec)
+  local pt, r = page(spec)
+  return assert(pt), r
+end
+
+-- What M.page tells of the main stems of the page make() gives, a new one
+-- for each of its plants.
+function M.stems(make)
+  local r, i = nil, 0
+  repeat
+    i = i + 1
+    local _, one = page(make(), i)
+    if not r then r = one else
+      r.side, r.foot, r.text = math.min(r.side, one.side), math.min(r.foot, one.foot), math.max(r.text, one.text)
+      r.missed, r.past, r.turn = r.missed + one.missed, math.max(r.past, one.past), math.max(r.turn, one.turn)
+    end
+  until i >= r.plants
+  return r
 end
 
 -- Calls fn(x, y, from) with each path end of `pt`, a page of `spec` as M.page
