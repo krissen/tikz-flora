@@ -52,15 +52,26 @@ local function strip(ov, s0, s1, d0, d1)
   return outer
 end
 
+local function head_size(ov) return G.clamp(ov.a * 0.3, 52, 84) * ov.kt end
+local function foot_size(ov) return G.clamp(ov.a * 0.5, 80, 140) * ov.kf end
+local function band_width(ov) return G.clamp(ov.a * 0.028, 4.5, 8) * math.max(0.6, math.min(ov.kt, ov.kf)) end
+-- The tailpiece's top under the band, in band widths, and its width as a
+-- share of the foot's; it is TAIL_LOW times as wide as it is high.
+local TAIL_DROP, TAIL_WIDE, TAIL_LOW = 1.2, 0.62, 1.6
+
+-- How far the pieces at the head and the foot of `ov` reach out from it, pt,
+-- the tailpiece's outline with half its width.
+function M.reach(ov)
+  return head_size(ov) * 0.58, band_width(ov) * TAIL_DROP + foot_size(ov) * TAIL_WIDE / TAIL_LOW + 0.5
+end
+
 -- The frame's plan for oval `ov` on page spec: its band width, the boxes
 -- of its head and foot pieces (which the plants keep out of) and the
 -- kinds picked for them. Each pick has its own stream, so the choice
 -- never moves anything else.
 function M.plan(spec, ov)
   local rng = Rng.new(tonumber(spec.seed) or 1)
-  local w = G.clamp(ov.a * 0.028, 4.5, 8)
-  local head = G.clamp(ov.a * 0.3, 52, 84)
-  local foot = G.clamp(ov.a * 0.5, 80, 140)
+  local w, head, foot = band_width(ov), head_size(ov), foot_size(ov)
   local top = ov.cy + ov.b
   local bot = ov.cy - ov.b
   local plan = {
@@ -127,7 +138,9 @@ function M.over(pt, spec, ov, plan)
   local rng = Rng.new(tonumber(spec.seed) or 1)
   local w = plan.w
   gilt(pt, function(p)
-    for _, s in ipairs({ ov.len * 0.25, ov.len * 0.75 }) do side(p, ov, s, G.clamp(ov.b * 0.16, 28, 52), w) end
+    -- The leaf reaches 0.9 of the size out: to the paper's edge at most.
+    local size = math.min(G.clamp(ov.b * 0.16, 28, 52), (ov.cx - ov.a - w / 2) / 0.9)
+    for _, s in ipairs({ ov.len * 0.25, ov.len * 0.75 }) do side(p, ov, s, size, w) end
     -- C-scrolls at the foot, curling out and up from the band's lowest
     -- point.
     local fb = plan.foot
@@ -147,9 +160,9 @@ function M.over(pt, spec, ov, plan)
   if plan.crest then Orn.draw(plan.crest, pt, rng:fork("scrollwork crest"), plan.head) end
   if plan.tail then
     local fb = plan.foot
-    local tw = (fb[3] - fb[1]) * 0.62
-    local th = tw / 1.6
-    local cx, y1 = (fb[1] + fb[3]) / 2, ov.cy - ov.b - w * 1.2
+    local tw = (fb[3] - fb[1]) * TAIL_WIDE
+    local th = tw / TAIL_LOW
+    local cx, y1 = (fb[1] + fb[3]) / 2, ov.cy - ov.b - w * TAIL_DROP
     Orn.draw(plan.tail, pt, rng:fork("scrollwork tailpiece"), { cx - tw / 2, y1 - th, cx + tw / 2, y1 })
   end
 end

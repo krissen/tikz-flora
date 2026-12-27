@@ -189,11 +189,11 @@ local function inv_box(inv, bx, w, h)
   return clip({ x0 = x0, y0 = y0, x1 = x1, y1 = y1 }, w, h)
 end
 
--- Page reservations in a curved frame. The inverse wraps its frame y at the
--- oval's seam, so one box round a reservation there would bridge the whole
--- arc. Each is taken in small cells, and a cell on the seam is halved until
+-- Page boxes ({ x0, y0, x1, y1 }) in a curved frame. The inverse wraps its
+-- frame y at the oval's seam, so one box round a reservation there would
+-- bridge the whole arc, as one round a long line along the curve would. Each is taken in small cells, and a cell on the seam is halved until
 -- it is dropped; compose's page clip still excludes that sliver.
-local function curved_reservations(spec, inv, w, h)
+local function in_cells(boxes, inv, w, h)
   local out = {}
   local function cell(x0, y0, x1, y1)
     local lo, hi = math.huge, -math.huge
@@ -211,7 +211,7 @@ local function curved_reservations(spec, inv, w, h)
     local b = inv_box(inv, { x0 = x0, y0 = y0, x1 = x1, y1 = y1 }, w, h)
     if b then out[#out + 1] = { b.x0, b.y0, b.x1, b.y1 } end
   end
-  for _, r in ipairs(spec.reserve or {}) do
+  for _, r in ipairs(boxes) do
     local nx = math.max(1, math.ceil((r[3] - r[1]) / 12))
     local ny = math.max(1, math.ceil((r[4] - r[2]) / 12))
     local dx, dy = (r[3] - r[1]) / nx, (r[4] - r[2]) / ny
@@ -226,7 +226,8 @@ end
 
 -- A curved frame of size w x h, mapped to the page by fn and back by inv,
 -- whose text block is `text` (in frame coordinates). The page's measured
--- lines are carried in through inv. It only frames the text. It has no
+-- lines are carried in through inv, in cells with opts.cells. It only frames
+-- the text. It has no
 -- running head, so no mark either: while marks are placed (spec._placing)
 -- the lines and reserves, slow to carry through inv, are left out.
 local function curved(spec, fn, inv, w, h, text, opts)
@@ -234,14 +235,19 @@ local function curved(spec, fn, inv, w, h, text, opts)
   if spec.lines and not spec._placing then
     lines = {}
     for _, l in ipairs(spec.lines) do
-      local c = inv_box(inv, l, w, h)
-      if c then lines[#lines + 1] = c end
+      if opts.cells then
+        for _, c in ipairs(in_cells({ { l.x0, l.y0, l.x1, l.y1 } }, inv, w, h)) do
+          lines[#lines + 1] = { x0 = c[1], y0 = c[2], x1 = c[3], y1 = c[4] }
+        end
+      else
+        lines[#lines + 1] = inv_box(inv, l, w, h)
+      end
     end
   end
   local s = {}
   for k, v in pairs(spec) do s[k] = v end
   s.width, s.height, s.text, s.lines = w, h, text, lines
-  s.reserve = not spec._placing and curved_reservations(spec, inv, w, h) or {}
+  s.reserve = not spec._placing and in_cells(spec.reserve or {}, inv, w, h) or {}
   s.header_y, s.layout, s.frame_only, s.bare = nil, nil, true, true
   -- Page-space vertical limits are enforced by compose's outer clip. They
   -- cannot be interpreted as vertical coordinates in an oval frame.
@@ -755,6 +761,112 @@ function M.flank(spec, k, page)
   return fs
 end
 
+-- The least scale of a ring's band, at a title that leaves it no room.
+local RING_LEAST = 0.2
+-- How near a line the ring's curve may come, as a share of its band's inner
+-- half: what grows there reaches no further in.
+local RING_CLEAR = 0.5
+
+-- The squarest a ring gets (oval.lua's n): its corners all but right angles.
+local RING_SQUARE = 16
+-- What the ring leaves free, pt, between its reach and the paper's edge or a
+-- line: with none, an oval that oversteps by a hair would have to go all the
+-- way to the ring.
+local SPARE = 4
+
+-- The widest room for a ring's band beyond `at`, up (dir 1) or down (-1) to
+-- the paper's edge `wall`: next to the title, or past lines, which the ring
+-- then frames too. Gives where the room starts and ends, its scale when a
+-- whole band needs `need` pt, and how far those lines reach from `cx`.
+local function ring_room(lines, at, wall, dir, need, cx)
+  local beyond = {}
+  for _, l in ipairs(lines) do
+    if (dir > 0 and l.y0 or -l.y1) > dir * at - 0.5 then beyond[#beyond + 1] = l end
+  end
+  table.sort(beyond, function(p, q) return dir * (p.y0 + p.y1) < dir * (q.y0 + q.y1) end)
+  local best, from, to, wide = 0, at, wall, 0
+  local half = 0
+  for i = 1, #beyond + 1 do
+    local l = beyond[i]
+    local stop = (not l and wall or dir > 0 and l.y0 or l.y1) - dir * SPARE
+    local k = math.min(1, dir * (stop - at) / need)
+    if k > best then best, from, to, wide = k, at, stop, half end
+    if l then
+      at = dir > 0 and math.max(at, l.y1) or math.min(at, l.y0)
+      half = math.max(half, cx - l.x0, l.x1 - cx)
+    end
+  end
+  return from, to, math.max(RING_LEAST, best), wide
+end
+
+-- Whether `ring`'s band lies on a page H high, clear of `boxes`: d is its
+-- width inside the curve at full scale, `out` its reach outside it.
+local function ring_clears(ring, H, boxes, d, out)
+  local head, foot = out(ring)
+  if ring.cy + ring.b + head > H or ring.cy - ring.b - foot < 0 then return false end
+  local within = {}
+  for i, l in ipairs(boxes) do
+    local u, v = math.abs((l.x0 + l.x1) / 2 - ring.cx) / ring.a, math.abs((l.y0 + l.y1) / 2 - ring.cy) / ring.b
+    within[i] = u ^ (ring.n or 2) + v ^ (ring.n or 2) < 1
+  end
+  for i = 0, 179 do
+    local x, y, _, ny, k = ring:point(math.pi * i / 90)
+    for j, l in ipairs(boxes) do
+      local dx, dy = math.max(l.x0 - x, x - l.x1, 0), math.max(l.y0 - y, y - l.y1, 0)
+      local least = within[j] and RING_CLEAR * d * (k or 1) or ny < 0 and head or foot
+      if dx * dx + dy * dy < least * least then return false end
+    end
+  end
+  return true
+end
+
+-- The ring a wreath or scroll frame follows where oval `ov` crosses a line
+-- or runs off the paper: one squared round title B, its band as full over
+-- and under the title as the page has room for and narrow beside it. The
+-- oval is taken only as far towards that ring as it needs to go, so the page
+-- does not jump where the oval stops fitting. `out` tells a ring's reach.
+local function fit_ring(spec, B, ov, mw, xc, out)
+  local W, H = spec.width, spec.height
+  local edge, gutter = spec.edge or 16, spec.gutter or 9
+  local d = edge + mw + gutter - xc
+  local boxes = { B }
+  for _, l in ipairs(spec.lines or {}) do boxes[#boxes + 1] = l end
+  if ring_clears(ov, H, boxes, d, out) then return ov end
+  local head, foot = out({ a = W / 2, kt = 1, kf = 1, up = xc, down = xc })
+  local y1, hi, kt, w1 = ring_room(spec.lines or {}, B.y1, H, 1, head + d, W / 2)
+  local y0, lo, kf, w0 = ring_room(spec.lines or {}, B.y0, 0, -1, foot + d, W / 2)
+  local half = math.max(W / 2 - B.x0, B.x1 - W / 2, w0, w1)
+  local kx = G.clamp((W / 2 - half) / (edge + mw + gutter), RING_LEAST, 1)
+  local a = W / 2 - xc * kx
+  -- No taller than the oval, unless its band needs it.
+  local top = math.max(y1 + d * kt, math.min(hi - head * kt, ov.cy + ov.b))
+  local bot = math.min(y0 - d * kf, math.max(lo + foot * kf, ov.cy - ov.b))
+  local cy, b = (top + bot) / 2, (top - bot) / 2
+  -- The roundest curve that clears the page's lines, and has come in by no
+  -- more than a fifth of its inner half at the height of the title's corners.
+  local v = math.max(y1 - cy, cy - y0) / b
+  local to = { cx = W / 2, cy = cy, a = a, b = b, kx = kx, kt = kt, kf = kf, up = xc * kt, down = xc * kf }
+  local function clears(ring) return ring_clears(Oval.shaped(ring), H, boxes, d, out) end
+  local round, square = 2, RING_SQUARE
+  for _ = 1, 12 do
+    to.n = (round + square) / 2
+    if a * (1 - (1 - v ^ to.n) ^ (1 / to.n)) <= 0.2 * d * kx and clears(to) then square = to.n else round = to.n end
+  end
+  to.n = square
+  local from = { cx = ov.cx, cy = ov.cy, a = ov.a, b = ov.b, n = 2, kx = 1, kt = 1, kf = 1, up = xc - edge, down = xc - edge }
+  local function shape(t)
+    local s = {}
+    for k, v0 in pairs(from) do s[k] = v0 + (to[k] - v0) * t end
+    return s
+  end
+  local t0, t1 = 0, 1
+  for _ = 1, 12 do
+    local t = (t0 + t1) / 2
+    if clears(shape(t)) then t1 = t else t0 = t end
+  end
+  return Oval.ring(shape(t1))
+end
+
 -- The oval a wreath or scroll frame follows round title block B, and its
 -- band: a margin `mw` wide whose curve runs `xc` in from the frame's outer
 -- edge. The oval spans the page's width, is centred on the block and is
@@ -762,7 +874,8 @@ end
 -- corners. Beyond that it grows, up to 1.3 times as tall as wide, into the
 -- room between the block and the nearest lines above and below it, less
 -- `inset` at each end. A line it cannot clear joins the block, so the
--- oval frames it too rather than cross it.
+-- oval frames it too rather than cross it. Where that oval crosses a line
+-- or runs off the paper it is narrowed (fit_ring).
 function M.oval(spec, B, inset)
   local W, H = spec.width, spec.height
   local edge, gutter = spec.edge or 16, spec.gutter or 9
@@ -771,6 +884,7 @@ function M.oval(spec, B, inset)
   local d = edge + mw + gutter - xc
   local a = W / 2 - xc - 4
   local ring = xc + 4 + (inset or 0)
+  local title = B
   B = { x0 = B.x0, y0 = B.y0, x1 = B.x1, y1 = B.y1 }
   local b, cy
   for _ = 1, #(spec.lines or {}) + 1 do
@@ -795,7 +909,15 @@ function M.oval(spec, B, inset)
     end
     if not grown then break end
   end
-  return Oval.new(W / 2, cy, a, b), mw, xc
+  -- What grows on the oval's band keeps `edge` inside the frame's outer edge,
+  -- and on a ring's, whose sides are full of leaves, inside it; the scroll
+  -- frame's pieces may reach past it.
+  local function out(ov)
+    local head, foot = 0, 0
+    if inset then head, foot = Scrollwork.reach(ov) end
+    return math.max(head, ov.up or xc - edge), math.max(foot, ov.down or xc - edge)
+  end
+  return fit_ring(spec, title, Oval.new(W / 2, cy, a, b), mw, xc, out), mw, xc
 end
 
 -- Two plants laid along oval `ov` with its band (M.oval), each up one
@@ -809,7 +931,8 @@ local function along(spec, ov, mw, xc, s0, s1, density)
   local fs = {}
   for i, side in ipairs({ "left", "right" }) do
     local fn, inv = ov:maps(s0, xc, side == "right")
-    fs[i] = curved(spec, fn, inv, w, h, text, { label = side, seed = i == 2 and seed_of(spec, 2) or nil, density = density })
+    fs[i] = curved(spec, fn, inv, w, h, text, { label = side, seed = i == 2 and seed_of(spec, 2) or nil, density = density,
+      cells = ov.n ~= nil })
   end
   fs.oval = ov
   return fs
@@ -1028,7 +1151,7 @@ function M.wreath(spec)
   local ov, mw, xc = M.oval(spec, B)
   local edge, gutter = spec.edge or 16, spec.gutter or 9
   local R = hero_radius(spec, edge + mw + gutter)
-  return along(spec, ov, mw, xc, -(edge + 10), ov.len / 2 - R * 0.35, 0.75)
+  return along(spec, ov, mw, xc, -(edge + 10), ov.ylen / 2 - R * 0.35, 0.75)
 end
 
 -- Scrollwork: a gilt scroll frame on an oval round the title
@@ -1040,7 +1163,8 @@ function M.scrollwork(spec)
   local plan = Scrollwork.plan(spec, ov)
   local foot, head = plan.foot, plan.head
   -- The plants start beside the foot piece and stop short of the head's.
-  local fs = along(spec, ov, mw, xc, (foot[3] - foot[1]) * 0.45, ov.len / 2 - (head[3] - head[1]) * 0.7, 0.55)
+  local fs = along(spec, ov, mw, xc, (foot[3] - foot[1]) * 0.45 / ov.kf,
+    ov.ylen / 2 - (head[3] - head[1]) * 0.7 / ov.kt, 0.55)
   fs.before = function(pt) Scrollwork.under(pt, spec, ov, plan) end
   fs.after = function(pt) Scrollwork.over(pt, spec, ov, plan) end
   fs.scrollwork = plan
