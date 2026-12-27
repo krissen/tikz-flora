@@ -163,7 +163,7 @@ holds it to its box.
 - `title`: a crown over a title. Wrap the title in
   `\begin{floratitle} ... \end{floratitle}`; without it the first block
   of lines is crowned.
-- `surround`: a wreath round the text block, for title pages and contents. It fits itself to the margins (below).
+- `surround`: a wreath round the text block, for title pages and contents.
 - `perimeter`: a band round the paper's edge, the same width on all four
   sides: of flora, one vine round the page (see Flora in the perimeter band
   below), or of a pattern (see The perimeter band under Patterns).
@@ -205,11 +205,28 @@ flower books of the nineteenth century. Each frames the lines in
 The oval of `wreath` and `scrollwork` spans the page's width and keeps to
 the room between the title and the nearest lines above and below it.
 
-`surround` draws its plants to fit the page's margins. With margins of 25 mm or more they have their full size. In narrower margins the whole plant is drawn smaller, stems, leaves and blooms alike, so that it stays clear of the text. This works down to margins of 8 mm. In even narrower margins the wreath is still drawn, but it may touch the text, and the log says so.
+#### How the plants fit the margins
 
-On a slide with a frame title, the top of the wreath starts where the title ends. It runs above the text block if there is at least 4 mm of space there, and otherwise level with the title. If the title fills the whole width, there is no room for a top. It is then left out, and the log says so.
+In `left`, `right`, `split`, `centered`, `surround`, `flank` and `title` the plants are drawn to fit the page's margins. If a margin is too narrow for a plant at full size, the whole plant is drawn smaller: stems, leaves and blooms alike. That keeps it clear of the text.
 
-The flora fills whatever margins the page has, so give it room with `geometry`: about 5 cm for a side margin, or 2.5 cm all round to get `surround` at its full size.
+A plant has its full size when these margins are at least this wide:
+
+| Layout | Margins |
+|---|---|
+| `left`, `right`, `split`, `centered` | 25 mm at the side where the plant climbs, and 15 mm at the foot |
+| `surround` | 25 mm all round |
+| `flank` | 25 mm on each side of the lines on the page |
+| `title` | 25 mm above the title and on each side of it |
+
+The plants shrink with the margin down to 8 mm at the side, or above the title in `title`. At the foot the limit is 6 mm. In `title`, which does not use the foot, that limit applies beside the title.
+
+In even narrower margins the flora is still drawn, but it may touch the text. The log then says so, once per document for the side and once for the foot. The foot is an exception when the text block goes all the way down to the edge of the paper, as in many presentation themes. The log says nothing about it then.
+
+`wreath`, `bouquet` and `scrollwork` are drawn round the title and do not follow this rule.
+
+On a slide with a frame title, the top of `surround` starts where the title ends. It runs above the text block if there is at least 4 mm of space there, and otherwise level with the title. If the title fills the whole width, there is no room for a top. It is then left out, and the log says so.
+
+A wide margin gives the flora more room to grow. About 5 cm at the side is a good start, and `geometry` sets it.
 
 ### Patterns
 
