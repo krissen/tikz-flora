@@ -119,7 +119,7 @@ function M.open_short_lines(g, spec, gutter)
           if l.y0 >= y and (not above or l.y0 < above.y0) then above = l end
           if l.y1 <= y and (not below or l.y1 > below.y1) then below = l end
         end
-        if above and below and above.y0 - below.y1 >= M.CLEARING
+        if above and below and above.y0 - below.y1 >= M.CLEARING / (spec.scale or 1)
           and above.y0 - y >= 10 and y + g.c - below.y1 >= 10 then
           reach = t.x1 + pad
         else
@@ -257,7 +257,7 @@ function M.excursion(rng, spec, root)
     end
   end
   local room = lowest - t.y0
-  if not spec.lines or room < 140 then return nil end
+  if not spec.lines or room < 140 / (spec.scale or 1) then return nil end
   local w = t.x1 - t.x0
   local ceiling = lowest - 30
   local pts = { root, { root[1] + 22, root[2] + 4 }, { t.x0 - 4, root[2] + rng:range(18, 30) } }
