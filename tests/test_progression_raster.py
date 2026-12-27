@@ -112,9 +112,9 @@ end
 """
 
 
-def raster(path):
+def raster(path, dpi=72):
     toolproc.run(
-        ['pdftoppm', '-r', '72', '-singlefile', '-png', str(path), str(path.with_suffix(''))],
+        ['pdftoppm', '-r', str(dpi), '-singlefile', '-png', str(path), str(path.with_suffix(''))],
         check=True, capture_output=True,
     )
     with Image.open(path.with_suffix('.png')) as image:
@@ -132,7 +132,8 @@ def levels(image):
 
 
 def painted(image):
-    return sum(min(pixel) < 245 for pixel in pixels(image))
+    r, g, b = image.split()
+    return sum(ImageChops.darker(ImageChops.darker(r, g), b).histogram()[:245])
 
 
 def main():
@@ -150,7 +151,10 @@ def main():
         changes = [sum(max(pixel) > 3 for pixel in pixels(ImageChops.difference(a, b)))
                    for a, b in pairwise(images)]
         assert min(changes) > 0, 'a stage failed to change visible pixels'
-        areas = list(map(painted, images))
+        # At 72 dpi each of the small marks that come last would count for
+        # the whole pixels it touches, several times its area.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            areas = list(pool.map(lambda path: painted(raster(path, 288)), paths))
         assert areas[0] == 0, 'zero progression paints visible content'
         errors = [abs(area / areas[-1] - i / 64) for i, area in enumerate(areas)]
         assert max(errors) < .10, f'painted area deviates by {max(errors):.3f}'

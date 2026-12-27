@@ -122,7 +122,7 @@ CI job runs the raster integration test.
 
 Optional raster integration: `python3 tests/test_progression_raster.py` requires
 Pillow and Poppler (`pdftoppm`). It verifies all 64 transitions at 72 dpi,
-approximate painted area (maximum absolute deviation below 0.10), empty start,
+approximate painted area at 288 dpi (maximum absolute deviation below 0.10), empty start,
 pixel-identical canonical endpoint, bounded XObject/raw antialias differences and fixed
 text/overlapping reservation protection. Standalone stage PDFs each contain their
 own resources; shared forms reduce a multi-frame document, not a directory of
