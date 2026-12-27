@@ -134,8 +134,9 @@ function M.page(spec)
   rawset(Plant, "main", function(...)
     G.pursue = function(...)
       local pts, a = pursue(...)
-      -- Read now: plant.main goes on to join the stem to its cap.
-      tip, high = pts[#pts], 0
+      -- Read now, and copied: plant.main goes on to join the stem to its
+      -- cap, and its limits move the points themselves.
+      tip, high = { pts[#pts][1], pts[#pts][2] }, 0
       for _, q in ipairs(pts) do high = math.max(high, q[2]) end
       return pts, a
     end
