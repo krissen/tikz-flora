@@ -16,7 +16,8 @@
 -- cfix and choice (the vine beside the prototypes), surround-margins,
 -- surround-top, surround-theme and surround-cases (surround in even
 -- margins, under a title, on a theme's slide and in a few of each) and
--- surround-class (the other margin layouts). SEEDS (default 11) is
+-- surround-class (the other margin layouts), margin-fit (every layout but
+-- surround at 8 to 40 mm) and margin-choice (its variants side by side). SEEDS (default 11) is
 -- a comma-separated list of seeds. Writes OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
 -- the paper (pt), the text block, the frame title's and the reservation's
@@ -24,7 +25,8 @@
 -- the seconds it took, the part shown enlarged, the backdrop, how near the
 -- main stems come to the paper's sides and its foot or top and how far they
 -- reach into the text block (pt), and the measured text lines. OPTS is a
--- comma-separated list of formscale=FORM:FACTOR, which lays Band.FORM_SCALE's
+-- comma-separated list of only=LAYOUT and fit=NAME (the set margin-fit, issue
+-- #89) and formscale=FORM:FACTOR, which lays Band.FORM_SCALE's
 -- factor for FORM over the engine's, to try a scale before it is set there.
 --
 -- The pages are tests/pattern_perimeter.lua's (M.spec): the text block the
@@ -42,6 +44,8 @@ local Compose = require("flora.compose")
 local Frames = require("flora.frames")
 local Paint = require("flora.paint")
 local Pdf = require("flora.pdfout")
+local Plant = require("flora.plant")
+local Tune = require("flora.tune")
 
 local MM = 72 / 25.4
 -- LuaTeX's md5 library, a global there (.luals/luatex.lua declares it).
@@ -715,7 +719,189 @@ end
 
 -- ------------------------------------------------------------------
 
+-- Issue #89: surround's fit tried on the other layouts. Each plant is grown
+-- in the page as it measures in units of k pt and brought back, k being the
+-- narrower of its side margin and its foot over the lengths its fit names for
+-- them (0: that one does not count); a foot under 6 mm lets go of the scale
+-- by degrees. `eased` brings plant.main's soft limit on the text's side in
+-- by degrees before the text (eased_main): at the text's edge, as it is, a
+-- title narrower than the page leaves a step in the stem.
+local FITS = {
+  A = { side = 70, foot = 70 },
+  larger = { side = 57, foot = 57 },
+  flank = { side = 70, foot = 0 },
+  title = { side = 70, foot = 70, eased = true },
+}
+
+-- The room beside flank's contents: from the paper to the column its
+-- measured lines fill.
+local function beside(spec)
+  local half = 0
+  for _, l in ipairs(spec.lines or {}) do half = math.max(half, spec.width / 2 - l.x0, l.x1 - spec.width / 2) end
+  return half > 0 and spec.width / 2 - half or spec.text.x0
+end
+
+local function fit_k(fit, side, foot)
+  local function k(room, full) return full > 0 and math.max(fit.least or 0.4, math.min(1, room / full)) or 1 end
+  local alone, least = k(side, fit.side), 6 * MM
+  local both = math.min(alone, k(math.max(foot, least), fit.foot))
+  return alone + (both - alone) * math.max(0, math.min(1, 2 * foot / least - 1))
+end
+
+-- The frames of `spec` under `fit`, `of` being the engine's Frames.of.
+local function fitted(spec, fit, of)
+  local laid = of(spec)
+  local out = {}
+  for key, v in pairs(laid) do out[key] = v end
+  local function shallow(s) local c = {}; for key, v in pairs(s) do c[key] = v end; return c end
+  for i, f in ipairs(laid) do
+    local right = f.map and f.map[1] < 0
+    local side = spec.layout == "flank" and beside(spec) or right and spec.width - spec.text.x1 or spec.text.x0
+    local foot = spec.text.y0
+    if spec.layout == "title" then
+      -- Turned a quarter: its margin is over the title, its foot beside it.
+      local b = spec.title or Frames.top_block(spec)
+      side, foot = spec.height - b.y1, math.min(b.x0, spec.width - b.x1)
+    end
+    local k = fit_k(fit, side, foot)
+    local g = { spec = shallow(f.spec), map = f.map, fn = f.fn, label = f.label }
+    if k < 1 then
+      local s = shallow(spec)
+      -- Told, since what the tune says of them is not scaled with the page.
+      s.top_inset = spec.top_inset or Tune.gesture.top_inset or 0
+      s.clip_y = Frames.header_clip_y(spec)
+      local small_page = Frames._shrunk(s, k)
+      local b = spec.title
+      small_page.title = b and { x0 = b.x0 / k, y0 = b.y0 / k, x1 = b.x1 / k, y1 = b.y1 / k }
+      local again = of(small_page)
+      local small = again[i]
+      g = Frames._enlarged({ spec = shallow(small.spec), map = small.map or { 1, 0, 0, 1, 0, 0 }, label = small.label }, k)
+      g.spec.at_size, g.spec.scale = f.spec, k
+      -- Title's furniture (the crest over the title, at least 44 pt) is
+      -- scaled with its plants; flank's piece at the foot keeps its size and
+      -- place on the page.
+      if spec.layout == "title" then
+        out.title = {}
+        for j, piece in ipairs(again.title) do
+          local c = shallow(piece)
+          c.box = {}
+          for e = 1, 4 do c.box[e] = piece.box[e] * k end
+          out.title[j] = c
+        end
+      elseif laid.title then
+        g.spec.closed = {}
+      end
+      for _, piece in ipairs(spec.layout ~= "title" and laid.title or {}) do
+        local m, e = Frames.invert(g.map), piece.box
+        local ax, ay = Frames.apply(m, e[1] - 6, e[2] - 6)
+        local bx, by = Frames.apply(m, e[3] + 6, e[4] + 6)
+        table.insert(g.spec.closed, { math.min(ax, bx), math.min(ay, by), math.max(ax, bx), math.max(ay, by) })
+      end
+    end
+    -- Left's frame is the page unmapped, which compose.lua would paint by the
+    -- page's own spec.
+    if not g.fn then g.map = { 1, 0, 0, 1, 0, 0 }; Frames._enlarged(g, 1) end
+    g.spec.bend_fits = true
+    out[i] = g
+  end
+  return out
+end
+
+-- plant.lua's main with its soft limit on the text's side eased in.
+local function eased_main(main)
+  return function(rng, m, ...)
+    local pad = m.text_pad
+    m.text_pad = nil
+    local st, corner, cap = main(rng, m, ...)
+    m.text_pad = pad
+    if not pad then return st, corner, cap end
+    for _, q in ipairs(st.pts) do
+      local d = pad - q[1]
+      local on = math.max(0, math.min(1, (q[2] - m.foot + 60) / 60))
+      on = on * on * (3 - 2 * on)
+      q[1] = q[1] + (pad - 0.5 * (d + math.sqrt(d * d + 36)) - q[1]) * on
+    end
+    local new = Plant.stem(st.pts, st.w0, st.w1)
+    new.main, new.min = st.main, st.min
+    return new, corner, cap
+  end
+end
+
+-- S.page with the plants of `spec` fitted.
+local function paint_fitted(spec, name)
+  local fit, of, main = assert(FITS[name], "no fit " .. name), Frames.of, Plant.main
+  Frames.of = function(s) return fitted(s, fit, of) end
+  if fit.eased then rawset(Plant, "main", eased_main(main)) end
+  local ok, pt, stem = pcall(Surround.page, spec)
+  Frames.of = of
+  rawset(Plant, "main", main)
+  if not ok then error(pt, 0) end
+  return pt, stem
+end
+
+-- The layouts at even margins of 8 to 40 mm on each paper: those that grow
+-- in a margin on a page full of lines, with a frame title or not; the title
+-- pages with their lines centred or as wide as the block. OPTS only=LAYOUT
+-- takes one, fit=NAME draws it by one of FITS.
+local MARGIN_LAYOUTS = { "left", "right", "split", "centered" }
+local TITLE_LAYOUTS = { "flank", "title", "wreath", "scrollwork", "bouquet" }
+local function on_page(layout, paper, margins, second)
+  local full_text = false
+  for _, l in ipairs(MARGIN_LAYOUTS) do full_text = full_text or l == layout end
+  local make = full_text and Surround.text_page or Surround.title_page
+  return function() return make(paper_of(paper), margins, second, 1, layout) end,
+    full_text and (second and "title" or "no title") or (second and "wide lines" or "short lines")
+end
+SETS["margin-fit"] = function()
+  local out = {}
+  for _, list in ipairs({ MARGIN_LAYOUTS, TITLE_LAYOUTS }) do
+    for _, l in ipairs(list) do
+      for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+        for _, second in ipairs({ false, true }) do
+          for _, mm in ipairs({ 8, 12, 16, 20, 25, 30, 40 }) do
+            local make, what = on_page(l, p, mm, second)
+            local it = item(l .. ", " .. p .. ", " .. what, mm .. " mm", p, mm, second, l)
+            it.slide, it.unbanded = make, true
+            out[#out + 1] = it
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- The same choice as one sheet: each layout on 16:9 at 12 mm and at 25 mm,
+-- as it is, by A and by B, the variant tried against it; then wreath and
+-- scrollwork as they are, round a title as wide as the block. The first three have a
+-- frame title.
+SETS["margin-choice"] = function()
+  local out = {}
+  for _, r in ipairs({
+    { "left (split, jämn sida)", "left", "larger" }, { "right (split, udda sida)", "right", "larger" },
+    { "centered", "centered", "larger" }, { "flank, breda rader", "flank", "flank", { 12 } }, { "flank, smal spalt", "flank", "flank", nil, true }, { "title", "title", "title" },
+  }) do
+    for _, mm in ipairs(r[4] or { 12, 25 }) do
+      for _, c in ipairs({ { "i dag" }, { "A", "A" }, { "B", r[3] } }) do
+        local second = r[2] ~= "title" and not r[5]
+        local it = item(r[1] .. ", " .. mm .. " mm", c[1], "16:9", mm, second, r[2])
+        it.slide, it.unbanded, it.fit = on_page(r[2], "16:9", mm, second), true, c[2]
+        out[#out + 1] = it
+      end
+    end
+  end
+  for _, l in ipairs({ "wreath", "scrollwork" }) do
+    for _, mm in ipairs({ 12, 16, 25 }) do
+      local it = item(l .. ", bred rubrik", "i dag, " .. mm .. " mm", "16:9", mm, true, l)
+      it.slide, it.unbanded = on_page(l, "16:9", mm, true), true
+      out[#out + 1] = it
+    end
+  end
+  return out
+end
+
 local outdir, setname, seeds_arg, opts_arg = arg[1], arg[2], arg[3], arg[4]
+local only, fit_name = (opts_arg or ""):match("only=(%w+)"), (opts_arg or ""):match("fit=(%a+)")
 if not (outdir and setname) or not SETS[setname] then
   local names = {}
   for k in pairs(SETS) do names[#names + 1] = k end
@@ -728,12 +914,12 @@ local seeds = {}
 for s in (seeds_arg or "11"):gmatch("[^,]+") do seeds[#seeds + 1] = assert(tonumber(s), "a seed must be a number: " .. s) end
 
 local tsv = assert(io.open(outdir .. "/pages.tsv", "w"))
-local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop", "stem_side", "stem_foot", "stem_text", "lines" }
+local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop", "stem_side", "stem_foot", "stem_text", "missed", "past", "ink_text", "ink_lines", "lines" }
 tsv:write(table.concat(cols, "\t"), "\n")
 local function box(b) return b and string.format("%.2f,%.2f,%.2f,%.2f", b[1], b[2], b[3], b[4]) or "" end
 local function reach(v) return v and v < math.huge and string.format("%.1f", v) or "" end
 local n = 0
-for _, it in ipairs(SETS[setname]()) do
+for _, it in ipairs(SETS[setname]()) do if not only or it.kind == only then
   for _, seed in ipairs(seeds) do
     n = n + 1
     local spec
@@ -765,7 +951,8 @@ for _, it in ipairs(SETS[setname]()) do
       elseif not pattern then
         spec.layout = it.kind
       end
-      pt, stem = Surround.page(spec)
+      local fit = it.fit or fit_name
+      if fit then pt, stem = paint_fitted(spec, fit) else pt, stem = Surround.page(spec) end
       local _, w = B.inner(spec, it.wmm * MM)
       laid = w
     end
@@ -778,8 +965,10 @@ for _, it in ipairs(SETS[setname]()) do
       title and box({ title.x0, title.y0, title.x1, title.y1 }) or "", box(reserve), tostring(it.wmm), string.format("%.3f", laid),
       tostring(seed), md5.sumhexa(pt:body()), string.format("%.2f", secs),
       box(crop_box(it.crop, spec.width, spec.height)), it.backdrop or "light",
-      reach(stem and stem.side), reach(stem and stem.foot), reach(stem and stem.text), table.concat(lines, ";") }, "\t"), "\n")
+      reach(stem and stem.side), reach(stem and stem.foot), reach(stem and stem.text),
+      stem and tostring(stem.missed) or "", reach(stem and stem.past), it.unbanded and tostring(Surround.ink_in(spec, pt, { spec.text })) or "",
+      it.unbanded and tostring(Surround.ink_in(spec, pt, spec.lines or {})) or "", table.concat(lines, ";") }, "\t"), "\n")
     io.stderr:write(string.format("frame_flora: %s %s | %s | seed %d: %.1f s\n", file, it.row, it.col, seed, secs))
   end
-end
+end end
 tsv:close()

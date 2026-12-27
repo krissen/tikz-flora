@@ -6,12 +6,18 @@
 --   M.theme(titled, right)  a slide of a presentation theme
 --   M.page(spec)     paints it: the painter, and how the main stems lie
 --   M.ink(spec, pt)  where its paint lies: in the text, and along the top
+--   M.text_page(paper, margins, titled, seed, layout)  a page set full of
+--       lines, for the layouts that grow in a margin
+--   M.title_page(paper, margins, full, seed, layout)  a title page's few
+--       lines, for the layouts made for one
+--   M.ink_in(spec, pt, boxes)  how much of its paint lies in the boxes
 
 package.path = "./lua/?.lua;" .. package.path
 local Compose = require("flora.compose")
 local Frames = require("flora.frames")
 local Paint = require("flora.paint")
 local Plant = require("flora.plant")
+local G = require("flora.geom")
 local Flora = dofile("tests/perimeter_flora.lua")
 
 local M = {}
@@ -45,6 +51,67 @@ function M.theme(titled, right)
   return spec
 end
 
+local function box_page(paper, m, seed, layout)
+  local W, PH = paper[2] * MM, paper[3] * MM
+  if type(m) ~= "table" then m = { m, m, m, m } end
+  return { width = W, height = PH, seed = seed, page = 1, layout = layout, ornaments = {}, reserve = {}, lines = {},
+    text = { x0 = m[1] * MM, y0 = m[3] * MM, x1 = W - m[2] * MM, y1 = PH - m[4] * MM } }
+end
+
+-- Lines across the block from `y` down, so no room is left inside it.
+local function fill(spec, y)
+  local t = spec.text
+  while y - 8 >= t.y0 do
+    spec.lines[#spec.lines + 1] = { x0 = t.x0, y0 = y - 8, x1 = t.x1, y1 = y }
+    y = y - 14
+  end
+end
+
+function M.text_page(paper, margins, titled, seed, layout)
+  local spec = box_page(paper, margins, seed, layout)
+  local t = spec.text
+  if titled then
+    -- A slide's frame title, 140 pt long, under the theme's inset and clip.
+    spec.lines[1] = { x0 = t.x0, y0 = t.y1 - 16, x1 = t.x0 + 140, y1 = t.y1 }
+    spec.header, spec.frametitle, spec.frametitle_height = "margin", true, 24
+    spec.header_y, spec.header_right, spec.body_top, spec.top_inset = t.y1, t.x0 + 140, t.y1 - 24, 20
+    spec.tune = { gesture = { header_clip = 1, header_gap = 12 } }
+  else
+    spec.header_y = t.y1 + 8
+  end
+  fill(spec, titled and t.y1 - 24 or t.y1)
+  return spec
+end
+
+-- `full` sets the lines as wide as the block; else they are centred, 0.45
+-- of the page wide. A title over the text for layout=title, a column down the
+-- page for flank, and a title in the page's middle over one line at its foot
+-- for the others.
+function M.title_page(paper, margins, full, seed, layout)
+  local spec = box_page(paper, margins, seed, layout)
+  local t, c = spec.text, spec.width / 2
+  local half = full and (t.x1 - t.x0) / 2 or 0.225 * spec.width
+  local function line(y, h, w) spec.lines[#spec.lines + 1] = { x0 = c - w, y0 = y - h, x1 = c + w, y1 = y } end
+  if layout == "title" then
+    line(t.y1, 18, half); line(t.y1 - 24, 12, half * 0.7)
+    spec.title = { x0 = c - half, y0 = t.y1 - 36, x1 = c + half, y1 = t.y1 }
+    fill(spec, t.y1 - 66)
+  elseif layout == "flank" then
+    local y, i = t.y1, 0
+    while y - 10 >= t.y0 do
+      i = i + 1
+      line(y, 10, half * (i % 3 == 0 and 0.7 or 1))
+      y = y - 24
+    end
+  else
+    local m = (t.y0 + t.y1) / 2 + 24
+    line(m, 18, half); line(m - 26, 12, half * 0.7); line(m - 44, 10, half * 0.5)
+    spec.title = { x0 = c - half, y0 = m - 54, x1 = c + half, y1 = m }
+    line(t.y0 + 9, 9, 40)
+  end
+  return spec
+end
+
 -- The page's top inset, pt, from the spec or its tune.
 function M.inset(spec)
   return spec.top_inset or spec.tune and spec.tune.gesture and spec.tune.gesture.top_inset or 0
@@ -53,21 +120,36 @@ end
 -- Paints `spec` and returns the painter and how close the page's main stems
 -- come to the paper on the sides and along the foot or top, and how far
 -- into the text block they reach (0: not at all): { side, foot, text }, in
--- pt on the paper. Nothing is known of a page grown without a frame map
--- (layout=left).
+-- pt on the paper; and `missed`, how many main stems were steered past
+-- their hero (plant.lua's steer), by how many pt at most.
 function M.page(spec)
   local main, on_frame = Plant.main, spec.on_frame
   local W, H = spec.width, spec.height
   local t = { x0 = spec.text.x0, y0 = spec.text.y0, x1 = spec.text.x1, y1 = spec.text.y1 }
   local frame
-  local r = { side = math.huge, foot = math.huge, text = 0 }
+  local r = { side = math.huge, foot = math.huge, text = 0, missed = 0, past = 0 }
+  local pursue, tip, high = G.pursue, nil, nil
   spec.on_frame = function(f) frame = f end
   rawset(Plant, "main", function(...)
-    local st, corner, cap = main(...)
+    G.pursue = function(...)
+      local pts, a = pursue(...)
+      -- Read now: plant.main goes on to join the stem to its cap.
+      tip, high = pts[#pts], 0
+      for _, q in ipairs(pts) do high = math.max(high, q[2]) end
+      return pts, a
+    end
+    local ok, st, corner, cap = pcall(main, ...)
+    G.pursue = pursue
+    if not ok then error(st, 0) end
+    if G.dist(tip, cap) >= 14 then
+      r.missed, r.past = r.missed + 1, math.max(r.past, high - cap[2])
+    end
+    -- The page itself (layout=left) has no map; an oval's is a function.
     local m = frame and frame.map
-    for i, q in ipairs(m and st.pts or {}) do
-      local x, y = Frames.apply(m, q[1], q[2])
-      local w = Plant.width_at(st, st.cum[i]) / 2 * math.abs(m[1] + m[2])
+    local fn = frame and frame.fn or function(x, y) return x, y end
+    for i, q in ipairs(st.pts) do
+      local x, y = fn(q[1], q[2])
+      local w = Plant.width_at(st, st.cum[i]) / 2 * (m and math.abs(m[1] + m[2]) or 1)
       local dx, dy = math.min(x, W - x) - w, math.min(y, H - y) - w
       if dx < dy then r.side = math.min(r.side, dx) else r.foot = math.min(r.foot, dy) end
       r.text = math.max(r.text, math.min(x - t.x0, t.x1 - x, y - t.y0, t.y1 - y) + w)
@@ -82,18 +164,16 @@ function M.page(spec)
   return pt, r
 end
 
--- Where the paint of `pt`, a page of `spec` as M.page left it, shows, read
--- from the ends of its paths, the page's own clips applied: `text`, how many
--- squares of 1 mm in the text block hold any; and `top`, the share of the
--- band over the block that does, in stretches of 5 mm from where the upper
--- plant's foot may start (nil where a title leaves none). `block`, when given, stands in for the text block.
-function M.ink(spec, pt, block)
-  local W, H, t = spec.width, spec.height, block or spec.text
+-- Calls fn(x, y, from) with each path end of `pt`, a page of `spec` as M.page
+-- left it, that shows, the page's own clips applied; `from` is where the
+-- upper plant's foot may start.
+local function shown(spec, pt, fn)
+  local W, H = spec.width, spec.height
   local ceil = math.min(H - M.inset(spec), pt.header_clip or H)
   local cut = {}
   for _, r in ipairs(spec.reserve or {}) do cut[#cut + 1] = r end
   local from = 0
-  for _, f in ipairs(pt.frames) do
+  for _, f in ipairs(pt.frames or {}) do
     local s = f.spec
     if s.clip_x1 then
       local ax, ay = Frames.apply(f.map, s.clip_x1, 0)
@@ -102,17 +182,10 @@ function M.ink(spec, pt, block)
       from = math.max(ax, bx)
     end
   end
-  local cells, text, stretch, top = {}, 0, {}, 0
   local function point(x, y)
     if x < 0 or x > W or y < 0 or y > ceil then return end
     for _, r in ipairs(cut) do if x > r[1] and x < r[3] and y > r[2] and y < r[4] then return end end
-    if x > t.x0 and x < t.x1 and y > t.y0 and y < t.y1 then
-      local key = math.floor(x / MM) * 1000 + math.floor(y / MM)
-      if not cells[key] then cells[key], text = true, text + 1 end
-    elseif y >= t.y1 and x > from and x < t.x1 then
-      local i = math.floor((x - from) / (5 * MM))
-      if not stretch[i] then stretch[i], top = true, top + 1 end
-    end
+    fn(x, y, from)
   end
   -- What is painted inside a shape's own clip (a shading's box) shows no
   -- further out than the clip's path, which counts in its place. A clip as
@@ -134,8 +207,49 @@ function M.ink(spec, pt, block)
     end
   end
   assert(#open == 0, "a clip is left open")
+  return from
+end
+
+-- Counts the squares of 1 mm in `boxes` ({x0, y0, x1, y1} by name) that the
+-- points given lie in: a function of a point, and one that tells the count.
+local function counter(boxes)
+  local cells, n = {}, 0
+  return function(x, y)
+    for _, b in ipairs(boxes) do
+      if x > b.x0 and x < b.x1 and y > b.y0 and y < b.y1 then
+        local key = math.floor(x / MM) * 1000 + math.floor(y / MM)
+        if not cells[key] then cells[key], n = true, n + 1 end
+        return
+      end
+    end
+  end, function() return n end
+end
+
+function M.ink_in(spec, pt, boxes)
+  local count, counted = counter(boxes)
+  shown(spec, pt, count)
+  return counted()
+end
+
+-- Where the paint of `pt`, a page of `spec` as M.page left it, shows, read
+-- from the ends of its paths, the page's own clips applied: `text`, how many
+-- squares of 1 mm in the text block hold any; and `top`, the share of the
+-- band over the block that does, in stretches of 5 mm from where the upper
+-- plant's foot may start (nil where a title leaves none). `block`, when
+-- given, stands in for the text block.
+function M.ink(spec, pt, block)
+  local t = block or spec.text
+  local stretch, top = {}, 0
+  local count, counted = counter({ t })
+  local from = shown(spec, pt, function(x, y, from)
+    count(x, y)
+    if y >= t.y1 and x > from and x < t.x1 then
+      local i = math.floor((x - from) / (5 * MM))
+      if not stretch[i] then stretch[i], top = true, top + 1 end
+    end
+  end)
   local n = math.ceil((t.x1 - from) / (5 * MM))
-  return { text = text, top = n > 0 and top / n or nil }
+  return { text = counted(), top = n > 0 and top / n or nil }
 end
 
 return M

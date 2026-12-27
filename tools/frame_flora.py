@@ -84,6 +84,8 @@ TITLES = {
     "surround-top": "surround under a frame title, even margins of 8 to 30 mm",
     "surround-theme": "surround on a theme's slide, right margin 10 mm or as wide as the left",
     "surround-class": "The other margin layouts at even margins of 12, 16 and 25 mm",
+    "margin-fit": "Every layout but surround at even margins of 8 to 40 mm (OPTS only=LAYOUT, fit=NAME)",
+    "margin-choice": "A = surrounds regel (full storlek från 25 mm). B = full storlek från 20 mm (left, right, centered); skala bara mot sidan (flank); mjuk stam vid rubriken (title)",
     "surround-cases": "layout=surround: före och efter ändringen (samma frö; grått = textytan, mörkare = rubrik och textrader)",
     "cfix": "C corners and vine (prototype): as first drawn and fixed (no runners, vine into the arms)",
     "choice": "The vine as the engine draws it, and the prototypes A, C and D at their best (16:9, 12 mm)",
@@ -272,6 +274,11 @@ def tile(out, r, width):
     return base
 
 
+def inked(r):
+    """The ink over a page's text lines, when its set measured it."""
+    return f"  |  {r['ink_lines']} mm² i raderna" if r.get("ink_lines") else ""
+
+
 def sheet(out, pages, title, width=520):
     rows = OrderedDict()
     for r in pages:
@@ -294,7 +301,7 @@ def sheet(out, pages, title, width=520):
     for ri, (rname, cols) in enumerate(rows.items()):
         for ci, (cname, r) in enumerate(cols.items()):
             x = pad + ci * (width + pad)
-            dr.text((x, y + 2), f"{rname}  |  {cname}  |  {float(r['secs']):.1f} s", fill="black", font=font(14))
+            dr.text((x, y + 2), f"{rname}  |  {cname}  |  {float(r['secs']):.1f} s{inked(r)}", fill="black", font=font(14))
             S.paste(tiles[(ri, ci)], (x, y + lab))
         y += heights[ri] + lab + pad
     S.save(out / "sheet.png")

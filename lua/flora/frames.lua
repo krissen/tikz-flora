@@ -394,6 +394,9 @@ local function enlarged(f, k)
   return f
 end
 
+-- For tools/frame_flora.lua, which tries the fit on the other layouts.
+M._shrunk, M._enlarged = shrunk, enlarged
+
 -- The line of the margin-mode header clip (gesture.header_clip): the
 -- layout's own (spec.clip_y), or under the running head; nil without one.
 function M.header_clip_y(spec)
