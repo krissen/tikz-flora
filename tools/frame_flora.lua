@@ -19,8 +19,9 @@
 -- surround-class (the other margin layouts), margin-fit (every layout but
 -- surround at 8 to 40 mm) and margin-cases (a few of those pages); edge-stems
 -- and edge-foot (how the main stems lie as the margins, or the foot alone,
--- grow, nothing painted), edge-fit (every layout at 20 to 40 mm) and
--- edge-cases (a few corners); and ring-fit and ring-cases, the looks of
+-- grow, nothing painted), edge-corners (the stems over side by foot, for
+-- their sharpest corner, `turn`), edge-fit (every layout at 20 to 40 mm),
+-- edge-cases and fold-cases (a few corners); and ring-fit and ring-cases, the looks of
 -- tools/frame_choices.lua beside the engine's own. SEEDS
 -- (default 11) is a comma-separated list of seeds. Writes OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
@@ -783,13 +784,13 @@ local EDGE_LOOKS = { { nil, (arg[4] or ""):match("col=([^,]+)") or "page" } }
 local RING_LOOKS = { { nil, "i dag" }, { "open", "A öppen ring" }, { "thin", "B smalnar mot sidorna" }, { "even", "C jämnsmal ring" } }
 local SCALED_LAYOUTS = { "left", "right", "split", "centered", "flank", "title", "surround" }
 
--- A page of `layout` in margins of `mm`, once for each of `looks`.
+-- A page of `layout` in margins of `mm` (or left, right, foot, top), once for each of `looks`.
 local function in_looks(out, looks, row, layout, paper, mm, second, stems, crop)
   local make
   if layout == "surround" then make = function() return Surround.spec(paper_of(paper), mm, second, 1) end
   else make = on_page(layout, paper, mm, second) end
   for _, l in ipairs(looks) do
-    local it = item(row, l[2], paper, mm, second, layout, nil, crop)
+    local it = item(row, l[2], paper, type(mm) == "table" and mm[1] or mm, second, layout, nil, crop)
     it.slide, it.unbanded, it.look, it.stems = make, true, l[1], stems
     out[#out + 1] = it
   end
@@ -837,6 +838,33 @@ SETS["edge-foot"] = function()
   end
   return out
 end
+-- Side by foot (surround: and side by top), for the stems' corners.
+SETS["edge-corners"] = function()
+  local out = {}
+  local function add(l, p, tag, m, second)
+    local make
+    if l == "surround" then make = function() return Surround.spec(paper_of(p), m, second, 1) end
+    else make = on_page(l, p, m, second) end
+    local it = item(string.format("%s, %s, %s", l, p, tag), EDGE_LOOKS[1][2], p, m[1], second, l)
+    it.slide, it.unbanded, it.stems = make, true, true
+    out[#out + 1] = it
+  end
+  local sides, heights = { 8, 12, 16, 20, 24, 26, 28, 30, 32, 36 }, steps(steps(steps({}, 0, 15, 0.5), 16, 24, 1), 26, 36, 2)
+  for _, l in ipairs(SCALED_LAYOUTS) do
+    for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+      for _, second in ipairs({ false, true }) do
+        for _, side in ipairs(sides) do
+          for _, h in ipairs(heights) do
+            local t = second and ", titled or wide" or ""
+            add(l, p, string.format("side %s foot %s%s", side, h, t), { side, side, h, 25 }, second)
+            if l == "surround" or l == "title" then add(l, p, string.format("side %s top %s%s", side, h, t), { side, side, 25, h }, second) end
+          end
+        end
+      end
+    end
+  end
+  return out
+end
 SETS["edge-fit"] = every(SCALED_LAYOUTS, EDGE_LOOKS, { 20, 25, 30, 35, 40 })
 SETS["ring-fit"] = every({ "wreath", "scrollwork" }, RING_LOOKS, { 8, 12, 16, 20, 25, 30 })
 
@@ -845,7 +873,8 @@ local function cases(looks, rows)
   return function()
     local out = {}
     for _, r in ipairs(rows) do
-      in_looks(out, looks, string.format("%s, %s, %s mm", r[1], r[2], r[3]), r[1], r[2], r[3], r[4], nil, r[5])
+      local mm = type(r[3]) == "table" and string.format("sida %g, fot %g, topp %g", r[3][1], r[3][3], r[3][4]) or r[3]
+      in_looks(out, looks, string.format("%s, %s, %s mm", r[1], r[2], mm), r[1], r[2], r[3], r[4], nil, r[5])
     end
     return out
   end
@@ -853,6 +882,9 @@ end
 SETS["edge-cases"] = cases(EDGE_LOOKS, { { "left", "A4", 24.6, false, "lowleft" }, { "left", "A4", 24.8, false, "lowleft" },
   { "left", "A4", 30, false, "lowleft" }, { "centered", "16:9", 25, false, "lowleft" }, { "flank", "16:9", 25, true, "lowleft" },
   { "title", "4:3", 25, true, "highleft" }, { "surround", "16:9", 25, false, "lowleft" }, { "surround", "A4", 30, false, "lowleft" } })
+SETS["fold-cases"] = cases(EDGE_LOOKS, { { "flank", "16:9", { 28, 28, 10, 10 }, true, "lowleft" }, { "flank", "A4", { 28, 28, 11, 11 }, true, "lowleft" },
+  { "left", "A4", { 20, 20, 5, 25 }, false, "lowleft" }, { "left", "16:9", { 12, 12, 4, 25 }, false, "lowleft" }, { "surround", "4:3", { 12, 12, 4, 25 }, false, "lowleft" },
+  { "surround", "16:9", { 30, 30, 25, 3.8 }, false, "highleft" }, { "centered", "16:9", { 8, 8, 32, 25 }, false, "lowleft" } })
 SETS["ring-cases"] = cases(RING_LOOKS, { { "wreath", "4:3", 20, false }, { "wreath", "16:9", 8, true }, { "wreath", "16:9", 16, true }, { "wreath", "4:3", 12, true },
   { "wreath", "A4", 12, true }, { "wreath", "A4", 20, true }, { "scrollwork", "16:9", 8, true }, { "scrollwork", "16:9", 16, true },
   { "scrollwork", "4:3", 12, true }, { "scrollwork", "A4", 12, true }, { "scrollwork", "A4", 20, true } })
@@ -872,7 +904,7 @@ for s in (seeds_arg or "11"):gmatch("[^,]+") do seeds[#seeds + 1] = assert(tonum
 
 local tsv = assert(io.open(outdir .. "/pages.tsv", "w"))
 tsv:setvbuf("line")
-local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop", "stem_side", "stem_foot", "stem_text", "missed", "past", "ink_text", "ink_lines", "look", "lines" }
+local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop", "stem_side", "stem_foot", "stem_text", "missed", "past", "turn", "ink_text", "ink_lines", "look", "lines" }
 tsv:write(table.concat(cols, "\t"), "\n")
 local function box(b) return b and string.format("%.2f,%.2f,%.2f,%.2f", b[1], b[2], b[3], b[4]) or "" end
 local function reach(v) return v and v < math.huge and string.format("%.1f", v) or "" end
@@ -939,7 +971,7 @@ for _, it in ipairs(SETS[setname]()) do if wanted(it) then
       tostring(seed), pt and md5.sumhexa(pt:body()) or "", string.format("%.2f", secs),
       box(crop_box(it.crop, spec.width, spec.height)), it.backdrop or "light",
       reach(stem and stem.side), reach(stem and stem.foot), reach(stem and stem.text),
-      stem and tostring(stem.missed) or "", reach(stem and stem.past), pt and it.unbanded and tostring(Surround.ink_in(spec, pt, { spec.text })) or "",
+      stem and tostring(stem.missed) or "", reach(stem and stem.past), reach(stem and stem.turn), pt and it.unbanded and tostring(Surround.ink_in(spec, pt, { spec.text })) or "",
       pt and it.unbanded and tostring(Surround.ink_in(spec, pt, spec.lines or {})) or "", it.look or "", table.concat(lines, ";") }, "\t"), "\n")
     io.stderr:write(string.format("frame_flora: %s %s | %s | seed %d: %.1f s\n", file, it.row, it.col, seed, secs))
   end

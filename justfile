@@ -123,8 +123,9 @@ venv:
 # comma-separated list. OPTS is formscale=FORM:FACTOR[,...], to try a form's
 # scale (band.lua's FORM_SCALE) before it is set there. edge-stems and
 # edge-foot lay the main stems alone, against the paper's edge, as the
-# margins grow, and write OUT/SET/steps.md; edge-fit and edge-cases paint
-# such pages. ring-fit and ring-cases are looks tried for the ring over a
+# margins grow, and write OUT/SET/steps.md; edge-corners gives their
+# sharpest corner over side by foot (pages.tsv's turn); edge-fit, edge-cases
+# and fold-cases paint such pages. ring-fit and ring-cases are looks tried for the ring over a
 # wide title (tools/frame_choices.lua) beside the engine's own, with
 # OUT/SET/looks.md. The -fit sets are long: OPTS
 # only=LAYOUT,paper=NAME,mm=N,look=NAME,wide=1 takes a part.

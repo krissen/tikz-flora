@@ -24,9 +24,10 @@ transparent where nothing is painted) and writes:
   together (the least near, the greatest far, the mean covers).
 - OUTDIR/looks.md, for a set that tries looks (tools/frame_choices.lua), a
   table of what each does beside the engine's own (looks).
-- OUTDIR/steps.md, for a set that only lays the stems (edge-stems and
-  edge-foot), a table of how they move as the margins grow (steps). Such a
-  set paints no page, and nothing else is written.
+- OUTDIR/steps.md, for a set that only lays the stems, a table of how they
+  move as the margins grow (edge-stems and edge-foot: steps), or of their
+  sharpest corners (edge-corners: corners). Such a set paints no page, and
+  nothing else is written.
 - OUTDIR/sheet.png, the pages in the rows and columns pages.tsv names,
   each labelled with them and the CPU seconds it took to paint,
   each with its text block in grey, the frame title darker, and the band
@@ -93,6 +94,7 @@ TITLES = {
     "margin-cases": "Layouterna i jämna marginaler, 16:9, frö 1, före och efter ändringen",
     "edge-fit": "Every fitted layout at 20 to 40 mm",
     "edge-cases": "#92: stjälkens avstånd till papperskanten, sidans hörn förstorat (ramen är papperets kant; grått = textytan; frö 1)",
+    "fold-cases": "#92: huvudstjälkens fot, sidans hörn förstorat (ramen är papperets kant; grått = textytan; frö 1)",
     "ring-fit": "wreath and scrollwork at 8 to 30 mm, in each look of the ring",
     "ring-cases": "#91: ringen runt en rubrik lika bred som texten, och överst en smal rubrik (grått = textytan, mörkare = rubrik och rader; frö 1)",
     "surround-cases": "layout=surround: före och efter ändringen (samma frö; grått = textytan, mörkare = rubrik och textrader)",
@@ -228,6 +230,16 @@ def steps(pages, most=0.25):
         flat = [r for rs in by_page.values() for r in rs]
         near = min(float(r[k]) for r in flat for k in moves if r[k])
         lines.append(f"| {kind} | " + " | ".join(cells) + f" | {near:.1f} | {sum(int(r['missed']) for r in flat)} |")
+    return "\n".join(lines) + "\n"
+
+
+def corners(pages, sharp=60):
+    """A table of the main stems' sharpest corners: a layout a row, how many
+    of its pages have one over `sharp` degrees, and the sharpest and where."""
+    lines = [f"| layout | over {sharp} degrees | sharpest, at |", "|---|---|---|"]
+    for kind in OrderedDict.fromkeys(r["kind"] for r in pages):
+        turns = [(float(r["turn"]), f"{r['row']}, frö {r['seed']}") for r in pages if r["kind"] == kind]
+        lines.append(f"| {kind} | {sum(t > sharp for t, _ in turns)}/{len(turns)} | {max(turns)[0]:.0f}, {max(turns)[1]} |")
     return "\n".join(lines) + "\n"
 
 
@@ -394,7 +406,7 @@ def main(out, title=""):
     if any(r["look"] for r in pages):
         (out / "looks.md").write_text(looks(pages))
     if not any(r["file"] for r in pages):
-        (out / "steps.md").write_text(steps(pages))
+        (out / "steps.md").write_text((corners if sys.argv[2:3] == ["edge-corners"] else steps)(pages))
         print(f"frame_flora: {out / 'steps.md'}")
         return
     rows = [m for r in pages for m in measure(out, r)]
