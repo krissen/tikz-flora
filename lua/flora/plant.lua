@@ -207,7 +207,10 @@ function P.main(rng, m, hero, W, gest, avoid)
   if m.text_pad then
     for _, q in ipairs(pts) do
       local d = m.text_pad - q[1]
-      local on = m.foot > m.y0 and (q[2] > m.foot and 1 or 0) or G.smoothstep(m.y0 + 14, m.y0 + 100, q[2])
+      local on
+      if m.foot <= m.y0 then on = G.smoothstep(m.y0 + 14, m.y0 + 100, q[2])
+      elseif m.text_ease then on = G.smoothstep(m.foot - m.text_ease, m.foot, q[2])
+      else on = q[2] > m.foot and 1 or 0 end
       q[1] = q[1] + (m.text_pad - 0.5 * (d + math.sqrt(d * d + 36)) - q[1]) * on
     end
   end

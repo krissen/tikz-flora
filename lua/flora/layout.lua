@@ -51,6 +51,7 @@ function M.margins(spec)
   if spec.stem_edge then
     local half = Tune.plant.root_width / 2
     m.y0, m.paper_pad, m.text_pad = spec.stem_edge + half - 2, spec.stem_edge + half - 3, t.x0 - half - 1
+    m.text_ease = spec.text_ease
   end
   return m
 end
