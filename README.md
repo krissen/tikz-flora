@@ -218,7 +218,7 @@ A plant has its full size when these margins are at least this wide:
 | `flank` | 25 mm on each side of the lines on the page |
 | `title` | 25 mm above the title and on each side of it |
 
-Just above these limits, the stems stay as far from the edge of the paper as they do in a narrower margin. As the margin grows, they move gradually to their usual place. They reach it at a margin of 35 mm at the side, and 21 mm at the foot.
+Just above these limits, the stems stay as far from the edge of the paper as they do in a narrower margin. As the margin grows, they move gradually to their usual place. They reach it at a margin of 35 mm where the table says 25 mm, and at 21 mm where it says 15 mm.
 
 The plants shrink with the margin down to 8 mm at the side, or above the title in `title`. At the foot the limit is 6 mm. In `title`, which does not use the foot, that limit applies beside the title.
 
