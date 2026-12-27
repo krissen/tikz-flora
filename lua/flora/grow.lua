@@ -220,8 +220,10 @@ end
 -- Stem points within reach of the holes: a list of {x, y, tangent, stem,
 -- t} and, per field cell, the distance to the nearest of them. `keys`
 -- lists the cells in reach in the order they were first reached, so scans
--- over them are deterministic.
-local function reach_map(g)
+-- over them are deterministic. Cells with a clearance under `least` are left
+-- out: it only falls as the plant grows, so no hole will be found there, and
+-- on a page in narrow margins they are most of the cells.
+local function reach_map(g, least)
   local m = { pts = {}, sd = {}, keys = {} }
   function m.add(stem, step)
     local pts = stem.pts
@@ -229,7 +231,7 @@ local function reach_map(g)
     for i=2,#pts do arc[i]=arc[i-1]+G.dist(pts[i-1],pts[i]) end
     local total=math.max(arc[#pts],1e-9)
     local c, nx, ny = g.c, g.nx, g.ny
-    local sd, keys, sqrt = m.sd, m.keys, math.sqrt
+    local sd, keys, sqrt, f = m.sd, m.keys, math.sqrt, g.f
     local nk = #keys
     for i = 2, #pts - 1, step or 3 do
       local p = pts[i]
@@ -241,16 +243,18 @@ local function reach_map(g)
         local dy = (j + 0.5) * c - py
         local row = j * nx
         for ii = i0, i1 do
-          local dx = (ii + 0.5) * c - px
           local k = row + ii
-          local d = sqrt(dx * dx + dy * dy)
-          local old = sd[k]
-          if not old then
-            nk = nk + 1
-            keys[nk] = k
-            sd[k] = d
-          elseif d < old then
-            sd[k] = d
+          if f[k] >= least then
+            local dx = (ii + 0.5) * c - px
+            local d = sqrt(dx * dx + dy * dy)
+            local old = sd[k]
+            if not old then
+              nk = nk + 1
+              keys[nk] = k
+              sd[k] = d
+            elseif d < old then
+              sd[k] = d
+            end
           end
         end
       end
@@ -304,7 +308,10 @@ end
 --   counts (motifs already placed, by kind; optional)
 function Grow.holes(g, rng, ctx)
   local cfg = ctx.cfg
-  local reach = reach_map(g)
+  -- What floor_at below is at least: ctx.dens is nowhere more than the most
+  -- of these (layout.gesture, Mix.density).
+  local dens_most = max(1, Tune.gesture.bow_density, Tune.gesture.density_floor)
+  local reach = reach_map(g, cfg.hole_min * (1 + 1.4 * (1 - dens_most)))
   for _, st in ipairs(ctx.stems) do reach.add(st) end
   local kinds = motifs(ctx.mw, cfg, rng:fork("motifs"), ctx.mix)
   local counts, sprays, rejected = ctx.counts or {}, 0, {}
@@ -419,7 +426,8 @@ end
 -- spare stretches of stem (tune.compose.curls).
 function Grow.details(g, rng, ctx)
   local cfg = ctx.cfg
-  local reach = reach_map(g)
+  local least = 3.5
+  local reach = reach_map(g, least)
   for _, st in ipairs(ctx.stems) do reach.add(st, 4) end
   local f, nx, c = g.f, g.nx, g.c
   -- No stem is added below, so the cells close to one stay the same.
@@ -432,7 +440,7 @@ function Grow.details(g, rng, ctx)
     for _, k in ipairs(near) do
       if f[k] > best and not rejected[k] then best, bi = f[k], k end
     end
-    if not bi or best < 3.5 then break end
+    if not bi or best < least then break end
     local x, y = (bi % nx + 0.5) * c, (bi // nx + 0.5) * c
     rejected[bi] = true
     if rng:next() < ctx.dens(x, y) then
