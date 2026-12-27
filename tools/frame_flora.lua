@@ -23,7 +23,9 @@
 -- their sharpest corner, `turn`), edge-fit (every layout at 20 to 40 mm),
 -- edge-cases and fold-cases (a few corners); foot-fit, a line at the very
 -- foot of the text over a low one (the ink on the lines); and ring-fit and
--- ring-cases, the looks of tools/frame_choices.lua beside the engine's own.
+-- ring-stems (wreath and scrollwork round titles of every width, high and low
+-- on the page, over a line at the foot or none; painted, or the stems alone)
+-- and ring-cases (a few of those pages).
 -- SEEDS (default 11) is a comma-separated list of seeds. Writes
 -- OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
@@ -31,10 +33,11 @@
 -- boxes, the band asked (mm) and laid (pt), the seed, the md5 of the body,
 -- the seconds it took, the part shown enlarged, the backdrop, how near the
 -- main stems come to the paper's sides and its foot or top and how far they
--- reach into the text block (pt), and the measured text lines. OPTS is a
--- comma-separated list of only=LAYOUT, paper=NAME, mm=N, look=NAME and wide=1
--- or 0, which take the pages of one layout, one paper, one margin or band, one
--- look and those titled (or with lines as wide as the block) or not, col=NAME (margin-cases, edge-*) and formscale=FORM:FACTOR, which lays Band.FORM_SCALE's factor for FORM
+-- reach into the text block (pt), how far the paint runs off the paper (pt,
+-- under 0 inside it), and the measured text lines. OPTS is a
+-- comma-separated list of only=LAYOUT, paper=NAME, mm=N and wide=1
+-- or 0, which take the pages of one layout, one paper, one margin or band
+-- and those titled (or with lines as wide as the block) or not, col=NAME (margin-cases, edge-*, ring-*) and formscale=FORM:FACTOR, which lays Band.FORM_SCALE's factor for FORM
 -- over the engine's, to try a scale before it is set there.
 --
 -- The pages are tests/pattern_perimeter.lua's (M.spec): the text block the
@@ -47,7 +50,6 @@ require("flora.tune").gilt_dpi = 100
 
 local B = dofile("tests/pattern_perimeter.lua")
 local Surround = dofile("tests/surround_page.lua")
-local Choices = dofile("tools/frame_choices.lua")
 local Band = require("flora.band")
 local Compose = require("flora.compose")
 local Frames = require("flora.frames")
@@ -778,24 +780,18 @@ SETS["margin-cases"] = function()
   return out
 end
 
--- The looks tried for the ring over a wide title (tools/frame_choices.lua),
--- each page in a column a look: { the look (nil: the engine's), its label }.
--- The pages of the stems' distance to the paper's edge have the engine's
--- alone, its label OPTS col=NAME: run in two trees, both make one sheet.
-local EDGE_LOOKS = { { nil, (arg[4] or ""):match("col=([^,]+)") or "page" } }
-local RING_LOOKS = { { nil, "i dag" }, { "open", "A öppen ring" }, { "thin", "B smalnar mot sidorna" }, { "even", "C jämnsmal ring" } }
+-- The column of the pages that are painted in one form: its label is OPTS
+-- col=NAME, so that two trees' pages make one sheet.
+local COL = (arg[4] or ""):match("col=([^,]+)") or "page"
 local SCALED_LAYOUTS = { "left", "right", "split", "centered", "flank", "title", "surround" }
 
--- A page of `layout` in margins of `mm` (or left, right, foot, top), once for each of `looks`.
-local function in_looks(out, looks, row, layout, paper, mm, second, stems, crop)
-  local make
-  if layout == "surround" then make = function() return Surround.spec(paper_of(paper), mm, second, 1) end
-  else make = on_page(layout, paper, mm, second) end
-  for _, l in ipairs(looks) do
-    local it = item(row, l[2], paper, type(mm) == "table" and mm[1] or mm, second, layout, nil, crop)
-    it.slide, it.unbanded, it.look, it.stems = make, true, l[1], stems
-    out[#out + 1] = it
-  end
+-- A page of `layout` in margins of `mm` (or left, right, foot, top).
+local function margin_page(row, layout, paper, mm, second, stems, crop)
+  local it = item(row, COL, paper, type(mm) == "table" and mm[1] or mm, second, layout, nil, crop)
+  if layout == "surround" then it.slide = function() return Surround.spec(paper_of(paper), mm, second, 1) end
+  else it.slide = on_page(layout, paper, mm, second) end
+  it.unbanded, it.stems = true, stems
+  return it
 end
 
 -- From `from` to `to` mm by `step`, added to `list`.
@@ -804,16 +800,16 @@ local function steps(list, from, to, step)
   return list
 end
 
--- Every look on every paper at margins `widths`, titled (or with lines as
+-- Those pages on every paper at margins `widths`, titled (or with lines as
 -- wide as the block) or not.
-local function every(layouts, looks, widths, stems)
+local function every(layouts, widths, stems)
   return function()
     local out = {}
     for _, l in ipairs(layouts) do
       for _, p in ipairs({ "16:9", "4:3", "A4" }) do
         for _, second in ipairs({ false, true }) do
           for _, mm in ipairs(widths) do
-            in_looks(out, looks, string.format("%s, %s%s, %s mm", l, p, second and ", rubrik/breda rader" or "", mm), l, p, mm, second, stems)
+            out[#out + 1] = margin_page(string.format("%s, %s%s, %s mm", l, p, second and ", rubrik/breda rader" or "", mm), l, p, mm, second, stems)
           end
         end
       end
@@ -821,7 +817,7 @@ local function every(layouts, looks, widths, stems)
     return out
   end
 end
-SETS["edge-stems"] = every(SCALED_LAYOUTS, EDGE_LOOKS, steps(steps(steps({}, 8, 21, 1), 22, 37, 0.2), 38, 60, 1), true)
+SETS["edge-stems"] = every(SCALED_LAYOUTS, steps(steps(steps({}, 8, 21, 1), 22, 37, 0.2), 38, 60, 1), true)
 -- Side margins of 50 mm, where the foot alone (its mm the page's) scales
 -- the plant and lets go of it.
 SETS["edge-foot"] = function()
@@ -832,7 +828,7 @@ SETS["edge-foot"] = function()
         local margins, make = { 50, 50, foot, l == "surround" and foot or 25 }, nil
         if l == "surround" then make = function() return Surround.spec(paper_of(p), margins, false, 1) end
         else make = on_page(l, p, margins, false) end
-        local it = item(string.format("%s, %s, foot %s mm", l, p, foot), EDGE_LOOKS[1][2], p, foot, false, l)
+        local it = item(string.format("%s, %s, foot %s mm", l, p, foot), COL, p, foot, false, l)
         it.slide, it.unbanded, it.stems = make, true, true
         out[#out + 1] = it
       end
@@ -847,7 +843,7 @@ SETS["edge-corners"] = function()
     local make
     if l == "surround" then make = function() return Surround.spec(paper_of(p), m, second, 1) end
     else make = on_page(l, p, m, second) end
-    local it = item(string.format("%s, %s, %s", l, p, tag), EDGE_LOOKS[1][2], p, m[1], second, l)
+    local it = item(string.format("%s, %s, %s", l, p, tag), COL, p, m[1], second, l)
     it.slide, it.unbanded, it.stems = make, true, true
     out[#out + 1] = it
   end
@@ -895,28 +891,50 @@ SETS["foot-fit"] = function()
   end
   return out
 end
-SETS["edge-fit"] = every(SCALED_LAYOUTS, EDGE_LOOKS, { 20, 25, 30, 35, 40 })
-SETS["ring-fit"] = every({ "wreath", "scrollwork" }, RING_LOOKS, { 8, 12, 16, 20, 25, 30 })
-
--- A few of those pages as a sheet, a row each: layout, paper, margin, titled.
-local function cases(looks, rows)
+SETS["edge-fit"] = every(SCALED_LAYOUTS, { 20, 25, 30, 35, 40 })
+local function rings(widths, shares, stems)
   return function()
     local out = {}
-    for _, r in ipairs(rows) do
-      local mm = type(r[3]) == "table" and string.format("sida %g, fot %g, topp %g", r[3][1], r[3][3], r[3][4]) or r[3]
-      in_looks(out, looks, string.format("%s, %s, %s mm", r[1], r[2], mm), r[1], r[2], r[3], r[4], nil, r[5])
+    for _, l in ipairs({ "wreath", "scrollwork" }) do
+      for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+        for _, mm in ipairs(widths) do
+          for _, share in ipairs(shares) do
+            for _, place in ipairs({ "mid", "high", "low" }) do
+              for _, unlined in ipairs({ false, true }) do
+                local it = item(string.format("%s, %s, %g mm, %s", l, p, mm, place), string.format("width %g%s", share, unlined and "" or " line"), p, mm, share == 1, l)
+                it.slide, it.unbanded, it.stems = function() return Surround.title_page(paper_of(p), mm, share, 1, l, place, unlined) end, true, stems
+                out[#out + 1] = it
+              end
+            end
+          end
+        end
+      end
     end
     return out
   end
 end
-SETS["edge-cases"] = cases(EDGE_LOOKS, { { "left", "A4", 24.6, false, "lowleft" }, { "left", "A4", 24.8, false, "lowleft" },
+SETS["ring-fit"] = rings({ 8, 12, 20, 30 }, { 0.45, 0.6, 0.8, 1 })
+SETS["ring-stems"] = rings({ 8, 10, 12, 14, 16, 20, 25, 30, 40 }, { 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1 }, true)
+
+-- A few of those pages as a sheet, a row each: layout, paper, margin, titled.
+local function cases(rows)
+  return function()
+    local out = {}
+    for _, r in ipairs(rows) do
+      local mm = type(r[3]) == "table" and string.format("sida %g, fot %g, topp %g", r[3][1], r[3][3], r[3][4]) or r[3]
+      out[#out + 1] = margin_page(string.format("%s, %s, %s mm", r[1], r[2], mm), r[1], r[2], r[3], r[4], nil, r[5])
+    end
+    return out
+  end
+end
+SETS["edge-cases"] = cases({ { "left", "A4", 24.6, false, "lowleft" }, { "left", "A4", 24.8, false, "lowleft" },
   { "left", "A4", 30, false, "lowleft" }, { "centered", "16:9", 25, false, "lowleft" }, { "flank", "16:9", 25, true, "lowleft" },
   { "title", "4:3", 25, true, "highleft" }, { "surround", "16:9", 25, false, "lowleft" }, { "surround", "A4", 30, false, "lowleft" } })
-SETS["fold-cases"] = cases(EDGE_LOOKS, { { "flank", "16:9", { 28, 28, 10, 10 }, true, "lowleft" }, { "flank", "A4", { 28, 28, 11, 11 }, true, "lowleft" },
+SETS["fold-cases"] = cases({ { "flank", "16:9", { 28, 28, 10, 10 }, true, "lowleft" }, { "flank", "A4", { 28, 28, 11, 11 }, true, "lowleft" },
   { "left", "A4", { 20, 20, 5, 25 }, false, "lowleft" }, { "left", "16:9", { 12, 12, 4, 25 }, false, "lowleft" }, { "surround", "4:3", { 12, 12, 4, 25 }, false, "lowleft" },
   { "surround", "16:9", { 30, 30, 25, 3.8 }, false, "highleft" }, { "centered", "16:9", { 8, 8, 32, 25 }, false, "lowleft" },
   { "flank", "16:9", { 20, 20, 6, 25 }, true, "lowleft" }, { "flank", "16:9", { 24, 24, 7, 25 }, true, "lowleft" } })
-SETS["ring-cases"] = cases(RING_LOOKS, { { "wreath", "4:3", 20, false }, { "wreath", "16:9", 8, true }, { "wreath", "16:9", 16, true }, { "wreath", "4:3", 12, true },
+SETS["ring-cases"] = cases({ { "wreath", "4:3", 20, false }, { "wreath", "16:9", 8, true }, { "wreath", "16:9", 16, true }, { "wreath", "4:3", 12, true },
   { "wreath", "A4", 12, true }, { "wreath", "A4", 20, true }, { "scrollwork", "16:9", 8, true }, { "scrollwork", "16:9", 16, true },
   { "scrollwork", "4:3", 12, true }, { "scrollwork", "A4", 12, true }, { "scrollwork", "A4", 20, true } })
 
@@ -935,17 +953,15 @@ for s in (seeds_arg or "11"):gmatch("[^,]+") do seeds[#seeds + 1] = assert(tonum
 
 local tsv = assert(io.open(outdir .. "/pages.tsv", "w"))
 tsv:setvbuf("line")
-local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop", "stem_side", "stem_foot", "stem_text", "missed", "past", "turn", "ink_text", "ink_lines", "look", "lines" }
+local cols = { "file", "row", "col", "kind", "paper", "W", "H", "tx0", "ty0", "tx1", "ty1", "title", "reserve", "band_mm", "band_pt", "seed", "md5", "secs", "crop", "backdrop", "stem_side", "stem_foot", "stem_text", "missed", "past", "turn", "ink_text", "ink_lines", "off", "lines" }
 tsv:write(table.concat(cols, "\t"), "\n")
 local function box(b) return b and string.format("%.2f,%.2f,%.2f,%.2f", b[1], b[2], b[3], b[4]) or "" end
 local function reach(v) return v and v < math.huge and string.format("%.1f", v) or "" end
 local n = 0
 local paper_only, wide = (opts_arg or ""):match("paper=([%w:]+)"), (opts_arg or ""):match("wide=([01])")
-local look = (opts_arg or ""):match("look=(%w+)")
 local mm_only = tonumber((opts_arg or ""):match("mm=([%d.]+)"))
 local function wanted(it)
   return (not only or it.kind == only) and (not paper_only or it.paper[1] == paper_only) and (not mm_only or it.wmm == mm_only)
-    and (not look or it.look == look)
     and (not wide or (wide == "1") == (it.titled or false))
 end
 for _, it in ipairs(SETS[setname]()) do if wanted(it) then
@@ -981,13 +997,13 @@ for _, it in ipairs(SETS[setname]()) do if wanted(it) then
         spec.layout = it.kind
       end
       if it.stems then
-        stem = Choices.with(it.look, bare, Surround.stems, function()
+        stem = Surround.stems(function()
           local s = it.slide()
           s.seed, s.layout = seed, it.kind
           return s
         end)
       else
-        pt, stem = Choices.with(it.look, bare, Surround.page, spec)
+        pt, stem = Surround.page(spec)
       end
       local _, w = B.inner(spec, it.wmm * MM)
       laid = w
@@ -1003,7 +1019,8 @@ for _, it in ipairs(SETS[setname]()) do if wanted(it) then
       box(crop_box(it.crop, spec.width, spec.height)), it.backdrop or "light",
       reach(stem and stem.side), reach(stem and stem.foot), reach(stem and stem.text),
       stem and tostring(stem.missed) or "", reach(stem and stem.past), reach(stem and stem.turn), pt and it.unbanded and tostring(Surround.ink_in(spec, pt, { spec.text })) or "",
-      pt and it.unbanded and tostring(Surround.ink_in(spec, pt, spec.lines or {})) or "", it.look or "", table.concat(lines, ";") }, "\t"), "\n")
+      pt and it.unbanded and tostring(Surround.ink_in(spec, pt, spec.lines or {})) or "",
+      pt and it.unbanded and string.format("%.1f", Surround.off_paper(spec, pt)) or "", table.concat(lines, ";") }, "\t"), "\n")
     io.stderr:write(string.format("frame_flora: %s %s | %s | seed %d: %.1f s\n", file, it.row, it.col, seed, secs))
   end
 end end

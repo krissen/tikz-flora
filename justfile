@@ -125,10 +125,9 @@ venv:
 # edge-foot lay the main stems alone, against the paper's edge, as the
 # margins grow, and write OUT/SET/steps.md; edge-corners gives their
 # sharpest corner over side by foot (pages.tsv's turn); edge-fit, edge-cases
-# and fold-cases paint such pages. ring-fit and ring-cases are looks tried for the ring over a
-# wide title (tools/frame_choices.lua) beside the engine's own, with
-# OUT/SET/looks.md. The -fit sets are long: OPTS
-# only=LAYOUT,paper=NAME,mm=N,look=NAME,wide=1 takes a part.
+# and fold-cases paint such pages. ring-fit, ring-stems and
+# ring-cases are wreath and scrollwork round titles of every width. The -fit
+# sets are long: OPTS only=LAYOUT,paper=NAME,mm=N,wide=1 takes a part.
 frame-flora set="measure" out="build/frame-flora" seeds="11" opts="":
     mkdir -p "{{out}}/{{set}}"
     texlua tools/frame_flora.lua "{{out}}/{{set}}" "{{set}}" "{{seeds}}" "{{opts}}"
