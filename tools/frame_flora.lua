@@ -17,10 +17,11 @@
 -- surround-top, surround-theme and surround-cases (surround in even
 -- margins, under a title, on a theme's slide and in a few of each) and
 -- surround-class (the other margin layouts), margin-fit (every layout but
--- surround at 8 to 40 mm) and margin-cases (a few of those pages); and the
--- looks of tools/frame_choices.lua beside the engine's: edge-stems (how the
--- main stems lie at 20 to 40 mm, nothing painted), edge-fit and ring-fit
--- (every page) and edge-cases and ring-cases (a sheet of a few). SEEDS
+-- surround at 8 to 40 mm) and margin-cases (a few of those pages); edge-stems
+-- and edge-foot (how the main stems lie as the margins, or the foot alone,
+-- grow, nothing painted), edge-fit (every layout at 20 to 40 mm) and
+-- edge-cases (a few corners); and ring-fit and ring-cases, the looks of
+-- tools/frame_choices.lua beside the engine's own. SEEDS
 -- (default 11) is a comma-separated list of seeds. Writes OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
 -- the paper (pt), the text block, the frame title's and the reservation's
@@ -30,7 +31,7 @@
 -- reach into the text block (pt), and the measured text lines. OPTS is a
 -- comma-separated list of only=LAYOUT, paper=NAME, mm=N, look=NAME and wide=1
 -- or 0, which take the pages of one layout, one paper, one margin or band, one
--- look and those titled (or with lines as wide as the block) or not, col=NAME (margin-cases) and formscale=FORM:FACTOR, which lays Band.FORM_SCALE's factor for FORM
+-- look and those titled (or with lines as wide as the block) or not, col=NAME (margin-cases, edge-*) and formscale=FORM:FACTOR, which lays Band.FORM_SCALE's factor for FORM
 -- over the engine's, to try a scale before it is set there.
 --
 -- The pages are tests/pattern_perimeter.lua's (M.spec): the text block the
@@ -774,10 +775,11 @@ SETS["margin-cases"] = function()
   return out
 end
 
--- The looks tried for the plants' distance to the paper's edge and for the
--- ring over a wide title (tools/frame_choices.lua), each page in a column
--- a look: { the look (nil: the engine's), its label }.
-local EDGE_LOOKS = { { nil, "i dag" }, { "a", "A samma gräns på alla bredder" }, { "b", "B mjuk övergång, 25-35 mm" }, { "c", "C bara på papperet" } }
+-- The looks tried for the ring over a wide title (tools/frame_choices.lua),
+-- each page in a column a look: { the look (nil: the engine's), its label }.
+-- The pages of the stems' distance to the paper's edge have the engine's
+-- alone, its label OPTS col=NAME: run in two trees, both make one sheet.
+local EDGE_LOOKS = { { nil, (arg[4] or ""):match("col=([^,]+)") or "page" } }
 local RING_LOOKS = { { nil, "i dag" }, { "open", "A öppen ring" }, { "thin", "B smalnar mot sidorna" }, { "even", "C jämnsmal ring" } }
 local SCALED_LAYOUTS = { "left", "right", "split", "centered", "flank", "title", "surround" }
 
@@ -791,6 +793,12 @@ local function in_looks(out, looks, row, layout, paper, mm, second, stems, crop)
     it.slide, it.unbanded, it.look, it.stems = make, true, l[1], stems
     out[#out + 1] = it
   end
+end
+
+-- From `from` to `to` mm by `step`, added to `list`.
+local function steps(list, from, to, step)
+  for i = 0, math.floor((to - from) / step + 0.5) do list[#list + 1] = math.floor((from + i * step) * 10 + 0.5) / 10 end
+  return list
 end
 
 -- Every look on every paper at margins `widths`, titled (or with lines as
@@ -810,8 +818,26 @@ local function every(layouts, looks, widths, stems)
     return out
   end
 end
-SETS["edge-stems"] = every(SCALED_LAYOUTS, EDGE_LOOKS, { 20, 21, 22, 23, 24, 24.6, 24.8, 25, 26, 27, 28, 29, 30, 32, 34, 36, 38, 40 }, true)
-SETS["edge-fit"] = every(SCALED_LAYOUTS, EDGE_LOOKS, { 25, 30, 35, 40 })
+SETS["edge-stems"] = every(SCALED_LAYOUTS, EDGE_LOOKS, steps(steps(steps({}, 8, 21, 1), 22, 37, 0.2), 38, 60, 1), true)
+-- Side margins of 50 mm, where the foot alone (its mm the page's) scales
+-- the plant and lets go of it.
+SETS["edge-foot"] = function()
+  local out = {}
+  for _, l in ipairs({ "left", "right", "split", "centered", "surround" }) do
+    for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+      for _, foot in ipairs(steps({}, 1, 40, 0.2)) do
+        local margins, make = { 50, 50, foot, l == "surround" and foot or 25 }, nil
+        if l == "surround" then make = function() return Surround.spec(paper_of(p), margins, false, 1) end
+        else make = on_page(l, p, margins, false) end
+        local it = item(string.format("%s, %s, foot %s mm", l, p, foot), EDGE_LOOKS[1][2], p, foot, false, l)
+        it.slide, it.unbanded, it.stems = make, true, true
+        out[#out + 1] = it
+      end
+    end
+  end
+  return out
+end
+SETS["edge-fit"] = every(SCALED_LAYOUTS, EDGE_LOOKS, { 20, 25, 30, 35, 40 })
 SETS["ring-fit"] = every({ "wreath", "scrollwork" }, RING_LOOKS, { 8, 12, 16, 20, 25, 30 })
 
 -- A few of those pages as a sheet, a row each: layout, paper, margin, titled.

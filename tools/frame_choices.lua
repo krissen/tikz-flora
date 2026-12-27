@@ -2,11 +2,6 @@
 -- tools/frame_flora.lua. Nothing in lua/flora/ calls them: each stands in
 -- for an engine function while one page is painted (M.with).
 --
--- Edge (#92): how far the main stem of a plant drawn whole keeps from the
--- paper. The engine limits a scaled plant's alone (layout.margins).
---   a     the scaled plant's limits at every width
---   b     from those limits, eased over EASE of the threshold, to c's
---   c     no limit but the paper's edge
 -- Ring (#91): what wreath and scrollwork do where the title leaves the
 -- oval no room beside it, or the oval runs off the paper. A page whose oval
 -- clears the title on the paper is left alone.
@@ -16,7 +11,6 @@
 
 local Frames = require("flora.frames")
 local G = require("flora.geom")
-local Layout = require("flora.layout")
 local Orn = require("flora.ornaments")
 local Oval = require("flora.oval")
 local Scroll = require("flora.orn_scroll")
@@ -24,7 +18,6 @@ local Scrollwork = require("flora.orn_scrollwork")
 
 local M = {}
 local pi = math.pi
-local MM = 72 / 25.4
 
 local function copy(t)
   local s = {}
@@ -32,54 +25,7 @@ local function copy(t)
   return s
 end
 
--- ------------------------------------------------------------------
--- Edge
-
--- frames.lua's FIT, FOOT_FULL and STEM_EDGE, and the pad a page with a
--- header keeps (layout.margins' paper_pad).
-local FIT, FOOT_FULL, STEM_EDGE, ON_PAPER = 70, 15 * MM, 12, 3
-local EASE = { 1, 1.4 }
--- The layouts whose foot counts in full only at FIT, and those whose plants
--- have none that counts (frames.lua's rooms).
-local FOOT = { surround = FIT, title = FIT, flank = 0 }
-
--- How far past the threshold for a whole plant frame f of `layout` is:
--- 1 at it, 1.4 where the margin is 1.4 times as wide.
-local function over(layout, f)
-  local t, full = f.spec.text, FOOT[layout] or FOOT_FULL
-  local side = (t.x0 + (layout == "flank" and 12 or 0)) / FIT
-  return full == 0 and side or math.min(side, t.y0 / full)
-end
-
-local margins, frames_of = Layout.margins, Frames.of
-
-local function edged(choice)
-  return {
-    { Frames, "of", function(spec)
-      local fs = frames_of(spec)
-      for _, f in ipairs(fs) do
-        if f.spec.bend_fits and not f.spec.stem_edge then f.spec.edge_over = over(spec.layout or "left", f) end
-      end
-      return fs
-    end },
-    { Layout, "margins", function(spec)
-      local m = margins(spec)
-      if not spec.edge_over then return m end
-      if choice == "c" then
-        m.paper_pad = m.paper_pad or ON_PAPER
-        return m
-      end
-      local s = copy(spec)
-      s.stem_edge = STEM_EDGE
-      local held = margins(s)
-      local u = choice == "a" and 0 or G.smoothstep(EASE[1], EASE[2], spec.edge_over)
-      held.y0 = held.y0 + (m.y0 - held.y0) * u
-      held.paper_pad = held.paper_pad + (ON_PAPER - held.paper_pad) * u
-      held.text_pad = u < 1 and held.text_pad + (spec.gutter or 9) * u or nil
-      return held
-    end },
-  }
-end
+local frames_of = Frames.of
 
 -- ------------------------------------------------------------------
 -- Ring
@@ -339,15 +285,13 @@ end
 
 -- ------------------------------------------------------------------
 
-M.EDGE = { a = true, b = true, c = true }
 M.RING = { open = true, thin = true, even = true }
 
 -- Calls fn(...) with `choice` in place; nil is the engine as it is. `bare`
 -- makes a bare frame (tools/frame_flora.lua's).
 function M.with(choice, bare, fn, ...)
   local swaps = {}
-  if M.EDGE[choice] then swaps = edged(choice)
-  elseif M.RING[choice] then swaps = ringed(choice, bare)
+  if M.RING[choice] then swaps = ringed(choice, bare)
   elseif choice then error("no choice " .. choice) end
   for _, s in ipairs(swaps) do s[4] = s[1][s[2]]; rawset(s[1], s[2], s[3]) end
   local got = table.pack(pcall(fn, ...))

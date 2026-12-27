@@ -23,8 +23,10 @@ transparent where nothing is painted) and writes:
 - OUTDIR/summary.md, a table of the same, the seeds of one page taken
   together (the least near, the greatest far, the mean covers).
 - OUTDIR/looks.md, for a set that tries looks (tools/frame_choices.lua), a
-  table of what each does beside the engine's own (looks). A set that only
-  lays the stems (edge-stems) paints no page and writes nothing else.
+  table of what each does beside the engine's own (looks).
+- OUTDIR/steps.md, for a set that only lays the stems (edge-stems and
+  edge-foot), a table of how they move as the margins grow (steps). Such a
+  set paints no page, and nothing else is written.
 - OUTDIR/sheet.png, the pages in the rows and columns pages.tsv names,
   each labelled with them and the CPU seconds it took to paint,
   each with its text block in grey, the frame title darker, and the band
@@ -89,7 +91,7 @@ TITLES = {
     "surround-class": "The other margin layouts at even margins of 12, 16 and 25 mm",
     "margin-fit": "Every layout but surround at even margins of 8 to 40 mm (OPTS only=LAYOUT)",
     "margin-cases": "Layouterna i jämna marginaler, 16:9, frö 1, före och efter ändringen",
-    "edge-fit": "Every fitted layout at 25 to 40 mm, in each look of the stem's distance to the paper's edge",
+    "edge-fit": "Every fitted layout at 20 to 40 mm",
     "edge-cases": "#92: stjälkens avstånd till papperskanten, sidans hörn förstorat (ramen är papperets kant; grått = textytan; frö 1)",
     "ring-fit": "wreath and scrollwork at 8 to 30 mm, in each look of the ring",
     "ring-cases": "#91: ringen runt en rubrik lika bred som texten, och överst en smal rubrik (grått = textytan, mörkare = rubrik och rader; frö 1)",
@@ -197,6 +199,36 @@ def measure(out, r):
                      "text_mm2": f"{text_mm2:.1f}", "title_mm2": f"{title_mm2:.1f}",
                      "solid": f"{plant:.2f}", "solid_mm2_per_cm": f"{solid_per_cm:.1f}", "secs": r["secs"]})
     return rows
+
+
+def steps(pages, most=0.25):
+    """A table of how far a page's main stem moves, against the paper's sides
+    and its foot or top, when its margins grow by `most` mm or less (a set
+    with margins that near one another): a layout a row, the largest moves
+    and where, the nearest a stem comes to the paper, the stems that miss
+    their bloom."""
+    runs = OrderedDict()
+    for r in pages:
+        titled = "rubrik" in r["row"]
+        runs.setdefault(r["kind"], {}).setdefault((r["paper"], titled, r["seed"]), []).append(r)
+    lines = ["| layout | side: largest move pt, at | over 3 pt | foot/top: largest move pt, at | over 3 pt | nearest pt | missed |", "|" + "---|" * 7]
+    for kind, by_page in runs.items():
+        moves = {"stem_side": [], "stem_foot": []}
+        for (paper, titled, seed), rs in by_page.items():
+            rs.sort(key=lambda r: float(r["band_mm"]))
+            for a, b in pairwise(rs):
+                if float(b["band_mm"]) - float(a["band_mm"]) > most:
+                    continue
+                for k, got in moves.items():
+                    if a[k] and b[k]:
+                        got.append((abs(float(b[k]) - float(a[k])), f"{paper}{' rubrik' if titled else ''} {b['band_mm']} mm frö {seed}"))
+        if not moves["stem_side"]:
+            continue
+        cells = [f"{max(got)[0]:.1f}, {max(got)[1]} | {sum(m > 3 for m, _ in got)}/{len(got)}" for got in moves.values()]
+        flat = [r for rs in by_page.values() for r in rs]
+        near = min(float(r[k]) for r in flat for k in moves if r[k])
+        lines.append(f"| {kind} | " + " | ".join(cells) + f" | {near:.1f} | {sum(int(r['missed']) for r in flat)} |")
+    return "\n".join(lines) + "\n"
 
 
 def summary(rows):
@@ -334,7 +366,7 @@ def sheet(out, pages, title, width=520):
         return width if box(r.get("crop", "")) or W >= H else round(width * W / H)
 
     tiles = {(ri, ci): tile(out, r, fit(r)) for ri, cols in enumerate(rows.values()) for ci, r in enumerate(cols.values())}
-    two = any(r["col"] and r.get("look") for r in pages)
+    two = any(r.get("look") for r in pages) or out.name.startswith("edge-")
     lab, pad, head = 40 if two else 22, 14, 40
     heights = [max(tiles[(ri, ci)].height for ci in range(len(cols))) for ri, cols in enumerate(rows.values())]
     S = Image.new("RGB", (pad + ncol * (width + pad), head + sum(h + lab + pad for h in heights) + pad), "#d8d4cc")
@@ -361,9 +393,9 @@ def main(out, title=""):
         pages = list(csv.DictReader(f, delimiter="\t"))
     if any(r["look"] for r in pages):
         (out / "looks.md").write_text(looks(pages))
-    pages = [r for r in pages if r["file"]]
-    if not pages:
-        print(f"frame_flora: {out / 'looks.md'}")
+    if not any(r["file"] for r in pages):
+        (out / "steps.md").write_text(steps(pages))
+        print(f"frame_flora: {out / 'steps.md'}")
         return
     rows = [m for r in pages for m in measure(out, r)]
     with open(out / "measure.tsv", "w", newline="") as f:
