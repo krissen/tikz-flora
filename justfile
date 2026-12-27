@@ -121,7 +121,12 @@ venv:
 # measure.tsv and summary.md (where the ink lies on each side, in mm, how
 # much of it is solid, the seconds) and sheet.png. SEEDS is a
 # comma-separated list. OPTS is formscale=FORM:FACTOR[,...], to try a form's
-# scale (band.lua's FORM_SCALE) before it is set there.
+# scale (band.lua's FORM_SCALE) before it is set there. Looks tried for the
+# frames (tools/frame_choices.lua) beside the engine's own: edge-stems (main
+# stems against the paper's edge), edge-fit and edge-cases; ring-fit and
+# ring-cases (the ring over a wide title). They add OUT/SET/looks.md, and the
+# -fit sets are long: OPTS only=LAYOUT,paper=NAME,mm=N,look=NAME,wide=1 takes
+# a part.
 frame-flora set="measure" out="build/frame-flora" seeds="11" opts="":
     mkdir -p "{{out}}/{{set}}"
     texlua tools/frame_flora.lua "{{out}}/{{set}}" "{{set}}" "{{seeds}}" "{{opts}}"

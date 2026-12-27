@@ -22,6 +22,9 @@ transparent where nothing is painted) and writes:
   time the page took to paint.
 - OUTDIR/summary.md, a table of the same, the seeds of one page taken
   together (the least near, the greatest far, the mean covers).
+- OUTDIR/looks.md, for a set that tries looks (tools/frame_choices.lua), a
+  table of what each does beside the engine's own (looks). A set that only
+  lays the stems (edge-stems) paints no page and writes nothing else.
 - OUTDIR/sheet.png, the pages in the rows and columns pages.tsv names,
   each labelled with them and the CPU seconds it took to paint,
   each with its text block in grey, the frame title darker, and the band
@@ -86,6 +89,10 @@ TITLES = {
     "surround-class": "The other margin layouts at even margins of 12, 16 and 25 mm",
     "margin-fit": "Every layout but surround at even margins of 8 to 40 mm (OPTS only=LAYOUT)",
     "margin-cases": "Layouterna i jämna marginaler, 16:9, frö 1, före och efter ändringen",
+    "edge-fit": "Every fitted layout at 25 to 40 mm, in each look of the stem's distance to the paper's edge",
+    "edge-cases": "#92: stjälkens avstånd till papperskanten, sidans hörn förstorat (ramen är papperets kant; grått = textytan; frö 1)",
+    "ring-fit": "wreath and scrollwork at 8 to 30 mm, in each look of the ring",
+    "ring-cases": "#91: ringen runt en rubrik lika bred som texten, och överst en smal rubrik (grått = textytan, mörkare = rubrik och rader; frö 1)",
     "surround-cases": "layout=surround: före och efter ändringen (samma frö; grått = textytan, mörkare = rubrik och textrader)",
     "cfix": "C corners and vine (prototype): as first drawn and fixed (no runners, vine into the arms)",
     "choice": "The vine as the engine draws it, and the prototypes A, C and D at their best (16:9, 12 mm)",
@@ -279,6 +286,41 @@ def inked(r):
     return f"  |  {r['ink_lines']} mm² i raderna" if r.get("ink_lines") else ""
 
 
+def distance(r):
+    """How near a page's main stems come to the paper, pt (under 0: outside it)."""
+    got = [f"{name} {float(r[k]):.0f}".replace("-0", "0") for name, k in (("sida", "stem_side"), ("fot/topp", "stem_foot")) if r.get(k)]
+    return ("stjälk till papperskant: " + ", ".join(got) + " pt") if got else ""
+
+
+def looks(pages):
+    """A table of what each look (tools/frame_choices.lua) does, a layout and
+    a margin a row: how many pages differ from the engine's, the most ink
+    over the lines, the pages whose main stem leaves the paper, the nearest
+    a stem comes to its edge, the stems that miss their bloom, seconds."""
+    def near(r):
+        return min(float(r[k] or "inf") for k in ("stem_side", "stem_foot"))
+
+    def page(r):
+        return r["row"], r["seed"]
+
+    def laid(r):
+        return r["md5"] or (r["stem_side"], r["stem_foot"])
+
+    today = {page(r): r for r in pages if not r["look"]}
+    groups = OrderedDict()
+    for r in pages:
+        groups.setdefault((r["kind"], float(r["band_mm"]), r["col"]), []).append(r)
+    lines = ["| layout | mm | look | changed | most mm2 on the lines | off the paper | nearest pt | missed | s |", "|" + "---|" * 9]
+    for (kind, mm, col), rs in groups.items():
+        base = [today.get(page(r)) for r in rs]
+        changed = sum(b is not None and laid(r) != laid(b) for r, b in zip(rs, base, strict=True))
+        inks = [int(r["ink_lines"]) for r in rs if r["ink_lines"]]
+        off = sum(near(r) < 0 for r in rs)
+        lines.append(f"| {kind} | {mm:g} | {col} | {changed}/{len(rs)} | {max(inks) if inks else ''} | {off}/{len(rs)} | {min(map(near, rs)):.1f} "
+                     f"| {sum(int(r['missed'] or 0) for r in rs)} | {np.mean([float(r['secs']) for r in rs]):.1f} |")
+    return "\n".join(lines) + "\n"
+
+
 def sheet(out, pages, title, width=520):
     rows = OrderedDict()
     for r in pages:
@@ -292,7 +334,8 @@ def sheet(out, pages, title, width=520):
         return width if box(r.get("crop", "")) or W >= H else round(width * W / H)
 
     tiles = {(ri, ci): tile(out, r, fit(r)) for ri, cols in enumerate(rows.values()) for ci, r in enumerate(cols.values())}
-    lab, pad, head = 22, 14, 40
+    two = any(r["col"] and r.get("look") for r in pages)
+    lab, pad, head = 40 if two else 22, 14, 40
     heights = [max(tiles[(ri, ci)].height for ci in range(len(cols))) for ri, cols in enumerate(rows.values())]
     S = Image.new("RGB", (pad + ncol * (width + pad), head + sum(h + lab + pad for h in heights) + pad), "#d8d4cc")
     dr = ImageDraw.Draw(S)
@@ -301,7 +344,11 @@ def sheet(out, pages, title, width=520):
     for ri, (rname, cols) in enumerate(rows.items()):
         for ci, (cname, r) in enumerate(cols.items()):
             x = pad + ci * (width + pad)
-            dr.text((x, y + 2), f"{rname}  |  {cname}  |  {float(r['secs']):.1f} s{inked(r)}", fill="black", font=font(14))
+            if two:
+                dr.text((x, y + 2), f"{rname}  |  {cname}", fill="black", font=font(15))
+                dr.text((x, y + 20), f"{r['ink_lines']} mm² bläck i raderna  |  {distance(r)}", fill="black", font=font(13))
+            else:
+                dr.text((x, y + 2), f"{rname}  |  {cname}  |  {float(r['secs']):.1f} s{inked(r)}", fill="black", font=font(14))
             S.paste(tiles[(ri, ci)], (x, y + lab))
         y += heights[ri] + lab + pad
     S.save(out / "sheet.png")
@@ -312,6 +359,12 @@ def main(out, title=""):
     out = Path(out)
     with open(out / "pages.tsv") as f:
         pages = list(csv.DictReader(f, delimiter="\t"))
+    if any(r["look"] for r in pages):
+        (out / "looks.md").write_text(looks(pages))
+    pages = [r for r in pages if r["file"]]
+    if not pages:
+        print(f"frame_flora: {out / 'looks.md'}")
+        return
     rows = [m for r in pages for m in measure(out, r)]
     with open(out / "measure.tsv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()), delimiter="\t")
