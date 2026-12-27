@@ -343,6 +343,7 @@ do
     end
     H.check((foot(4) or ""):find(crown and "beside the title of 4.0 mm" or "foot margin of 4.0 mm", 1, true) ~= nil == (fitted ~= nil),
       layout .. ": a foot of 4 mm: " .. tostring(foot(4)))
+    H.check(not told(8) and not foot(6), layout .. ": told of a margin at the limit: " .. tostring(told(8) or foot(6)))
     H.check(not foot(6.1) and (crown or not foot(1.4)), layout .. ": told of a foot of 6.1 mm, or of a text block down to the paper's")
   end
   H.check(not Frames.low(S.theme(true, 25.1)), "told of a presentation theme's slide")

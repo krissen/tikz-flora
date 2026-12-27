@@ -558,6 +558,9 @@ local function fitted(spec, lay)
   return fs
 end
 
+-- A margin set to the limit itself may measure a hair under it, pt.
+local ROUNDING = 0.01
+
 local function too_small(spec, where, had, least)
   return string.format("layout=%s in a %s of %s mm: under %s mm the border may reach the text", spec.layout or "left",
     where, require("flora.pattern").pair(had / MM, least / MM, "under"))
@@ -568,7 +571,7 @@ end
 function M.narrow(spec)
   local side = math.huge
   for _, r in pairs(not patterned(spec) and rooms(spec) or {}) do side = math.min(side, r[1]) end
-  if side >= NARROW then return nil end
+  if side >= NARROW - ROUNDING then return nil end
   return too_small(spec, spec.layout == "title" and "margin over the title" or "side margin", side, NARROW)
 end
 
@@ -580,7 +583,7 @@ function M.low(spec)
   if not room then return nil end
   local crown = spec.layout == "title"
   local foot = crown and room.left[2] or spec.text.y0
-  if foot >= FOOT_LEAST or not crown and foot <= TO_PAPER then return nil end
+  if foot >= FOOT_LEAST - ROUNDING or not crown and foot <= TO_PAPER then return nil end
   return too_small(spec, crown and "margin beside the title" or "foot margin", foot, FOOT_LEAST)
 end
 
