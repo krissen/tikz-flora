@@ -9,9 +9,10 @@
 --   M.ink(spec, pt)  where its paint lies: in the text, and along the top
 --   M.text_page(paper, margins, titled, seed, layout)  a page set full of
 --       lines, for the layouts that grow in a margin
---   M.title_page(paper, margins, full, seed, layout)  a title page's few
---       lines, for the layouts made for one
+--   M.title_page(paper, margins, full, seed, layout, place, bare)  a title
+--       page's few lines, for the layouts made for one
 --   M.ink_in(spec, pt, boxes)  how much of its paint lies in the boxes
+--   M.off_paper(spec, pt)  how far its paint runs past the paper's edge
 
 package.path = "./lua/?.lua;" .. package.path
 local Compose = require("flora.compose")
@@ -84,14 +85,15 @@ function M.text_page(paper, margins, titled, seed, layout)
   return spec
 end
 
--- `full` sets the lines as wide as the block; else they are centred, 0.45
--- of the page wide. A title over the text for layout=title, a column down the
--- page for flank, and a title in the page's middle over one line at its foot
--- for the others.
-function M.title_page(paper, margins, full, seed, layout)
+-- `full` sets the lines as wide as the block, or that share of it; else they
+-- are centred, 0.45 of the page wide. A title over the text for layout=title,
+-- a column down the page for flank, and a title in the page's middle over one
+-- line at its foot for the others: there `place`, "high" or "low", moves the
+-- title to the block's end, and `bare` leaves out the line.
+function M.title_page(paper, margins, full, seed, layout, place, bare)
   local spec = box_page(paper, margins, seed, layout)
   local t, c = spec.text, spec.width / 2
-  local half = full and (t.x1 - t.x0) / 2 or 0.225 * spec.width
+  local half = full and (t.x1 - t.x0) / 2 * (tonumber(full) or 1) or 0.225 * spec.width
   local function line(y, h, w) spec.lines[#spec.lines + 1] = { x0 = c - w, y0 = y - h, x1 = c + w, y1 = y } end
   if layout == "title" then
     line(t.y1, 18, half); line(t.y1 - 24, 12, half * 0.7)
@@ -108,10 +110,10 @@ function M.title_page(paper, margins, full, seed, layout)
     local last = spec.lines[i]
     last.x0, last.x1, last.y0, last.y1 = c - half, c + half, t.y0, t.y0 + 10
   else
-    local m = (t.y0 + t.y1) / 2 + 24
+    local m = place == "high" and t.y1 or place == "low" and t.y0 + 54 + (bare and 0 or 23) or (t.y0 + t.y1) / 2 + 24
     line(m, 18, half); line(m - 26, 12, half * 0.7); line(m - 44, 10, half * 0.5)
     spec.title = { x0 = c - half, y0 = m - 54, x1 = c + half, y1 = m }
-    line(t.y0 + 9, 9, 40)
+    if not bare then line(t.y0 + 9, 9, 40) end
   end
   return spec
 end
@@ -270,8 +272,8 @@ end
 
 -- Calls fn(x, y, from) with each path end of `pt`, a page of `spec` as M.page
 -- left it, that shows, the page's own clips applied; `from` is where the
--- upper plant's foot may start.
-local function shown(spec, pt, fn)
+-- upper plant's foot may start. `past` tells of what lies off the paper too.
+local function shown(spec, pt, fn, past)
   local W, H = spec.width, spec.height
   local ceil = math.min(H - M.inset(spec), pt.header_clip or H)
   local cut = {}
@@ -287,7 +289,7 @@ local function shown(spec, pt, fn)
     end
   end
   local function point(x, y)
-    if x < 0 or x > W or y < 0 or y > ceil then return end
+    if not past and (x < 0 or x > W or y < 0 or y > ceil) then return end
     for _, r in ipairs(cut) do if x > r[1] and x < r[3] and y > r[2] and y < r[4] then return end end
     fn(x, y, from)
   end
@@ -333,6 +335,14 @@ function M.ink_in(spec, pt, boxes)
   local count, counted = counter(boxes)
   shown(spec, pt, count)
   return counted()
+end
+
+-- How far, in pt, the paint of `pt`, a page of `spec` as M.page left it,
+-- runs past the paper's edge; under 0 where it all keeps inside.
+function M.off_paper(spec, pt)
+  local far = -math.huge
+  shown(spec, pt, function(x, y) far = math.max(far, -x, x - spec.width, -y, y - spec.height) end, true)
+  return far
 end
 
 -- Where the paint of `pt`, a page of `spec` as M.page left it, shows, read
