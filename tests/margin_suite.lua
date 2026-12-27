@@ -10,8 +10,8 @@
 --          a petal may reach
 --   title  no paint shows in the frame title's own box
 --   stem   the main stems keep on the paper, and out of the text beside them
---   hero   every main stem reaches its bloom, and title's comes over the title
---          with no corner on the way
+--   hero   every main stem reaches its bloom, with no corner on the way; in
+--          the margins that once folded it too (surround_page's M.unfolded)
 --   crest  title's crest lies over the title, on the page's centre line
 --   scale  a plant is drawn no smaller than its margin asks for: whole where
 --          that is 25 mm, over a foot of 15 mm (flank goes by the room
@@ -35,8 +35,7 @@ local LINES = 4
 local LINES_NARROW = { left = 6, right = 6, centered = 10, flank = 35, title = 16 }
 -- How near the paper's edge a scaled stem may come, pt, and a whole one.
 local EDGE, EDGE_WHOLE = 3.5, 0
--- The sharpest corner a stem may have, degrees. Only title's are held to it:
--- in the others the last, tiny steps to the bloom may turn more, unseen.
+-- The sharpest corner a stem over a title may have, degrees.
 local TURN = 45
 
 local seeds_asked = tonumber(os.getenv("FLORA_MARGIN_SEEDS") or "")
@@ -56,7 +55,7 @@ local function check(tag, layout, spec, mm, k_least)
   H.check(lines <= (mm < 9 and LINES_NARROW[layout] or LINES), string.format("%s: %d mm2 of the lines hold paint", tag, lines))
   H.check(title == 0, string.format("%s: %d mm2 of the frame title hold paint", tag, title))
   H.check(stem.missed == 0, string.format("%s: %d main stems miss their bloom, by %.0f pt", tag, stem.missed, stem.past))
-  H.check(layout ~= "title" or stem.turn < TURN, string.format("%s: a main stem turns %.0f degrees at once", tag, stem.turn))
+  H.check(stem.turn < (layout == "title" and TURN or S.TURN), string.format("%s: a main stem turns %.0f degrees at once", tag, stem.turn))
   for _, p in ipairs(layout == "title" and Frames.of(spec).title or {}) do
     local b = p.box
     H.check(p.slot ~= "crest" or math.abs(b[1] + b[3] - spec.width) < 0.01 and b[2] >= spec.title.y1 and b[4] <= spec.height,
@@ -99,8 +98,10 @@ return function(name, layouts, papers)
         end
       end
       for _, form in ipairs({ false, true }) do
-        S.eased(H, string.format("%s, %s%s", layout, paper[1], form and ", title or wide lines" or ""),
-          function(m, seed) return page(paper, m, form, seed, layout) end, FULL_TEXT[layout])
+        local tag = string.format("%s, %s%s", layout, paper[1], form and ", title or wide lines" or "")
+        local function make(m, seed) return page(paper, m, form, seed, layout) end
+        S.eased(H, tag, make, FULL_TEXT[layout])
+        S.unfolded(H, tag, make)
       end
       if FULL_TEXT[layout] and paper[1] == "A4" then
         for _, m in ipairs(WIDE_SIDE) do

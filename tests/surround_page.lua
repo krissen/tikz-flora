@@ -123,10 +123,11 @@ end
 -- into the text block they reach (0: not at all): { side, foot, text }, in
 -- pt on the paper; and `missed`, how many main stems were steered past
 -- their hero (plant.lua's steer), by how many pt at most; and `turn`, the
--- sharpest corner between two steps of a stem, degrees. With `only`, plant
+-- sharpest corner between two steps of a stem, degrees, but for the last
+-- UNSEEN pt, whose tiny steps turn under the bloom. With `only`, plant
 -- `only` alone is laid and nothing painted: the painter is nil, and `plants`
 -- how many the page has.
-local LAID = {}
+local LAID, UNSEEN = {}, 3
 local function page(spec, only)
   local main, on_frame = Plant.main, spec.on_frame
   local W, H = spec.width, spec.height
@@ -156,7 +157,8 @@ local function page(spec, only)
     for i = 3, #st.pts do
       local a, b, c = st.pts[i - 2], st.pts[i - 1], st.pts[i]
       local d = math.deg(math.atan(c[2] - b[2], c[1] - b[1]) - math.atan(b[2] - a[2], b[1] - a[1]))
-      r.turn = math.max(r.turn, math.abs((d + 180) % 360 - 180))
+      d = math.abs((d + 180) % 360 - 180)
+      if st.len - st.cum[i - 1] > UNSEEN then r.turn = math.max(r.turn, d) end
     end
     for i, q in ipairs(st.pts) do
       local x, y = fn(q[1], q[2])
@@ -217,6 +219,26 @@ local AT = { 24.6, 24.8 }
 local FEET = { { 2.9, 3.1 }, { 14.8, 15 }, { 21, 21.2 } }
 -- Margins in which a plant is drawn whole.
 local WHOLE = { 25, 26, 27, 28, 29, 30, 31, 32, 34, 37, 40 }
+
+-- The sharpest corner a main stem may have, degrees (56 in a sweep of sides
+-- by feet, tools/frame_flora.lua's edge-corners).
+M.TURN = 60
+-- Margins (left, right, foot, top, mm) in which the text's limit once threw a
+-- stem's foot run aside, or a stem that came up under the text: it folded by
+-- 90 to 180 degrees.
+local FOLDED = { { 28, 28, 9, 25 }, { 28, 28, 10, 25 }, { 28, 28, 11, 25 }, { 28, 28, 12, 25 }, { 20, 20, 5, 25 }, { 20, 20, 7.6, 25 },
+  { 12, 12, 4, 25 }, { 8, 8, 32, 25 }, { 8, 8, 34, 25 }, { 30, 30, 25, 3.8 }, { 30, 30, 25, 4.2 } }
+
+-- Checks with H, on the pages make(margins, seed) gives, that no main stem
+-- folds in those margins.
+function M.unfolded(H, tag, make)
+  for _, m in ipairs(FOLDED) do
+    for seed = 1, 3 do
+      local turn = M.stems(function() return make(m, seed) end).turn
+      H.check(turn <= M.TURN, string.format("%s, %g mm over a foot of %g, top %g, seed %d: a main stem turns %.0f degrees at once", tag, m[1], m[3], m[4], seed, turn))
+    end
+  end
+end
 
 -- Checks with H, on the pages make(margins, seed) gives, that the main stems
 -- do not jump where a plant stops being scaled, keep on the paper in wider

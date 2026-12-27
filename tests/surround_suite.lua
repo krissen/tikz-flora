@@ -16,8 +16,8 @@
 --
 -- A text block that leaves no room at the paper's foot, or under the top
 -- inset, has the border over that end of it, and the end is not checked.
--- And the stems do not jump where a plant stops being scaled
--- (tests/surround_page.lua's M.eased).
+-- And the stems do not jump where a plant stops being scaled, nor fold
+-- (tests/surround_page.lua's M.eased and M.unfolded).
 --
 -- FLORA_MATRIX_VERBOSE=1 prints what each page measures.
 
@@ -89,7 +89,9 @@ return function(name, papers)
     local paper = S.PAPERS[p]
     for _, titled in ipairs({ false, true }) do
       local title = titled and ", title" or ""
-      S.eased(H, paper[1] .. title, function(m, seed) return S.spec(paper, m, titled, seed) end)
+      local function make(m, seed) return S.spec(paper, m, titled, seed) end
+      S.eased(H, paper[1] .. title, make)
+      S.unfolded(H, paper[1] .. title, make)
       for _, mm in ipairs(MARGINS) do
         each(string.format("%s, %d mm%s", paper[1], mm, title), function() return S.spec(paper, mm, titled, 1) end)
       end

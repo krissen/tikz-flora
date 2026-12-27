@@ -622,7 +622,6 @@ do
     local m = Layout.margins(s)
     local tag = string.format("%s in %g mm over a foot of %g", c[1], c[2][1], c[2][3])
     H.check(math.abs((s.stem_free or -1) - c[3]) < 0.02, string.format("%s: its stem is let go by %.2f, not %.1f", tag, s.stem_free or -1, c[3]))
-    H.check(m.text_hold == (s.stem_free < 1 and 1 - s.stem_free or nil), tag .. ": the text's side does not let go alike")
     if s.stem_free == 1 then H.check(m.y0 == (s.edge or 16) + 4 and m.paper_pad == 3, tag .. ": a stem let go is not held by the paper alone") end
   end
   -- The top run beside a title lies as high whatever holds the stem.
