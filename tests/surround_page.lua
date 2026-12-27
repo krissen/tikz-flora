@@ -104,6 +104,9 @@ function M.title_page(paper, margins, full, seed, layout)
       line(y, 10, half * (i % 3 == 0 and 0.7 or 1))
       y = y - 24
     end
+    -- The last one rests on the block's foot, right over the plants' own.
+    local last = spec.lines[i]
+    last.x0, last.x1, last.y0, last.y1 = c - half, c + half, t.y0, t.y0 + 10
   else
     local m = (t.y0 + t.y1) / 2 + 24
     line(m, 18, half); line(m - 26, 12, half * 0.7); line(m - 44, 10, half * 0.5)

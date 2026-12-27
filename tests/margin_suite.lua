@@ -29,6 +29,10 @@ local Frames = require("flora.frames")
 local MARGINS = { 8, 12, 16, 20, 25, 30 }
 -- Pages whose margins are not alike: left, right, foot, top, mm.
 local WIDE_SIDE = { { 50, 50, 15, 25 }, { 50, 50, 10, 25 } }
+-- And flank's over a low foot, which its plants' size does not count, under
+-- a line at the block's very foot. Lowered out of the text, a run may come
+-- nearer the paper's edge than a scaled one does elsewhere, but not over it.
+local LOW_FOOT = { { 16, 16, 6, 25 }, { 20, 20, 6, 25 }, { 24, 24, 7, 25 }, { 26, 26, 8, 25 }, { 28, 28, 9, 25 }, { 36, 36, 7, 25 } }
 -- Squares of 1 mm on the lines that may hold paint, and in margins under
 -- 9 mm, where a plant is at its smallest.
 local LINES = 4
@@ -43,7 +47,7 @@ local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
 local SEEDS = { 1, 2, 3 }
 local FULL_TEXT = { left = true, right = true, split = true, centered = true }
 
-local function check(tag, layout, spec, mm, k_least)
+local function check(tag, layout, spec, mm, k_least, edge)
   local t = spec.text
   local pt, stem = S.page(spec)
   local lines = S.ink_in(spec, pt, spec.lines)
@@ -70,7 +74,7 @@ local function check(tag, layout, spec, mm, k_least)
     if k < 1 then whole = false end
     H.check(k > k_least - 0.02, string.format("%s: plant %d is drawn at %.2f, not %.2f", tag, i, k, k_least))
   end
-  local edge = whole and EDGE_WHOLE or EDGE
+  edge = edge or whole and EDGE_WHOLE or EDGE
   H.check(math.min(stem.side, stem.foot) >= edge, string.format("%s: a main stem comes %.1f pt from the paper's edge", tag, math.min(stem.side, stem.foot)))
   if spec.frametitle then
     H.check(math.abs((pt.header_clip or 0) - (t.y1 - 12)) < 0.01, string.format("%s: the header clip lies at %.1f", tag, pt.header_clip or 0))
@@ -79,11 +83,11 @@ end
 
 return function(name, layouts, papers)
   local n = 0
-  local function each(tag, layout, make, mm, k_least)
+  local function each(tag, layout, make, mm, k_least, edge)
     n = n + 1
     for i = 1, seeds_asked or 1 do
       local seed = SEEDS[seeds_asked and i or (n - 1) % #SEEDS + 1]
-      check(string.format("%s, %s, seed %d", layout, tag, seed), layout, make(seed), mm, k_least)
+      check(string.format("%s, %s, seed %d", layout, tag, seed), layout, make(seed), mm, k_least, edge)
     end
   end
   for _, layout in ipairs(layouts) do
@@ -106,6 +110,14 @@ return function(name, layouts, papers)
       if FULL_TEXT[layout] and paper[1] == "A4" then
         for _, m in ipairs(WIDE_SIDE) do
           each(string.format("A4, foot %d mm", m[3]), layout, function(seed) return page(paper, m, false, seed, layout) end, 50, math.min(1, m[3] / 15))
+        end
+      end
+    end
+    if layout == "flank" then
+      for _, p in ipairs(papers or { 1, 2, 3 }) do
+        for _, m in ipairs(LOW_FOOT) do
+          each(string.format("%s, %d mm over a foot of %d", S.PAPERS[p][1], m[1], m[3]), layout,
+            function(seed) return page(S.PAPERS[p], m, true, seed, layout) end, m[1], math.min(1, m[1] / 25), 0)
         end
       end
     end
