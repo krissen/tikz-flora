@@ -580,6 +580,9 @@ local function fitted(spec, lay)
       whole(f, stem_free(r[1], r[2], FOOT_LEAST, r[3]))
     end
     fs[i].spec.bend_fits = true
+    -- Flank's plants count no foot in their size (rooms), so their foot runs
+    -- are lowered into it, and let go of it where a foot counts for nothing.
+    if spec.layout == "flank" then fs[i].spec.foot_held = G.clamp(2 * spec.text.y0 / FOOT_LEAST - 1, 0, 1) end
   end
   return fs
 end

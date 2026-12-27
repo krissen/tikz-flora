@@ -201,6 +201,16 @@ function P.main(rng, m, hero, W, gest, avoid)
       end
     end
   end
+  -- The same under the text, till the stem has left the foot run and passed
+  -- the text's edge, where it turns up.
+  if m.run_top then
+    for _, q in ipairs(pts) do
+      local on = m.run_held * G.smoothstep(m.run_end - 24, m.run_end, q[1])
+      if q[1] < m.run_end - 24 then break end
+      local d = m.run_top - q[2]
+      q[2] = q[2] + (m.run_top - 0.5 * (d + math.sqrt(d * d + 9)) - q[2]) * on
+    end
+  end
   -- The same on the text's side, above the foot. It never sets in on the
   -- foot run, whose points it would throw aside one by one: where the foot
   -- is no higher than the run sways, it eases in past the corner. A stem

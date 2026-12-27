@@ -58,6 +58,15 @@ function M.margins(spec)
     m.y0 = (1 - free) * (spec.stem_edge + half - 2) + free * m.y0
     m.paper_pad = (1 - free) * (spec.stem_edge + half - 3) + free * ON_PAPER
     if free < 1 then m.text_pad = t.x0 - half - 1 end
+    -- Lowered, by the share spec.foot_held, till the run's upper edge at the
+    -- top of its sway (plant.foot_run) keeps 3 pt under the text block, and
+    -- no further than its lower edge can lie on the paper. run_top is where
+    -- plant.main holds the stem's centre as it turns up from the run.
+    if spec.foot_held then
+      local fits = math.max(half - 1, t.y0 - half - 13)
+      m.y0 = m.y0 - spec.foot_held * math.max(0, m.y0 - fits)
+      m.run_top, m.run_held, m.run_end = t.y0 - half - 1, spec.foot_held, t.x0
+    end
     m.text_ease = spec.text_ease
   end
   return m
