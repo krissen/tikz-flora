@@ -57,7 +57,7 @@ function M.margins(spec)
     local half, free = Tune.plant.root_width / 2, spec.stem_free or 0
     m.y0 = (1 - free) * (spec.stem_edge + half - 2) + free * m.y0
     m.paper_pad = (1 - free) * (spec.stem_edge + half - 3) + free * ON_PAPER
-    if free < 1 then m.text_pad, m.text_hold = t.x0 - half - 1, 1 - free end
+    if free < 1 then m.text_pad = t.x0 - half - 1 end
     m.text_ease = spec.text_ease
   end
   return m
@@ -249,7 +249,7 @@ function M.runners(rng, m, root, W, edge, g)
     if g:text_at(q[1], q[2]) or g:text_at(q[1] - 2, q[2]) or g:text_at(q[1] + 2, q[2]) then return {} end
   end
   if m.text_pad then
-    for _, q in ipairs(stem) do q[2] = q[2] + math.max(0, m.y0 - q[2]) * m.text_hold end
+    for _, q in ipairs(stem) do q[2] = math.max(q[2], m.y0) end
   end
   return { { pts = stem, width = function(t) return 0.8 - 0.6 * t end } }
 end
