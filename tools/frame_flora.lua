@@ -25,7 +25,8 @@
 -- foot of the text over a low one (the ink on the lines); and ring-fit and
 -- ring-stems (wreath and scrollwork round titles of every width, high and low
 -- on the page, over a line at the foot or none; painted, or the stems alone)
--- and ring-cases (a few of those pages).
+-- and ring-cases (a few of those pages); and title-fit (layout=title over a
+-- line of three widths, 6 to 25 mm under the paper's top and mid-page).
 -- SEEDS (default 11) is a comma-separated list of seeds. Writes
 -- OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
@@ -937,6 +938,22 @@ SETS["fold-cases"] = cases({ { "flank", "16:9", { 28, 28, 10, 10 }, true, "lowle
 SETS["ring-cases"] = cases({ { "wreath", "4:3", 20, false }, { "wreath", "16:9", 8, true }, { "wreath", "16:9", 16, true }, { "wreath", "4:3", 12, true },
   { "wreath", "A4", 12, true }, { "wreath", "A4", 20, true }, { "scrollwork", "16:9", 8, true }, { "scrollwork", "16:9", 16, true },
   { "scrollwork", "4:3", 12, true }, { "scrollwork", "A4", 12, true }, { "scrollwork", "A4", 20, true } })
+
+-- layout=title over one line: short, beside the middle, past the gap between
+-- the plants, and as wide as the block.
+SETS["title-fit"] = function()
+  local out = {}
+  for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+    for _, over in ipairs({ 6, 7, 8, 9, 10, 12, 25, "mid" }) do
+      for _, t in ipairs({ { "60 pt", 60 }, { "60 pt, left", 60, -80 }, { "160 pt", 160 }, { "wide", paper_of(p)[2] * MM - 50 * MM } }) do
+        local it = item(string.format("%s, %s", p, over == "mid" and "mid-page" or over .. " mm over"), t[1], p, over == "mid" and 25 or over, false, "title")
+        it.slide, it.unbanded = function() return Surround.title_line(paper_of(p), t[2], over, 1, t[3]) end, true
+        out[#out + 1] = it
+      end
+    end
+  end
+  return out
+end
 
 local outdir, setname, seeds_arg, opts_arg = arg[1], arg[2], arg[3], arg[4]
 local only = (opts_arg or ""):match("only=(%w+)")

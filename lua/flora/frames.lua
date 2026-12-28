@@ -375,10 +375,11 @@ local NARROW = 8 * MM
 
 -- The scale of a plant in a side margin `col` wide, over a foot `foot` high
 -- that counts in full from `least` up and holds a whole plant's run from
--- `full` up (FIT when not given).
-local function fit_scale(col, foot, least, full)
-  local side = G.clamp(col / FIT, SCALE_LEAST, 1)
-  local both = G.clamp(math.min(col / FIT, math.max(foot, least) / (full or FIT)), SCALE_LEAST, 1)
+-- `full` up (FIT when not given). The margin scales it to no less than
+-- `smallest` (SCALE_LEAST when not given).
+local function fit_scale(col, foot, least, full, smallest)
+  local side = G.clamp(col / FIT, smallest or SCALE_LEAST, 1)
+  local both = math.min(side, G.clamp(math.max(foot, least) / (full or FIT), SCALE_LEAST, 1))
   return side + (both - side) * G.clamp(2 * foot / least - 1, 0, 1)
 end
 
@@ -528,7 +529,8 @@ end
 -- the margin it climbs, the height of its foot and the least foot that holds
 -- it whole. Flank's plants climb beside the contents' column and count no
 -- foot, since the sides alone set their size; title's lie along the top, with
--- their feet beside the title. Nil for a layout whose plants are not fitted
+-- their feet beside the title, and shrink all the way down to NARROW
+-- (`smallest`), as their blooms hang over the title's first line. Nil for a layout whose plants are not fitted
 -- to a margin.
 local function rooms(spec)
   local layout, t, W = layout_of(spec), spec.text, spec.width
@@ -541,7 +543,7 @@ local function rooms(spec)
     return { left = side, right = side }
   elseif layout == "title" then
     local B = spec.title or M.top_block(spec)
-    local band = { spec.height - B.y1, math.min(B.x0, W - B.x1) }
+    local band = { spec.height - B.y1, math.min(B.x0, W - B.x1), smallest = NARROW / FIT }
     return { left = band, right = band }
   end
 end
@@ -571,7 +573,7 @@ local function fitted(spec, lay)
   if spec.layout == "flank" then s.column = column(spec) end
   for i, f in ipairs(fs) do
     local r = room[f.label or 1]
-    local k = fit_scale(r[1], r[2], FOOT_LEAST, r[3])
+    local k = fit_scale(r[1], r[2], FOOT_LEAST, r[3], r.smallest)
     if k < 1 then
       local small = lay(shrunk(s, k), k, fs)
       for _, g in ipairs(small) do
@@ -649,9 +651,13 @@ local function crowns(spec)
   local R = hero_radius(spec, H - B.y1)
   local crest = Title.crest_size(spec, R)
   local half = W / 2 - R * 0.47 - crest * 0.45
+  -- Each plant is laid out round the title, so where that ends short of a
+  -- plant's end of the gap (a short title, or one beside the centre line) the
+  -- block reaches in over it, or the plant would be left out (frame).
+  local block = { x0 = math.min(B.x0, half - 1), y0 = B.y0, x1 = math.max(B.x1, W - half + 1), y1 = B.y1 }
   local fs = present(
-    frame(spec, { 0, -1, 1, 0, 0, H }, depth, half, { block = B, label = "left", frame_only = true }),
-    frame(spec, { 0, -1, -1, 0, W, H }, depth, half, { block = B, seed = seed_of(spec, 2), label = "right", frame_only = true }))
+    frame(spec, { 0, -1, 1, 0, 0, H }, depth, half, { block = block, label = "left", frame_only = true }),
+    frame(spec, { 0, -1, -1, 0, W, H }, depth, half, { block = block, seed = seed_of(spec, 2), label = "right", frame_only = true }))
   -- The plants keep out of the furniture's boxes.
   local plan, keep = Title.plan(spec, B, crest)
   for _, f in ipairs(fs) do
@@ -688,8 +694,8 @@ local FITTED = {
 -- page number; `spec.title` (for title) the title block {x0, y0, x1, y1},
 -- defaulting to the measured ink of the top of the text block.
 -- A frame whose text block falls outside it is left out of the list (the
--- list's `dropped` counts them, and a TeX run logs it): an off-centre title
--- may lie wholly in one half of a crown, a column wholly beside one flank.
+-- list's `dropped` counts them, and a TeX run logs it): under centered, a
+-- narrow text block may lie wholly in one half of the page.
 local function layout_frames(spec)
   assert(M.layouts[spec.layout or "left"], "unknown layout " .. tostring(spec.layout))
   local layout = layout_of(spec)

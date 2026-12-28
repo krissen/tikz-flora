@@ -13,6 +13,8 @@
 --   hero   every main stem reaches its bloom, with no corner on the way; in
 --          the margins that once folded it too (surround_page's M.unfolded)
 --   crest  title's crest lies over the title, on the page's centre line
+--   short  title has both its plants over a title of any width, in the page's
+--          middle or beside it
 --   scale  a plant is drawn no smaller than its margin asks for: whole where
 --          that is 25 mm, over a foot of 15 mm (flank goes by the room
 --          beside its column alone)
@@ -36,11 +38,15 @@ local LOW_FOOT = { { 16, 16, 6, 25 }, { 20, 20, 6, 25 }, { 24, 24, 7, 25 }, { 26
 -- Squares of 1 mm on the lines that may hold paint, and in margins under
 -- 9 mm, where a plant is at its smallest.
 local LINES = 4
-local LINES_NARROW = { left = 6, right = 6, centered = 10, flank = 35, title = 16 }
--- How near the paper's edge a scaled stem may come, pt, and a whole one.
-local EDGE, EDGE_WHOLE = 3.5, 0
+local LINES_NARROW = { left = 6, right = 6, centered = 10, flank = 35, title = 0 }
+-- How near the paper's edge a scaled stem may come, pt, a whole one, and
+-- title's in margins under 9 mm, where it is scaled further than the others.
+local EDGE, EDGE_WHOLE, EDGE_TITLE = 3.5, 0, 3
 -- The sharpest corner a stem over a title may have, degrees.
 local TURN = 45
+
+-- Titles, pt wide and right of the page's middle, that end short of a plant.
+local SHORT = { { 40, 0 }, { 60, -80 } }
 
 local seeds_asked = tonumber(os.getenv("FLORA_MARGIN_SEEDS") or "")
 local verbose = os.getenv("FLORA_MATRIX_VERBOSE")
@@ -74,7 +80,7 @@ local function check(tag, layout, spec, mm, k_least, edge)
     if k < 1 then whole = false end
     H.check(k > k_least - 0.02, string.format("%s: plant %d is drawn at %.2f, not %.2f", tag, i, k, k_least))
   end
-  edge = edge or whole and EDGE_WHOLE or EDGE
+  edge = edge or whole and EDGE_WHOLE or layout == "title" and mm < 9 and EDGE_TITLE or EDGE
   H.check(math.min(stem.side, stem.foot) >= edge, string.format("%s: a main stem comes %.1f pt from the paper's edge", tag, math.min(stem.side, stem.foot)))
   if spec.frametitle then
     H.check(math.abs((pt.header_clip or 0) - (t.y1 - 12)) < 0.01, string.format("%s: the header clip lies at %.1f", tag, pt.header_clip or 0))
@@ -110,6 +116,26 @@ return function(name, layouts, papers)
       if FULL_TEXT[layout] and paper[1] == "A4" then
         for _, m in ipairs(WIDE_SIDE) do
           each(string.format("A4, foot %d mm", m[3]), layout, function(seed) return page(paper, m, false, seed, layout) end, 50, math.min(1, m[3] / 15))
+        end
+      end
+    end
+    if layout == "title" then
+      for _, p in ipairs(papers or { 1, 2, 3 }) do
+        -- As low as the README says the plants keep clear, with every seed.
+        for seed = 1, 3 do
+          check(string.format("title, %s, 8 mm over it, seed %d", S.PAPERS[p][1], seed), layout,
+            page(S.PAPERS[p], { 28, 28, 25, 8 }, true, seed, layout), 8, 8 / 25)
+        end
+        for _, over in ipairs({ 12, 25, "mid" }) do
+          for _, s in ipairs(SHORT) do
+            local tag = string.format("%s, a title of %d pt, %d pt off, %s over", S.PAPERS[p][1], s[1], s[2], over)
+            local function make(seed) return S.title_line(S.PAPERS[p], s[1], over, seed, s[2]) end
+            for seed = 1, 3 do
+              local plants = #Frames.of(make(seed))
+              H.check(plants == 2, string.format("%s, seed %d: %d plants of 2", tag, seed, plants))
+            end
+            each(tag, layout, make, over == "mid" and 25 or over, over == 12 and 12 / 25 or 1)
+          end
         end
       end
     end
