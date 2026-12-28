@@ -37,11 +37,10 @@ local WIDE_SIDE = { { 50, 50, 15, 25 }, { 50, 50, 10, 25 } }
 local LOW_FOOT = { { 16, 16, 6, 25 }, { 20, 20, 6, 25 }, { 24, 24, 7, 25 }, { 26, 26, 8, 25 }, { 28, 28, 9, 25 }, { 36, 36, 7, 25 } }
 -- Squares of 1 mm on the lines that may hold paint, and in margins under
 -- 9 mm, where a plant is at its smallest.
-local LINES = 4
-local LINES_NARROW = { left = 6, right = 6, centered = 10, flank = 35, title = 0 }
+local LINES, LINES_NARROW = 4, 2
 -- How near the paper's edge a scaled stem may come, pt, a whole one, and
--- title's in margins under 9 mm, where it is scaled further than the others.
-local EDGE, EDGE_WHOLE, EDGE_TITLE = 3.5, 0, 3
+-- one at its smallest, in margins under 9 mm.
+local EDGE, EDGE_WHOLE, EDGE_NARROW = 3.5, 0, 3
 -- The sharpest corner a stem over a title may have, degrees.
 local TURN = 45
 
@@ -62,7 +61,7 @@ local function check(tag, layout, spec, mm, k_least, edge)
     io.stderr:write(string.format("%-40s lines %3d  title %d  side %5.1f  foot %5.1f  into %5.1f  missed %d\n",
       tag, lines, title, stem.side, stem.foot, stem.text, stem.missed))
   end
-  H.check(lines <= (mm < 9 and LINES_NARROW[layout] or LINES), string.format("%s: %d mm2 of the lines hold paint", tag, lines))
+  H.check(lines <= (mm < 9 and LINES_NARROW or LINES), string.format("%s: %d mm2 of the lines hold paint", tag, lines))
   H.check(title == 0, string.format("%s: %d mm2 of the frame title hold paint", tag, title))
   H.check(stem.missed == 0, string.format("%s: %d main stems miss their bloom, by %.0f pt", tag, stem.missed, stem.past))
   H.check(stem.turn < (layout == "title" and TURN or S.TURN), string.format("%s: a main stem turns %.0f degrees at once", tag, stem.turn))
@@ -80,7 +79,7 @@ local function check(tag, layout, spec, mm, k_least, edge)
     if k < 1 then whole = false end
     H.check(k > k_least - 0.02, string.format("%s: plant %d is drawn at %.2f, not %.2f", tag, i, k, k_least))
   end
-  edge = edge or whole and EDGE_WHOLE or layout == "title" and mm < 9 and EDGE_TITLE or EDGE
+  edge = edge or whole and EDGE_WHOLE or mm < 9 and EDGE_NARROW or EDGE
   H.check(math.min(stem.side, stem.foot) >= edge, string.format("%s: a main stem comes %.1f pt from the paper's edge", tag, math.min(stem.side, stem.foot)))
   if spec.frametitle then
     H.check(math.abs((pt.header_clip or 0) - (t.y1 - 12)) < 0.01, string.format("%s: the header clip lies at %.1f", tag, pt.header_clip or 0))

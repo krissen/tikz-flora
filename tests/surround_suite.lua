@@ -31,6 +31,9 @@ local THEME = { 25.1, 10, 1.4, 5.63 }
 -- of 1 mm that hold paint, `side`, `foot` and `into` (the text) in pt of the
 -- main stems, and `top` as the share of the top's stretches with paint.
 local LIMIT = { text = 20, side = 3.5, foot = 4, into = 0, top = 0.9, title = 0 }
+-- And on a page with a side under 10 mm, where a plant is drawn smaller than
+-- 0.4: its stems lie nearer the paper, and no bloom reaches the text.
+local NARROW, NARROW_TEXT, NARROW_SIDE, NARROW_FOOT = 10 * MM, 2, 2.9, 3.3
 -- How far a run laid over the text block takes of it, pt.
 local OVER = 40
 
@@ -52,6 +55,7 @@ local function check(tag, spec, clip_y)
     block.y1 = under - OVER
   end
   if over_foot or over_top then limit.into = math.huge end
+  if math.min(t.x0, W - t.x1) < NARROW - 0.01 then limit.text, limit.side, limit.foot = NARROW_TEXT, NARROW_SIDE, NARROW_FOOT end
   local pt, stem = S.page(spec)
   local ink = S.ink(spec, pt, block)
   local title = spec.frametitle and S.ink(spec, pt, spec.lines[1]).text or 0

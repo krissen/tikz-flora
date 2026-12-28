@@ -26,7 +26,9 @@
 -- ring-stems (wreath and scrollwork round titles of every width, high and low
 -- on the page, over a line at the foot or none; painted, or the stems alone)
 -- and ring-cases (a few of those pages); and title-fit (layout=title over a
--- line of three widths, 6 to 25 mm under the paper's top and mid-page).
+-- line of three widths, 6 to 25 mm under the paper's top and mid-page), and
+-- narrow-fit (the fitted layouts in sides of 6 to 12 mm, over a full foot and
+-- a low one).
 -- SEEDS (default 11) is a comma-separated list of seeds. Writes
 -- OUTDIR/<page>.pdf for each page
 -- and OUTDIR/pages.tsv, one line a page: its sheet row and column labels,
@@ -949,6 +951,23 @@ SETS["title-fit"] = function()
         local it = item(string.format("%s, %s", p, over == "mid" and "mid-page" or over .. " mm over"), t[1], p, over == "mid" and 25 or over, false, "title")
         it.slide, it.unbanded = function() return Surround.title_line(paper_of(p), t[2], over, 1, t[3]) end, true
         out[#out + 1] = it
+      end
+    end
+  end
+  return out
+end
+
+-- The fitted layouts in narrow sides, over a foot of 25 mm and one of 6 (title:
+-- under a top of 25 mm alone).
+SETS["narrow-fit"] = function()
+  local out = {}
+  for _, l in ipairs(SCALED_LAYOUTS) do
+    for _, p in ipairs({ "16:9", "4:3", "A4" }) do
+      for _, foot in ipairs(l == "title" and { 25 } or { 25, 6 }) do
+        for _, side in ipairs({ 6, 7, 8, 9, 10, 12 }) do
+          local it = margin_page(string.format("%s, %s, foot %d mm, side %d mm", l, p, foot, side), l, p, { side, side, foot, 25 }, l == "flank" or l == "title")
+          out[#out + 1] = it
+        end
       end
     end
   end
