@@ -3635,7 +3635,13 @@ end
 -- SCALE_LEAST: it grows in the page as it would measure in units of k pt
 -- (shrunk), and its frame's map brings it back (enlarged).
 local MM = 72 / 25.4
-local FIT, SCALE_LEAST = 70, 0.4
+-- Side margins under NARROW are too narrow for a border: it shrinks no
+-- further, is drawn all the same, and the log says so (M.narrow).
+local FIT, NARROW = 70, 8 * MM
+local SCALE_LEAST = NARROW / FIT
+-- A low foot or top scales a plant to no less than this: its run keeps clear
+-- of the text there at the least height that holds one.
+local FOOT_SCALE_LEAST = 0.4
 -- A foot or a top lower than this holds no run of its own: a slide's text
 -- block goes down to the paper's foot, and the foot run lies over it. It
 -- then counts for less in the scale, and from half of this down not at all.
@@ -3652,16 +3658,13 @@ local UNDER_CLIP, HEAD_CLEAR = 18, 6
 -- where its room is only just enough for it, and is let go of it by EASE
 -- times that room (stem_free).
 local STEM_EDGE, EASE = 12, 1.4
--- Side margins under this are too narrow for a border: it is drawn all the
--- same, and the log says so (M.narrow).
-local NARROW = 8 * MM
 
 -- The scale of a plant in a side margin \`col\` wide, over a foot \`foot\` high
 -- that counts in full from \`least\` up and holds a whole plant's run from
 -- \`full\` up (FIT when not given).
 local function fit_scale(col, foot, least, full)
   local side = G.clamp(col / FIT, SCALE_LEAST, 1)
-  local both = G.clamp(math.min(col / FIT, math.max(foot, least) / (full or FIT)), SCALE_LEAST, 1)
+  local both = math.min(side, G.clamp(math.max(foot, least) / (full or FIT), FOOT_SCALE_LEAST, 1))
   return side + (both - side) * G.clamp(2 * foot / least - 1, 0, 1)
 end
 
@@ -3932,9 +3935,13 @@ local function crowns(spec)
   local R = hero_radius(spec, H - B.y1)
   local crest = Title.crest_size(spec, R)
   local half = W / 2 - R * 0.47 - crest * 0.45
+  -- Each plant is laid out round the title, so where that ends short of a
+  -- plant's end of the gap (a short title, or one beside the centre line) the
+  -- block reaches in over it, or the plant would be left out (frame).
+  local block = { x0 = math.min(B.x0, half - 1), y0 = B.y0, x1 = math.max(B.x1, W - half + 1), y1 = B.y1 }
   local fs = present(
-    frame(spec, { 0, -1, 1, 0, 0, H }, depth, half, { block = B, label = "left", frame_only = true }),
-    frame(spec, { 0, -1, -1, 0, W, H }, depth, half, { block = B, seed = seed_of(spec, 2), label = "right", frame_only = true }))
+    frame(spec, { 0, -1, 1, 0, 0, H }, depth, half, { block = block, label = "left", frame_only = true }),
+    frame(spec, { 0, -1, -1, 0, W, H }, depth, half, { block = block, seed = seed_of(spec, 2), label = "right", frame_only = true }))
   -- The plants keep out of the furniture's boxes.
   local plan, keep = Title.plan(spec, B, crest)
   for _, f in ipairs(fs) do
@@ -3971,8 +3978,8 @@ local FITTED = {
 -- page number; \`spec.title\` (for title) the title block {x0, y0, x1, y1},
 -- defaulting to the measured ink of the top of the text block.
 -- A frame whose text block falls outside it is left out of the list (the
--- list's \`dropped\` counts them, and a TeX run logs it): an off-centre title
--- may lie wholly in one half of a crown, a column wholly beside one flank.
+-- list's \`dropped\` counts them, and a TeX run logs it): under centered, a
+-- narrow text block may lie wholly in one half of the page.
 local function layout_frames(spec)
   assert(M.layouts[spec.layout or "left"], "unknown layout " .. tostring(spec.layout))
   local layout = layout_of(spec)
