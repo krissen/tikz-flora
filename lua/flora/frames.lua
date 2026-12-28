@@ -762,7 +762,7 @@ function M.flank(spec, k, page)
 end
 
 -- The least scale of a ring's band, at a title that leaves it no room.
-local RING_LEAST = 0.2
+local RING_LEAST = 0.1
 -- How near a line the ring's curve may come, as a share of its band's inner
 -- half: what grows there reaches no further in.
 local RING_CLEAR = 0.5

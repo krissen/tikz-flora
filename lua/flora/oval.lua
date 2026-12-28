@@ -170,7 +170,7 @@ function R:point(th)
   local gx, gy = un / a, vn / b
   local l = math.sqrt(gx * gx + gy * gy)
   gx, gy = gx / l, gy / l
-  local k = self.kx + ((s > 0 and self.kt or self.kf) - self.kx) * G.smoothstep(0.1, 0.7, gy * gy)
+  local k = self.kx + ((s > 0 and self.kt or self.kf) - self.kx) * G.smoothstep(0.3, 0.9, gy * gy)
   return self.cx + r * c, self.cy + r * s, c > 0 and -gx or gx, s > 0 and -gy or gy, k
 end
 
