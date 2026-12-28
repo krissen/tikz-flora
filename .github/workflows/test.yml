@@ -61,6 +61,7 @@ jobs:
           - surround_1 surround_2 surround_3
           - margin_1 margin_2 margin_3
           - margin_4 margin_5 margin_6 margin_7
+          - ring_1 ring_2
     steps:
       - uses: actions/checkout@v4
       - name: texlua

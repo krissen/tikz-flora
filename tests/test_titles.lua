@@ -151,6 +151,36 @@ do
   H.check(fy < 0 and fy > -40, string.format("a point past the foot maps to frame y %.1f", fy))
 end
 
+-- A ring's maps go there and back too, its band scaled as at that point; and
+-- a ring with an oval's shape is the oval.
+do
+  local ring = Oval.ring({ cx = 200, cy = 130, a = 180, b = 90, n = 5, kx = 0.3, kt = 0.9, kf = 0.6 })
+  for _, mirror in ipairs({ false, true }) do
+    local fn, inv = ring:maps(-20, 50, mirror)
+    for _, y in ipairs({ -10, 0, 60, 200, 350, 500, ring.ylen / 2 - 20 }) do
+      for _, x in ipairs({ 20, 50, 70 }) do
+        local px, py = fn(x, y)
+        local bx, by = inv(px, py)
+        H.check(math.abs(bx - x) < 0.5 and math.abs(by - y) < 0.5,
+          string.format("ring map (mirror %s) sends (%g, %g) back as (%.3f, %.3f)", tostring(mirror), x, y, bx, by))
+      end
+    end
+  end
+  for th, k in pairs({ [0] = 0.3, [math.pi] = 0.3, [math.pi / 2] = 0.9, [-math.pi / 2] = 0.6 }) do
+    local x, y, nx, ny, at = ring:point(th)
+    H.check(math.abs(at - k) < 1e-9, string.format("the ring's band is %.3f wide at angle %.2f, not %.1f", at, th, k))
+    H.check(math.abs(math.abs(x - 200) - 180) < 1e-9 or math.abs(math.abs(y - 130) - 90) < 1e-9, "the ring does not reach its half axes")
+    H.check(math.abs(nx * nx + ny * ny - 1) < 1e-9 and nx * (200 - x) + ny * (130 - y) > 0, "a ring's normal is not a unit inward")
+  end
+  local ov = Oval.new(200, 130, 180, 90)
+  local same = Oval.ring({ cx = 200, cy = 130, a = 180, b = 90, n = 2, kx = 1, kt = 1, kf = 1 })
+  for i = 0, 35 do
+    local x, y = same:point(math.pi * i / 18)
+    H.check(math.abs(((x - 200) / 180) ^ 2 + ((y - 130) / 90) ^ 2 - 1) < 1e-9, "a ring of n 2 is no ellipse")
+  end
+  H.check(math.abs(same.len - ov.len) < ov.len * 1e-3 and math.abs(same.ylen - same.len) < 1e-6, "a ring of n 2 is not as long as the oval")
+end
+
 -- On a circle the samples lie at the starts of theta's table, so an
 -- arclength a rounding under a sample can look itself up one sample too
 -- far along, and must step back. The angle itself would hide a missing

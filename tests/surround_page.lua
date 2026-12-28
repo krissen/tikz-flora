@@ -13,6 +13,7 @@
 --       page's few lines, for the layouts made for one
 --   M.ink_in(spec, pt, boxes)  how much of its paint lies in the boxes
 --   M.off_paper(spec, pt)  how far its paint runs past the paper's edge
+--   M.leafy(spec, pt, ov, mw)  how much paint the barest stretch of a ring has
 
 package.path = "./lua/?.lua;" .. package.path
 local Compose = require("flora.compose")
@@ -343,6 +344,34 @@ function M.off_paper(spec, pt)
   local far = -math.huge
   shown(spec, pt, function(x, y) far = math.max(far, -x, x - spec.width, -y, y - spec.height) end, true)
   return far
+end
+
+-- The least paint, in every eighth path end, a twenty-fourth of oval or ring
+-- `ov` has on its band, `mw` wide at full scale; its head and foot, open or under a
+-- piece, are left out.
+function M.leafy(spec, pt, ov, mw)
+  local at, n, seen = {}, {}, 0
+  for i = 0, 119 do
+    local s = (i + 0.5) / 120 * ov.len
+    local x, y, _, _, k = ov:point(ov:theta(s))
+    at[#at + 1] = { x, y, (0.6 * mw * (k or 1)) ^ 2, math.floor(i / 5) }
+  end
+  for i = 0, 23 do n[i] = 0 end
+  shown(spec, pt, function(x, y)
+    seen = seen + 1
+    if seen % 8 > 0 then return end
+    local best, part = math.huge, 0
+    for _, a in ipairs(at) do
+      local d = ((x - a[1]) ^ 2 + (y - a[2]) ^ 2) / a[3]
+      if d < best then best, part = d, a[4] end
+    end
+    if best < 1 then n[part] = n[part] + 1 end
+  end)
+  local least = math.huge
+  for i = 0, 23 do
+    if i % 12 > 1 and i % 12 < 10 then least = math.min(least, n[i]) end
+  end
+  return least
 end
 
 -- Where the paint of `pt`, a page of `spec` as M.page left it, shows, read
