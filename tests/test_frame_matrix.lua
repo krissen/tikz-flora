@@ -6,12 +6,12 @@
 -- floral theme's 2.5 cm / 1 cm margins; narrow margins; wide margins), two
 -- top insets (0 and 20 pt) and three kinds of content at the top of the
 -- block (a short centred title, a wide centred title, left-aligned body
--- lines). A frame whose text block falls outside it is left out of the
--- layout's list and counted in `dropped`: every cell must lay out, its
--- frames must hold their text blocks, and kept plus dropped frames must be
--- the layout's full count. The cells that drop a frame are also painted
--- (at inset 0 only, to keep the test quick): a page with a bare frame
--- still paints the rest.
+-- lines). Every cell must lay out all its layout's frames, and they must
+-- hold their text blocks. The cells with no frames at all, a band too narrow
+-- for flora, are also painted (at inset 0 only, to keep the test quick).
+-- A frame whose text block falls outside it is left out of the layout's list
+-- and counted in `dropped`: so is one of centered's over a column in one half
+-- of the page, which still paints the other.
 
 local H = dofile("tests/helper.lua")
 local Frames = require("flora.frames")
@@ -69,7 +69,7 @@ local COUNT = { left = 1, right = 1, centered = 2, split = 1, title = 2, surroun
 -- the list says (its band's `none`).
 COUNT[require("flora.band").LAYOUT] = COUNT.surround
 
-local cells, dropped_cells, painted = 0, 0, 0
+local cells, painted = 0, 0
 for _, lay in ipairs(Frames.order) do
   for _, fm in ipairs(FORMATS) do
     local fname, W, Hh = fm[1], fm[2], fm[3]
@@ -86,17 +86,14 @@ for _, lay in ipairs(Frames.order) do
           local ok, fs = pcall(Frames.of, spec())
           H.check(ok, cell .. ": layout failed: " .. tostring(fs))
           if ok then
-            local dropped = fs.dropped or 0
-            if dropped > 0 then dropped_cells = dropped_cells + 1 end
             local none = fs.band and fs.band.none
-            H.check(#fs + dropped == (none and 0 or COUNT[lay]), string.format("%s: %d frames kept and %d dropped of %d",
-              cell, #fs, dropped, none and 0 or COUNT[lay]))
+            H.check(#fs == (none and 0 or COUNT[lay]), string.format("%s: %d frames of %d", cell, #fs, none and 0 or COUNT[lay]))
             for k, f in ipairs(fs) do
               local s, t = f.spec, f.spec.text
               H.check(t and t.x0 >= 0 and t.y0 >= 0 and t.x1 <= s.width + 1e-6 and t.y1 <= s.height + 1e-6
                 and t.x1 > t.x0 and t.y1 > t.y0, string.format("%s: frame %d's text block is not inside it", cell, k))
             end
-            if (dropped > 0 or none) and inset == 0 then
+            if none and inset == 0 then
               Paint.reset_resources()
               local good, err = pcall(Compose.page, spec())
               H.check(good, cell .. ": painting failed: " .. tostring(err))
@@ -110,8 +107,17 @@ for _, lay in ipairs(Frames.order) do
 end
 -- 72 cells a layout: formats x text blocks x insets x kinds.
 H.check(cells == 72 * #Frames.order, "the matrix has " .. cells .. " cells, not " .. 72 * #Frames.order)
--- The cells the crash came from must still be in the matrix.
-H.check(dropped_cells > 0, "no cell drops a frame: the matrix no longer reaches the off-centre title")
-print(string.format("frame matrix: %d cells, %d with a dropped frame, %d painted", cells, dropped_cells, painted))
+
+-- Centered over a column in the page's left half.
+local function column()
+  local t = { x0 = 60, x1 = 200, y0 = 80, y1 = 760 }
+  return { width = 595.28, height = 841.89, text = t, lines = content("title", t), seed = 3, page = 1, layout = "centered" }
+end
+local fs = Frames.of(column())
+H.check(#fs == 1 and fs.dropped == 1, string.format("a column in one half: %d frames kept and %d dropped", #fs, fs.dropped or 0))
+Paint.reset_resources()
+local good, err = pcall(Compose.page, column())
+H.check(good, "a column in one half: painting failed: " .. tostring(err))
+print(string.format("frame matrix: %d cells, %d painted", cells, painted))
 
 H.done("test_frame_matrix")

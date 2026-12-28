@@ -649,9 +649,13 @@ local function crowns(spec)
   local R = hero_radius(spec, H - B.y1)
   local crest = Title.crest_size(spec, R)
   local half = W / 2 - R * 0.47 - crest * 0.45
+  -- Each plant is laid out round the title, so where that ends short of a
+  -- plant's end of the gap (a short title, or one beside the centre line) the
+  -- block reaches in over it, or the plant would be left out (frame).
+  local block = { x0 = math.min(B.x0, half - 1), y0 = B.y0, x1 = math.max(B.x1, W - half + 1), y1 = B.y1 }
   local fs = present(
-    frame(spec, { 0, -1, 1, 0, 0, H }, depth, half, { block = B, label = "left", frame_only = true }),
-    frame(spec, { 0, -1, -1, 0, W, H }, depth, half, { block = B, seed = seed_of(spec, 2), label = "right", frame_only = true }))
+    frame(spec, { 0, -1, 1, 0, 0, H }, depth, half, { block = block, label = "left", frame_only = true }),
+    frame(spec, { 0, -1, -1, 0, W, H }, depth, half, { block = block, seed = seed_of(spec, 2), label = "right", frame_only = true }))
   -- The plants keep out of the furniture's boxes.
   local plan, keep = Title.plan(spec, B, crest)
   for _, f in ipairs(fs) do
@@ -688,8 +692,8 @@ local FITTED = {
 -- page number; `spec.title` (for title) the title block {x0, y0, x1, y1},
 -- defaulting to the measured ink of the top of the text block.
 -- A frame whose text block falls outside it is left out of the list (the
--- list's `dropped` counts them, and a TeX run logs it): an off-centre title
--- may lie wholly in one half of a crown, a column wholly beside one flank.
+-- list's `dropped` counts them, and a TeX run logs it): under centered, a
+-- narrow text block may lie wholly in one half of the page.
 local function layout_frames(spec)
   assert(M.layouts[spec.layout or "left"], "unknown layout " .. tostring(spec.layout))
   local layout = layout_of(spec)
