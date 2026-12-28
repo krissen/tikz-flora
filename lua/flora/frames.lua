@@ -375,10 +375,11 @@ local NARROW = 8 * MM
 
 -- The scale of a plant in a side margin `col` wide, over a foot `foot` high
 -- that counts in full from `least` up and holds a whole plant's run from
--- `full` up (FIT when not given).
-local function fit_scale(col, foot, least, full)
-  local side = G.clamp(col / FIT, SCALE_LEAST, 1)
-  local both = G.clamp(math.min(col / FIT, math.max(foot, least) / (full or FIT)), SCALE_LEAST, 1)
+-- `full` up (FIT when not given). The margin scales it to no less than
+-- `smallest` (SCALE_LEAST when not given).
+local function fit_scale(col, foot, least, full, smallest)
+  local side = G.clamp(col / FIT, smallest or SCALE_LEAST, 1)
+  local both = math.min(side, G.clamp(math.max(foot, least) / (full or FIT), SCALE_LEAST, 1))
   return side + (both - side) * G.clamp(2 * foot / least - 1, 0, 1)
 end
 
@@ -528,7 +529,8 @@ end
 -- the margin it climbs, the height of its foot and the least foot that holds
 -- it whole. Flank's plants climb beside the contents' column and count no
 -- foot, since the sides alone set their size; title's lie along the top, with
--- their feet beside the title. Nil for a layout whose plants are not fitted
+-- their feet beside the title, and shrink all the way down to NARROW
+-- (`smallest`), as their blooms hang over the title's first line. Nil for a layout whose plants are not fitted
 -- to a margin.
 local function rooms(spec)
   local layout, t, W = layout_of(spec), spec.text, spec.width
@@ -541,7 +543,7 @@ local function rooms(spec)
     return { left = side, right = side }
   elseif layout == "title" then
     local B = spec.title or M.top_block(spec)
-    local band = { spec.height - B.y1, math.min(B.x0, W - B.x1) }
+    local band = { spec.height - B.y1, math.min(B.x0, W - B.x1), smallest = NARROW / FIT }
     return { left = band, right = band }
   end
 end
@@ -571,7 +573,7 @@ local function fitted(spec, lay)
   if spec.layout == "flank" then s.column = column(spec) end
   for i, f in ipairs(fs) do
     local r = room[f.label or 1]
-    local k = fit_scale(r[1], r[2], FOOT_LEAST, r[3])
+    local k = fit_scale(r[1], r[2], FOOT_LEAST, r[3], r.smallest)
     if k < 1 then
       local small = lay(shrunk(s, k), k, fs)
       for _, g in ipairs(small) do
