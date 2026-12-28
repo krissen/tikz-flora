@@ -95,6 +95,7 @@ TITLES = {
     "fold-cases": "#92: huvudstjälkens fot, sidans hörn förstorat (ramen är papperets kant; grått = textytan; frö 1)",
     "ring-fit": "wreath and scrollwork at 8 to 30 mm, round titles of every width",
     "ring-cases": "#91: ringen runt en rubrik lika bred som texten, och överst en smal rubrik (grått = textytan, mörkare = rubrik och rader; frö 1)",
+    "title-fit": "layout=title over one line: short, beside the middle, 160 pt and as wide as the block",
     "surround-cases": "layout=surround: före och efter ändringen (samma frö; grått = textytan, mörkare = rubrik och textrader)",
     "cfix": "C corners and vine (prototype): as first drawn and fixed (no runners, vine into the arms)",
     "choice": "The vine as the engine draws it, and the prototypes A, C and D at their best (16:9, 12 mm)",
