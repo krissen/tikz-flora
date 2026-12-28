@@ -11,6 +11,7 @@
 --       lines, for the layouts that grow in a margin
 --   M.title_page(paper, margins, full, seed, layout, place, bare)  a title
 --       page's few lines, for the layouts made for one
+--   M.title_line(paper, width, over, seed, shift)  a title of one line alone
 --   M.ink_in(spec, pt, boxes)  how much of its paint lies in the boxes
 --   M.off_paper(spec, pt)  how far its paint runs past the paper's edge
 --   M.leafy(spec, pt, ov, mw)  how much paint the barest stretch of a ring has
@@ -116,6 +117,17 @@ function M.title_page(paper, margins, full, seed, layout, place, bare)
     spec.title = { x0 = c - half, y0 = m - 54, x1 = c + half, y1 = m }
     if not bare then line(t.y0 + 9, 9, 40) end
   end
+  return spec
+end
+
+-- layout=title over a title of one line, `width` pt wide, on a page with
+-- margins of 25 mm: `over` mm under the paper's top, or in the page's middle
+-- ("mid"), and `shift` pt right of its centre line.
+function M.title_line(paper, width, over, seed, shift)
+  local spec = box_page(paper, 25, seed, "title")
+  local c, y = spec.width / 2 + (shift or 0), over == "mid" and spec.height / 2 + 9 or spec.height - over * MM
+  local line = { x0 = c - width / 2, y0 = y - 18, x1 = c + width / 2, y1 = y }
+  spec.lines, spec.title, spec.text.y1 = { line }, line, math.max(spec.text.y1, y)
   return spec
 end
 
