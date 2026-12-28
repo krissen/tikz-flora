@@ -204,6 +204,9 @@ flower books of the nineteenth century. Each frames the lines in
 
 The oval of `wreath` and `scrollwork` spans the page's width and keeps to
 the room between the title and the nearest lines above and below it.
+Where the oval has no room, it becomes a ring with rounded corners. The ring is full over and under the title and narrow beside it, so it stays on the paper and off the text.
+
+You will see the ring on most slides. On A4, you will see it when the title is nearly as wide as the text, or sits high or low on the page. It works from margins of 8 mm, and wider margins give fuller sides.
 
 #### How the plants fit the margins
 
@@ -224,7 +227,7 @@ The plants shrink with the margin down to 8 mm at the side, or above the title i
 
 In even narrower margins the flora is still drawn, but it may touch the text. The log then says so, once per document for the side and once for the foot. The foot is an exception when the text block goes all the way down to the edge of the paper, as in many presentation themes. The log says nothing about it then.
 
-`wreath`, `bouquet` and `scrollwork` are drawn round the title and do not follow this rule.
+`wreath`, `bouquet` and `scrollwork` are drawn round the title and do not follow this rule. How `wreath` and `scrollwork` fit the page is described with the layouts above.
 
 On a slide with a frame title, the top of `surround` starts where the title ends. It runs above the text block if there is at least 4 mm of space there, and otherwise level with the title. If the title fills the whole width, there is no room for a top. It is then left out, and the log says so.
 

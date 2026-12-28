@@ -654,6 +654,7 @@ CI_EXEMPT_PREFIXES = {
     "tests/pattern_": "a sweep or its suite that the test files named after it load",
     "tests/perimeter_flora": "the flora band's sweep and its suite, which the test files named after it load",
     "tests/margin_": "the matrix of the layouts fitted to their margins, which the test files named after it load",
+    "tests/ring_": "the checks of the ring of wreath and scrollwork, which the test files named after it load",
     "tests/surround_": "the surround matrix, its pages and its suite, which the test files named after it load",
     "tests/fixtures/": "data the tests read",
     "tests/slides/": "data the tests read",
